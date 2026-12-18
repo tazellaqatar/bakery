@@ -1,0 +1,17 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Build scripts allowed to run on install (pnpm blocks them by default).
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - "@turbo/darwin-64@2.11.17"
+  - "@turbo/darwin-arm64@2.11.17"
+  - "@turbo/linux-64@2.11.17"
+  - "@turbo/linux-arm64@2.11.17"
+  - "@turbo/windows-64@2.11.17"
+  - "@turbo/windows-arm64@2.11.17"
+  - turbo@2.11.17

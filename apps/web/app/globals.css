@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #faf3e7;
+  --color-paper: #fffcf5;
+  --color-cocoa: #3b241a;
+  --color-cocoa-soft: #6b4a38;
+  --color-caramel: #c0763a;
+  --color-caramel-dark: #9c5a26;
+  --color-berry: #b23a5a;
+  --color-pistachio: #7a8450;
+  --color-gold: #e0a93e;
+  --color-line: #e7d9c3;
+
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-cocoa);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: var(--color-gold);
+  color: var(--color-cocoa);
+}
+
+@utility card {
+  background-color: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+}
+
+@utility btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--color-cocoa);
+  color: var(--color-cream);
+  padding: 0.75rem 1.5rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+@utility btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-cocoa);
+  color: var(--color-cocoa);
+  padding: 0.75rem 1.5rem;
+  font-weight: 600;
+  transition: background-color 150ms ease;
+}
+
+.btn-primary:hover {
+  background-color: var(--color-cocoa-soft);
+}
+
+.btn-secondary:hover {
+  background-color: rgba(59, 36, 26, 0.06);
+}
