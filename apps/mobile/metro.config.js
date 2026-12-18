@@ -7,8 +7,9 @@ const monorepoRoot = path.resolve(projectRoot, "../..");
 
 const config = getDefaultConfig(projectRoot);
 
-// Watch all files in the monorepo so changes in packages/shared trigger reloads.
-config.watchFolders = [monorepoRoot];
+// Watch only the shared workspace package (not the whole repo, which makes
+// Metro's initial crawl of node_modules painfully slow on Windows).
+config.watchFolders = [path.resolve(monorepoRoot, "packages/shared")];
 
 // Resolve modules from the app first, then the workspace root.
 config.resolver.nodeModulesPaths = [

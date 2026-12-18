@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
@@ -10,12 +10,15 @@ import {
 } from "react-native";
 import { CATEGORIES, PRODUCTS, type CategoryId } from "@bakery/shared";
 import { Colors, Fonts, Radius, Spacing } from "@/constants/theme";
+import { useCart } from "@/context/cart";
 import { ProductRow } from "@/components/product-row";
 import { Screen } from "@/components/screen";
 
 type Filter = CategoryId | "all";
 
 export default function MenuScreen() {
+  const router = useRouter();
+  const { count } = useCart();
   const { category } = useLocalSearchParams<{ category?: string }>();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -41,8 +44,20 @@ export default function MenuScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <Text style={styles.kicker}>The case</Text>
-        <Text style={styles.title}>Menu</Text>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.kicker}>The case</Text>
+            <Text style={styles.title}>Menu</Text>
+          </View>
+          <Pressable
+            onPress={() => router.push("/cart")}
+            style={styles.cartButton}
+            accessibilityLabel="Open basket"
+          >
+            <Text style={{ fontSize: 18 }}>🧺</Text>
+            <Text style={styles.cartButtonText}>{count}</Text>
+          </Pressable>
+        </View>
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -91,6 +106,23 @@ export default function MenuScreen() {
 
 const styles = StyleSheet.create({
   header: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, gap: 4 },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+  },
+  cartButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.paper,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  cartButtonText: { fontSize: 13, fontWeight: "700", color: Colors.cocoa },
   kicker: {
     fontSize: 11,
     letterSpacing: 2,

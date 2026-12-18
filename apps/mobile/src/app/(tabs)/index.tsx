@@ -38,7 +38,7 @@ export default function HomeScreen() {
           <Text style={styles.heroEmoji}>🥖</Text>
           <Text style={styles.heroTitle}>Baked this morning, gone by noon.</Text>
           <Text style={styles.heroBody}>
-            Order ahead and skip the line at {BAKERY.name}.
+            Order ahead and skip the line at {BAKERY.name}
           </Text>
           <Pressable style={styles.heroButton} onPress={() => router.push("/menu")}>
             <Text style={styles.heroButtonText}>Browse the case</Text>
