@@ -35,15 +35,21 @@ export function MenuGrid() {
 
   return (
     <div>
-      {drop && <div className="mb-6"><DropBanner drop={drop} /></div>}
+      {drop && (
+        <div className="mb-8">
+          <DropBanner drop={drop} />
+        </div>
+      )}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setFilter("all")}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-              filter === "all" ? "bg-cocoa text-cream" : "bg-paper text-cocoa-soft border border-line hover:border-cocoa/40"
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
+              filter === "all"
+                ? "bg-cocoa text-cream"
+                : "border border-line bg-paper text-cocoa-soft hover:border-cocoa/40"
             }`}
           >
             This drop
@@ -53,10 +59,10 @@ export function MenuGrid() {
               key={category.id}
               type="button"
               onClick={() => setFilter(category.id)}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
                 filter === category.id
                   ? "bg-cocoa text-cream"
-                  : "bg-paper text-cocoa-soft border border-line hover:border-cocoa/40"
+                  : "border border-line bg-paper text-cocoa-soft hover:border-cocoa/40"
               }`}
             >
               {category.emoji} {category.name}
@@ -78,7 +84,7 @@ export function MenuGrid() {
           Nothing matches &ldquo;{query}&rdquo; in this drop — try a different craving.
         </p>
       ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid gap-x-5 gap-y-20 pt-12 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

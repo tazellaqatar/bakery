@@ -1,19 +1,32 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cream: #faf3e7;
-  --color-paper: #fffcf5;
-  --color-cocoa: #3b241a;
-  --color-cocoa-soft: #6b4a38;
-  --color-caramel: #c0763a;
-  --color-caramel-dark: #9c5a26;
-  --color-berry: #b23a5a;
+  --color-cream: #f8e6e3;
+  --color-blush: #f3d6d2;
+  --color-paper: #fff8f3;
+  --color-cocoa: #4a1230;
+  --color-cocoa-soft: #7c4a62;
+  --color-caramel: #a62b5b;
+  --color-caramel-dark: #7e1c46;
+  --color-berry: #c2385f;
   --color-pistachio: #7a8450;
-  --color-gold: #e0a93e;
-  --color-line: #e7d9c3;
+  --color-gold: #e8b04a;
+  --color-line: #ebcfcc;
 
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-script: var(--font-pacifico), "Brush Script MT", cursive;
+
+  --animate-marquee: marquee 32s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 body {
@@ -23,14 +36,22 @@ body {
 }
 
 ::selection {
-  background-color: var(--color-gold);
-  color: var(--color-cocoa);
+  background-color: var(--color-cocoa);
+  color: var(--color-cream);
 }
 
 @utility card {
   background-color: var(--color-paper);
   border: 1px solid var(--color-line);
-  border-radius: 1rem;
+  border-radius: 1.5rem;
+}
+
+@utility eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-cocoa-soft);
 }
 
 @utility btn-primary {
@@ -41,7 +62,7 @@ body {
   border-radius: 9999px;
   background-color: var(--color-cocoa);
   color: var(--color-cream);
-  padding: 0.75rem 1.5rem;
+  padding: 0.8rem 1.6rem;
   font-weight: 600;
   transition: background-color 150ms ease, transform 150ms ease;
 }
@@ -54,15 +75,23 @@ body {
   border-radius: 9999px;
   border: 1px solid var(--color-cocoa);
   color: var(--color-cocoa);
-  padding: 0.75rem 1.5rem;
+  padding: 0.8rem 1.6rem;
   font-weight: 600;
   transition: background-color 150ms ease;
 }
 
 .btn-primary:hover {
-  background-color: var(--color-cocoa-soft);
+  background-color: var(--color-caramel-dark);
 }
 
 .btn-secondary:hover {
-  background-color: rgba(59, 36, 26, 0.06);
+  background-color: rgba(74, 18, 48, 0.06);
+}
+
+.stripe-band {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.045) 0 2px,
+    transparent 2px 30px
+  );
 }

@@ -32,6 +32,8 @@ export interface DetailedCartLine extends CartLine {
 export type FulfillmentType = "pickup" | "delivery";
 
 export interface DeliveryAddress {
+  /** Optional nickname, e.g. "Home". */
+  label?: string;
   street: string;
   city: string;
   zip: string;
@@ -89,6 +91,8 @@ export interface Customer {
   phone?: string;
   points: number;
   joinedAt: string;
+  /** Saved delivery addresses picked at checkout. */
+  addresses?: DeliveryAddress[];
 }
 
 export interface StaffMember {

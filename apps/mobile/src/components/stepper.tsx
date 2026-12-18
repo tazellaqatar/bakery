@@ -1,63 +1,67 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Colors, Radius } from "@/constants/theme";
+import { Colors, Fonts, Radius } from "@/constants/theme";
+import { MinusIcon } from "@/components/icons";
 
 interface StepperProps {
   value: number;
   onDecrement: () => void;
   onIncrement: () => void;
+  compact?: boolean;
 }
 
-export function Stepper({ value, onDecrement, onIncrement }: StepperProps) {
+/** Round outline buttons with a clear count. Press scales softly. */
+export function Stepper({ value, onDecrement, onIncrement, compact = false }: StepperProps) {
+  const size = compact ? 28 : 34;
+  const dim = { width: size, height: size, borderRadius: Radius.pill };
+
   return (
     <View style={styles.row}>
       <Pressable
         onPress={onDecrement}
         hitSlop={8}
-        style={styles.button}
+        style={({ pressed }) => [styles.button, dim, pressed && styles.pressed]}
+        accessibilityRole="button"
         accessibilityLabel="Remove one"
       >
-        <Text style={styles.symbol}>−</Text>
+        <MinusIcon color={Colors.berry} size={compact ? 10 : 12} />
       </Pressable>
-      <Text style={styles.value}>{value}</Text>
+      <Text style={[styles.value, compact && styles.valueCompact]}>{value}</Text>
       <Pressable
         onPress={onIncrement}
         hitSlop={8}
-        style={styles.button}
+        style={({ pressed }) => [styles.button, dim, pressed && styles.pressed]}
+        accessibilityRole="button"
         accessibilityLabel="Add one"
       >
-        <Text style={styles.symbol}>+</Text>
+        <Text style={[styles.symbol, compact && styles.symbolCompact]}>+</Text>
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: Colors.cocoa,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 2,
-    backgroundColor: Colors.paper,
-  },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
   button: {
-    width: 30,
-    height: 30,
+    borderWidth: 1.5,
+    borderColor: Colors.berrySoft,
+    backgroundColor: Colors.white,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: Radius.pill,
   },
+  pressed: { transform: [{ scale: 0.92 }], backgroundColor: Colors.blushSoft },
   symbol: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: Colors.cocoa,
+    fontFamily: Fonts.sansSemi,
+    fontSize: 18,
     lineHeight: 20,
+    color: Colors.berry,
   },
+  symbolCompact: { fontSize: 15, lineHeight: 17 },
   value: {
-    minWidth: 22,
+    minWidth: 18,
     textAlign: "center",
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
+    fontSize: 15,
     color: Colors.cocoa,
   },
+  valueCompact: { fontSize: 13.5, minWidth: 14 },
 });

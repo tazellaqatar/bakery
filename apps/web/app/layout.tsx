@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import { Fraunces, Inter, Pacifico } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
@@ -18,6 +18,12 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+const pacifico = Pacifico({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-pacifico",
+});
+
 export const metadata: Metadata = {
   title: {
     default: `${BAKERY.name} · ${BAKERY.tagline}`,
@@ -31,11 +37,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${inter.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${inter.variable} ${pacifico.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <StoreInitializer />
-        <Suspense fallback={<div className="h-16 border-b border-line/70" />}>
+        <Suspense fallback={<div className="h-24 border-b border-line/70" />}>
           <SiteHeader />
         </Suspense>
         <main className="flex-1">{children}</main>

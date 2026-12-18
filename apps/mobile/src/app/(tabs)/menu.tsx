@@ -1,26 +1,41 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import {
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { CATEGORIES, currentDrop, type CategoryId } from "@bakery/shared";
-import { Colors, Fonts, Radius, Spacing } from "@/constants/theme";
-import { useCart } from "@/context/cart";
-import { DropStrip } from "@/components/drop-strip";
-import { ProductRow } from "@/components/product-row";
+import { CATEGORIES, currentDrop, formatDropDate, type CategoryId } from "@bakery/shared";
+import { Colors, Fonts, Radius, Shell } from "@/constants/theme";
+import {
+  daysToOrderClose,
+  isOrderingOpen,
+  lastOrderDayLabel,
+} from "@/lib/drop";
+import { AppHeader } from "@/components/app-header";
+import { Eyebrow } from "@/components/eyebrow";
+import { PillButton } from "@/components/cta";
+import { ProductCard } from "@/components/product-card";
+import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
+import { SearchIcon } from "@/components/icons";
 
 type Filter = CategoryId | "all";
 
+const TABS: { id: Filter; name: string }[] = [
+  { id: "all", name: "Everything" },
+  ...CATEGORIES.map((entry) => ({ id: entry.id as Filter, name: entry.name })),
+];
+
 export default function MenuScreen() {
-  const router = useRouter();
-  const { count } = useCart();
   const drop = currentDrop();
+  const orderingOpen = isOrderingOpen(drop);
+  const daysLeft = daysToOrderClose(drop);
+  const orderBy = lastOrderDayLabel(drop);
   const { category } = useLocalSearchParams<{ category?: string }>();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -45,66 +60,93 @@ export default function MenuScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.kicker}>The case</Text>
-            <Text style={styles.title}>Menu</Text>
-          </View>
-          <Pressable
-            onPress={() => router.push("/cart")}
-            style={styles.cartButton}
-            accessibilityLabel="Open basket"
-          >
-            <Text style={{ fontSize: 18 }}>🧺</Text>
-            <Text style={styles.cartButtonText}>{count}</Text>
-          </Pressable>
-        </View>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search the case…"
-          placeholderTextColor={Colors.cocoaSoft + "99"}
-          style={styles.search}
-        />
-      </View>
-
+      <AppHeader variant="brand" />
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <ProductRow product={item} />}
+        numColumns={2}
+        columnWrapperStyle={styles.column}
+        renderItem={({ item, index }) => (
+          <Reveal delay={(index % 4) * 45} style={styles.gridItem}>
+            <ProductCard product={item} />
+          </Reveal>
+        )}
         contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <View style={{ height: Spacing.sm }} />}
+        showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={() => <View style={{ height: 18 }} />}
         ListHeaderComponent={
           <View>
-            <View style={{ marginBottom: Spacing.md }}>
-              <DropStrip drop={drop} />
+            <View style={styles.titleRow}>
+              <Eyebrow>
+                Drop #{drop.number} · ends {formatDropDate(drop.endsAt)}
+              </Eyebrow>
             </View>
-            <View style={styles.pills}>
-            <Pressable
-              onPress={() => setFilter("all")}
-              style={[styles.pill, filter === "all" && styles.pillActive]}
+            <Text style={styles.title}>Pick your pudding</Text>
+            <Text style={styles.deadlineLine}>
+              {orderingOpen
+                ? `Order by ${orderBy} — ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
+                : "Ordering closed for this drop"}
+            </Text>
+
+            <View style={styles.searchWrap}>
+              <SearchIcon color={Colors.cocoaSoft} size={15} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search this drop…"
+                placeholderTextColor={Colors.cocoaFaint}
+                style={styles.search}
+                accessibilityLabel="Search the menu"
+              />
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tabsScroll}
+              contentContainerStyle={styles.tabs}
             >
-              <Text style={[styles.pillText, filter === "all" && styles.pillTextActive]}>
-                Everything
-              </Text>
-            </Pressable>
-            {CATEGORIES.map((entry) => (
-              <Pressable
-                key={entry.id}
-                onPress={() => setFilter(entry.id)}
-                style={[styles.pill, filter === entry.id && styles.pillActive]}
-              >
-                <Text style={[styles.pillText, filter === entry.id && styles.pillTextActive]}>
-                  {entry.emoji} {entry.name}
-                </Text>
-              </Pressable>
-            ))}
-            </View>
+              {TABS.map((entry) => {
+                const active = filter === entry.id;
+                return (
+                  <Pressable
+                    key={entry.id}
+                    onPress={() => setFilter(entry.id)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && { transform: [{ scale: 0.96 }] },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter ${entry.name}`}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {entry.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={{ height: 18 }} />
           </View>
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>Nothing matches that craving yet.</Text>
+          <View style={styles.emptyShell}>
+            <View style={styles.emptyCore}>
+              <Text style={styles.emptyTitle}>Nothing here yet.</Text>
+              <Text style={styles.emptyBody}>Try another category, or clear the search.</Text>
+              <PillButton
+                small
+                label="Clear filters"
+                onPress={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+                style={{ marginTop: 14 }}
+              />
+            </View>
+          </View>
         }
       />
     </Screen>
@@ -112,55 +154,77 @@ export default function MenuScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, gap: 4 },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
+  list: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 132 },
+  column: { gap: 14 },
+  gridItem: { flex: 1 },
+  titleRow: { marginTop: 4 },
+  title: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 26,
+    color: Colors.cocoa,
+    letterSpacing: -0.4,
+    marginTop: 10,
   },
-  cartButton: {
+  deadlineLine: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 11.5,
+    color: Colors.cocoaSoft,
+    marginTop: 4,
+  },
+  searchWrap: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
+    height: 46,
     borderRadius: Radius.pill,
+    backgroundColor: Colors.white,
     borderWidth: 1,
     borderColor: Colors.line,
-    backgroundColor: Colors.paper,
+    paddingHorizontal: 15,
+    marginTop: 16,
+    shadowColor: "#a62b5b",
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+  },
+  search: {
+    flex: 1,
+    fontFamily: Fonts.sansMedium,
+    fontSize: 13,
+    color: Colors.cocoa,
+    paddingVertical: 0,
+  },
+  tabsScroll: { marginHorizontal: -20 },
+  tabs: { gap: 8, paddingTop: 14, paddingHorizontal: 20 },
+  chip: {
+    borderRadius: Radius.pill,
     paddingHorizontal: 14,
     paddingVertical: 8,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.line,
   },
-  cartButtonText: { fontSize: 13, fontWeight: "700", color: Colors.cocoa },
-  kicker: {
-    fontSize: 11,
-    letterSpacing: 2,
-    textTransform: "uppercase",
+  chipActive: { backgroundColor: Colors.berry, borderColor: Colors.berry },
+  chipText: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.cocoaSoft },
+  chipTextActive: { fontFamily: Fonts.sansSemi, color: Colors.white },
+  emptyShell: {
+    ...Shell,
+    borderRadius: 30,
+    backgroundColor: Colors.blushSoft,
+    marginTop: 8,
+  },
+  emptyCore: {
+    backgroundColor: Colors.white,
+    borderRadius: 26,
+    padding: 22,
+    alignItems: "center",
+  },
+  emptyTitle: { fontFamily: Fonts.sansBold, fontSize: 17, color: Colors.cocoa },
+  emptyBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 12.5,
     color: Colors.cocoaSoft,
-    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 5,
   },
-  title: { fontFamily: Fonts.display, fontSize: 32, fontWeight: "600", color: Colors.cocoa },
-  search: {
-    marginTop: Spacing.sm,
-    backgroundColor: Colors.paper,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: Colors.cocoa,
-  },
-  list: { padding: Spacing.lg, paddingBottom: Spacing.xxl },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm, marginBottom: Spacing.md },
-  pill: {
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.paper,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  pillActive: { backgroundColor: Colors.cocoa, borderColor: Colors.cocoa },
-  pillText: { fontSize: 12, fontWeight: "600", color: Colors.cocoaSoft },
-  pillTextActive: { color: Colors.cream },
-  empty: { textAlign: "center", color: Colors.cocoaSoft, marginTop: Spacing.xl },
 });
