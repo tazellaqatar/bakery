@@ -1,12 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { ORDER_STATUS_META, formatPrice } from "@bakery/shared";
+import { BAKERY, ORDER_STATUS_META, formatPrice, type OrderStatus } from "@bakery/shared";
 import { useOrdersStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 
-const STEPS = ["pending", "confirmed", "preparing", "ready", "completed"] as const;
+const PICKUP_STEPS: OrderStatus[] = ["pending", "confirmed", "preparing", "ready", "completed"];
+const DELIVERY_STEPS: OrderStatus[] = [
+  "pending",
+  "confirmed",
+  "preparing",
+  "out_for_delivery",
+  "completed",
+];
 
 export function OrderStatusView({ orderId }: { orderId: string }) {
   const hydrated = useHydrated();
@@ -34,15 +41,19 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
   }
 
   const cancelled = order.status === "cancelled";
-  const stepIndex = STEPS.indexOf(order.status as (typeof STEPS)[number]);
+  const steps = order.fulfillment === "delivery" ? DELIVERY_STEPS : PICKUP_STEPS;
+  const stepIndex = steps.indexOf(order.status);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="text-center">
         <p className="text-sm font-medium uppercase tracking-wider text-cocoa-soft">Order</p>
         <h1 className="font-display text-4xl font-semibold">{order.id}</h1>
-        <div className="mt-2 flex justify-center">
+        <div className="mt-2 flex justify-center gap-2">
           <OrderStatusBadge status={order.status} />
+          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-semibold text-cocoa-soft">
+            {order.fulfillment === "delivery" ? "🚚 Delivery" : "🏬 Pickup"}
+          </span>
         </div>
         <p className="mt-2 text-sm text-cocoa-soft">
           {ORDER_STATUS_META[order.status].description}
@@ -52,7 +63,7 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
       {!cancelled && (
         <div className="card p-5 sm:p-6">
           <ol className="flex items-start justify-between">
-            {STEPS.map((step, index) => {
+            {steps.map((step, index) => {
               const done = index <= stepIndex;
               const isCurrent = index === stepIndex;
               return (
@@ -66,7 +77,7 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
                     >
                       {done && !isCurrent ? "✓" : index + 1}
                     </span>
-                    <div className={`h-0.5 flex-1 ${index === STEPS.length - 1 ? "invisible" : index < stepIndex ? "bg-cocoa" : "bg-line"}`} />
+                    <div className={`h-0.5 flex-1 ${index === steps.length - 1 ? "invisible" : index < stepIndex ? "bg-cocoa" : "bg-line"}`} />
                   </div>
                   <span className={`text-[11px] font-medium leading-tight ${done ? "text-cocoa" : "text-cocoa-soft/70"}`}>
                     {ORDER_STATUS_META[step].label}
@@ -81,9 +92,25 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
       <div className="card divide-y divide-line">
         <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-cocoa-soft">Pickup</p>
-            <p className="mt-1 font-medium">{order.pickupLabel}</p>
-            <p className="text-sm text-cocoa-soft">128 Maple Street, Portland</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-cocoa-soft">
+              {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}
+            </p>
+            <p className="mt-1 font-medium">{order.fulfillmentLabel}</p>
+            {order.fulfillment === "delivery" && order.deliveryAddress ? (
+              <>
+                <p className="text-sm text-cocoa-soft">{order.deliveryAddress.street}</p>
+                <p className="text-sm text-cocoa-soft">
+                  {order.deliveryAddress.city} {order.deliveryAddress.zip}
+                </p>
+                {order.deliveryAddress.instructions && (
+                  <p className="mt-1 text-xs text-cocoa-soft">
+                    “{order.deliveryAddress.instructions}”
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-cocoa-soft">{BAKERY.address}</p>
+            )}
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-cocoa-soft">Customer</p>
@@ -113,6 +140,12 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
             <dt>Tax</dt>
             <dd>{formatPrice(order.tax)}</dd>
           </div>
+          {order.fulfillment === "delivery" && (
+            <div className="flex justify-between text-cocoa-soft">
+              <dt>Delivery</dt>
+              <dd>{order.deliveryFee === 0 ? "Free" : formatPrice(order.deliveryFee)}</dd>
+            </div>
+          )}
           <div className="flex justify-between pt-1 text-base font-semibold">
             <dt>Total</dt>
             <dd>{formatPrice(order.total)}</dd>

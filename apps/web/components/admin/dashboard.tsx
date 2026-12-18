@@ -71,12 +71,13 @@ export function AdminDashboard() {
         </div>
         <ul className="divide-y divide-line">
           {recent.map((order) => {
-            const next = nextStatus(order.status);
+            const next = nextStatus(order.status, order.fulfillment);
             return (
               <li key={order.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                 <span className="w-16 font-semibold">{order.id}</span>
                 <span className="min-w-0 flex-1 truncate text-cocoa-soft">
-                  {order.customer.name} · {order.pickupLabel}
+                  {order.fulfillment === "delivery" ? "🚚" : "🏬"} {order.customer.name} ·{" "}
+                  {order.fulfillmentLabel}
                 </span>
                 <OrderStatusBadge status={order.status} />
                 <span className="w-16 text-right font-medium">{formatPrice(order.total)}</span>

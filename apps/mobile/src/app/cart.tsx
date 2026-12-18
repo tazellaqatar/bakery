@@ -11,13 +11,16 @@ import {
 import {
   buildOrder,
   cartSubtotal,
+  deliveryFeeFor,
   detailCartLines,
   formatPrice,
-  generatePickupSlots,
+  generateFulfillmentSlots,
   groupSlotsByDay,
   nextOrderId,
   orderTotals,
+  FREE_DELIVERY_OVER,
   PRODUCTS,
+  type FulfillmentType,
   type Order,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Spacing } from "@/constants/theme";
@@ -33,6 +36,7 @@ export default function CartScreen() {
   const { customer, addPoints } = useSession();
   const { orders, placeOrder } = useOrders();
 
+  const [fulfillment, setFulfillment] = useState<FulfillmentType>("delivery");
   const [slotId, setSlotId] = useState("");
   const [form, setForm] = useState({
     name: customer?.name ?? "",
@@ -40,12 +44,20 @@ export default function CartScreen() {
     phone: customer?.phone ?? "",
     note: "",
   });
+  const [address, setAddress] = useState({
+    street: "",
+    city: "Portland",
+    zip: "",
+    instructions: "",
+  });
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
 
   const detailed = detailCartLines(lines, PRODUCTS);
-  const totals = orderTotals(cartSubtotal(detailed));
-  const groups = useMemo(() => groupSlotsByDay(generatePickupSlots()), []);
+  const subtotal = cartSubtotal(detailed);
+  const fee = fulfillment === "delivery" ? deliveryFeeFor(subtotal) : 0;
+  const totals = orderTotals(subtotal, fee);
+  const groups = useMemo(() => groupSlotsByDay(generateFulfillmentSlots()), []);
 
   if (placedOrder) {
     return (
@@ -54,19 +66,21 @@ export default function CartScreen() {
           <Text style={{ fontSize: 56 }}>🎉</Text>
           <Text style={styles.successTitle}>Order placed!</Text>
           <Text style={styles.successBody}>
-            {placedOrder.id} · Pickup {placedOrder.pickupLabel}
+            {placedOrder.id} · {placedOrder.fulfillment === "delivery" ? "Delivery" : "Pickup"}{" "}
+            {placedOrder.fulfillmentLabel}
           </Text>
           <Text style={styles.successBody}>
-            You&apos;ll pay at the counter. +{placedOrder.pointsEarned} loyalty points.
+            Pay on delivery or at the counter. +{placedOrder.pointsEarned} loyalty points.
           </Text>
           <Pressable
             style={styles.primaryButton}
             onPress={() => {
+              const orderId = placedOrder.id;
               router.back();
-              router.push("/(tabs)/orders");
+              router.push(`/order/${orderId}`);
             }}
           >
-            <Text style={styles.primaryButtonText}>View my orders</Text>
+            <Text style={styles.primaryButtonText}>View my order</Text>
           </Pressable>
         </View>
       </Screen>
@@ -116,7 +130,49 @@ export default function CartScreen() {
               ))}
             </View>
 
-            <Text style={styles.sectionTitle}>Pickup time</Text>
+            <Text style={styles.sectionTitle}>How would you like it?</Text>
+            <View style={styles.toggleRow}>
+              <Pressable
+                onPress={() => setFulfillment("delivery")}
+                style={[styles.toggle, fulfillment === "delivery" && styles.toggleActive]}
+              >
+                <Text
+                  style={[
+                    styles.toggleText,
+                    fulfillment === "delivery" && styles.toggleTextActive,
+                  ]}
+                >
+                  🚚 Delivery
+                </Text>
+                <Text
+                  style={[
+                    styles.toggleHint,
+                    fulfillment === "delivery" && styles.toggleTextActive,
+                  ]}
+                >
+                  {formatPrice(FREE_DELIVERY_OVER)}+ is free
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setFulfillment("pickup")}
+                style={[styles.toggle, fulfillment === "pickup" && styles.toggleActive]}
+              >
+                <Text
+                  style={[styles.toggleText, fulfillment === "pickup" && styles.toggleTextActive]}
+                >
+                  🏬 Pickup
+                </Text>
+                <Text
+                  style={[styles.toggleHint, fulfillment === "pickup" && styles.toggleTextActive]}
+                >
+                  At the bakery
+                </Text>
+              </Pressable>
+            </View>
+
+            <Text style={styles.sectionTitle}>
+              {fulfillment === "delivery" ? "Delivery window" : "Pickup time"}
+            </Text>
             {groups.map((group) => (
               <View key={group.dayLabel} style={{ gap: Spacing.sm }}>
                 <Text style={styles.dayLabel}>{group.dayLabel}</Text>
@@ -141,7 +197,9 @@ export default function CartScreen() {
               </View>
             ))}
 
-            <Text style={[styles.sectionTitle, { marginTop: Spacing.md }]}>Pickup details</Text>
+            <Text style={[styles.sectionTitle, { marginTop: Spacing.md }]}>
+              {fulfillment === "delivery" ? "Delivery details" : "Pickup details"}
+            </Text>
             <View style={{ gap: Spacing.sm }}>
               <TextInput
                 value={form.name}
@@ -167,6 +225,41 @@ export default function CartScreen() {
                 placeholderTextColor={Colors.cocoaSoft + "99"}
                 style={styles.input}
               />
+              {fulfillment === "delivery" && (
+                <>
+                  <TextInput
+                    value={address.street}
+                    onChangeText={(street) => setAddress({ ...address, street })}
+                    placeholder="Street address"
+                    placeholderTextColor={Colors.cocoaSoft + "99"}
+                    style={styles.input}
+                  />
+                  <View style={{ flexDirection: "row", gap: Spacing.sm }}>
+                    <TextInput
+                      value={address.city}
+                      onChangeText={(city) => setAddress({ ...address, city })}
+                      placeholder="City"
+                      placeholderTextColor={Colors.cocoaSoft + "99"}
+                      style={[styles.input, { flex: 1 }]}
+                    />
+                    <TextInput
+                      value={address.zip}
+                      onChangeText={(zip) => setAddress({ ...address, zip })}
+                      placeholder="ZIP"
+                      keyboardType="number-pad"
+                      placeholderTextColor={Colors.cocoaSoft + "99"}
+                      style={[styles.input, { width: 90 }]}
+                    />
+                  </View>
+                  <TextInput
+                    value={address.instructions}
+                    onChangeText={(instructions) => setAddress({ ...address, instructions })}
+                    placeholder="Delivery instructions (gate code, leave at door…)"
+                    placeholderTextColor={Colors.cocoaSoft + "99"}
+                    style={styles.input}
+                  />
+                </>
+              )}
               <TextInput
                 value={form.note}
                 onChangeText={(note) => setForm({ ...form, note })}
@@ -186,6 +279,14 @@ export default function CartScreen() {
                 <Text style={styles.summaryLabel}>Tax</Text>
                 <Text style={styles.summaryLabel}>{formatPrice(totals.tax)}</Text>
               </View>
+              {fulfillment === "delivery" && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Delivery</Text>
+                  <Text style={styles.summaryLabel}>
+                    {totals.deliveryFee === 0 ? "Free" : formatPrice(totals.deliveryFee)}
+                  </Text>
+                </View>
+              )}
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryTotal}>Total</Text>
                 <Text style={styles.summaryTotal}>{formatPrice(totals.total)}</Text>
@@ -197,8 +298,15 @@ export default function CartScreen() {
             <Pressable
               style={styles.primaryButton}
               onPress={() => {
-                if (!slotId || !form.name.trim() || !form.email.trim() || !form.phone.trim()) {
-                  setError("Pick a pickup time and fill in your name, email and phone.");
+                const addressMissing =
+                  fulfillment === "delivery" &&
+                  (!address.street.trim() || !address.city.trim() || !address.zip.trim());
+                if (!slotId || addressMissing || !form.name.trim() || !form.email.trim() || !form.phone.trim()) {
+                  setError(
+                    fulfillment === "delivery"
+                      ? "Pick a delivery window, add your address, and fill in your name, email and phone."
+                      : "Pick a pickup time and fill in your name, email and phone."
+                  );
                   return;
                 }
                 const order = buildOrder({
@@ -210,7 +318,17 @@ export default function CartScreen() {
                     phone: form.phone.trim(),
                     note: form.note.trim() || undefined,
                   },
-                  pickupAt: new Date(slotId),
+                  fulfillment,
+                  deliveryAddress:
+                    fulfillment === "delivery"
+                      ? {
+                          street: address.street.trim(),
+                          city: address.city.trim(),
+                          zip: address.zip.trim(),
+                          instructions: address.instructions.trim() || undefined,
+                        }
+                      : undefined,
+                  fulfillmentAt: new Date(slotId),
                 });
                 placeOrder(order);
                 if (customer) addPoints(order.pointsEarned);
@@ -220,7 +338,9 @@ export default function CartScreen() {
             >
               <Text style={styles.primaryButtonText}>Place order</Text>
             </Pressable>
-            <Text style={styles.hint}>Demo checkout — pay at pickup, no card needed.</Text>
+            <Text style={styles.hint}>
+              Demo checkout — pay on delivery or at pickup, no card needed.
+            </Text>
           </>
         )}
       </ScrollView>
@@ -265,6 +385,20 @@ const styles = StyleSheet.create({
   lineName: { fontSize: 14, fontWeight: "600", color: Colors.cocoa },
   linePrice: { fontSize: 12, color: Colors.cocoaSoft },
   sectionTitle: { fontFamily: Fonts.display, fontSize: 19, fontWeight: "600", color: Colors.cocoa },
+  toggleRow: { flexDirection: "row", gap: Spacing.sm },
+  toggle: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.paper,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    gap: 2,
+  },
+  toggleActive: { backgroundColor: Colors.cocoa, borderColor: Colors.cocoa },
+  toggleText: { fontSize: 14, fontWeight: "700", color: Colors.cocoa },
+  toggleHint: { fontSize: 11, color: Colors.cocoaSoft },
+  toggleTextActive: { color: Colors.cream },
   dayLabel: {
     fontSize: 11,
     fontWeight: "700",

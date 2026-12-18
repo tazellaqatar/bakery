@@ -1,17 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CATEGORIES, PRODUCTS, type CategoryId } from "@bakery/shared";
+import { CATEGORIES, PRODUCTS, currentDrop, type CategoryId } from "@bakery/shared";
 import { mergeProducts, useProductsStore } from "@/lib/store";
+import { useHydrated } from "@/lib/use-hydrated";
 import { ProductCard } from "@/components/product-card";
+import { DropBanner } from "@/components/drop-banner";
 
 type Filter = CategoryId | "all";
 
 export function MenuGrid() {
+  const hydrated = useHydrated();
   const overrides = useProductsStore((state) => state.overrides);
-  const products = mergeProducts(PRODUCTS, overrides);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+
+  const drop = useMemo(() => (hydrated ? currentDrop() : null), [hydrated]);
+  const products = useMemo(
+    () => mergeProducts(drop ? drop.flavors : PRODUCTS, overrides),
+    [drop, overrides]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -27,6 +35,8 @@ export function MenuGrid() {
 
   return (
     <div>
+      {drop && <div className="mb-6"><DropBanner drop={drop} /></div>}
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <button
@@ -36,7 +46,7 @@ export function MenuGrid() {
               filter === "all" ? "bg-cocoa text-cream" : "bg-paper text-cocoa-soft border border-line hover:border-cocoa/40"
             }`}
           >
-            Everything
+            This drop
           </button>
           {CATEGORIES.map((category) => (
             <button
@@ -58,14 +68,14 @@ export function MenuGrid() {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search the case…"
+          placeholder="Search the drop…"
           className="w-full rounded-full border border-line bg-paper px-4 py-2 text-sm outline-none placeholder:text-cocoa-soft/60 focus:border-cocoa sm:w-56"
         />
       </div>
 
       {filtered.length === 0 ? (
         <p className="mt-12 text-center text-cocoa-soft">
-          Nothing matches &ldquo;{query}&rdquo; — try a different craving.
+          Nothing matches &ldquo;{query}&rdquo; in this drop — try a different craving.
         </p>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

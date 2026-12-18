@@ -5,11 +5,11 @@ import { useCartStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 
 const TILE_GRADIENTS: Record<Product["category"], string> = {
-  pastries: "from-amber-100 via-orange-100 to-orange-200",
-  breads: "from-yellow-100 via-amber-100 to-amber-200",
-  cakes: "from-pink-100 via-rose-100 to-rose-200",
-  cookies: "from-orange-100 via-amber-100 to-yellow-200",
-  drinks: "from-emerald-100 via-lime-100 to-lime-200",
+  classics: "from-amber-100 via-orange-100 to-orange-200",
+  chocolate: "from-stone-200 via-amber-100 to-amber-200",
+  fruit: "from-pink-100 via-rose-100 to-rose-200",
+  seasonal: "from-orange-100 via-amber-100 to-yellow-200",
+  vegan: "from-emerald-100 via-lime-100 to-lime-200",
 };
 
 export function ProductCard({ product }: { product: Product }) {

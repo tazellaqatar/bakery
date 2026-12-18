@@ -1,12 +1,16 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { cartCount, type CartLine } from "@bakery/shared";
+
+const CART_STORAGE_KEY = "pudding-cult/cart";
 
 interface CartContextValue {
   lines: CartLine[];
@@ -20,6 +24,34 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
+  const [ready, setReady] = useState(false);
+
+  // Load the basket once on startup so it survives app restarts.
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(CART_STORAGE_KEY)
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        try {
+          const parsed = JSON.parse(raw) as CartLine[];
+          if (Array.isArray(parsed)) setLines(parsed);
+        } catch {
+          // Corrupt data: start with an empty basket.
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist on every change, after the initial load.
+  useEffect(() => {
+    if (!ready) return;
+    AsyncStorage.setItem(CART_STORAGE_KEY, JSON.stringify(lines)).catch(() => {});
+  }, [lines, ready]);
 
   const add = useCallback((productId: string, quantity = 1) => {
     setLines((current) => {

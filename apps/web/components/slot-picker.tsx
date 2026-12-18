@@ -1,18 +1,18 @@
 "use client";
 
 import { useMemo } from "react";
-import { generatePickupSlots, groupSlotsByDay } from "@bakery/shared";
+import { generateFulfillmentSlots, groupSlotsByDay } from "@bakery/shared";
 import { useHydrated } from "@/lib/use-hydrated";
 
-interface PickupPickerProps {
+interface SlotPickerProps {
   value: string;
   onChange: (slotId: string) => void;
 }
 
-export function PickupPicker({ value, onChange }: PickupPickerProps) {
+export function SlotPicker({ value, onChange }: SlotPickerProps) {
   const hydrated = useHydrated();
   const groups = useMemo(
-    () => (hydrated ? groupSlotsByDay(generatePickupSlots()) : []),
+    () => (hydrated ? groupSlotsByDay(generateFulfillmentSlots()) : []),
     [hydrated]
   );
 
@@ -49,7 +49,7 @@ export function PickupPicker({ value, onChange }: PickupPickerProps) {
       ))}
       {groups.length === 0 && (
         <p className="text-sm text-cocoa-soft">
-          No pickup slots left today — check back tomorrow morning.
+          No slots left today — check back tomorrow morning.
         </p>
       )}
     </div>

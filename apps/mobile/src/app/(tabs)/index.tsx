@@ -6,23 +6,25 @@ import {
   Text,
   View,
 } from "react-native";
-import { BAKERY, CATEGORIES, PRODUCTS, formatPrice } from "@bakery/shared";
+import { BAKERY, CATEGORIES, currentDrop, formatPrice } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow, Spacing } from "@/constants/theme";
 import { useCart } from "@/context/cart";
+import { DropStrip } from "@/components/drop-strip";
 import { Screen } from "@/components/screen";
 
 export default function HomeScreen() {
   const router = useRouter();
   const { count } = useCart();
-  const featured = PRODUCTS.filter((product) => product.featured);
+  const drop = currentDrop();
+  const lineup = drop.flavors.slice(0, 4);
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
           <View>
-            <Text style={styles.kicker}>Crumb & Co.</Text>
-            <Text style={styles.title}>Good morning 🥐</Text>
+            <Text style={styles.kicker}>The Pudding Cult</Text>
+            <Text style={styles.title}>Good morning 🍮</Text>
           </View>
           <Pressable onPress={() => router.push("/cart")} style={styles.cartButton} accessibilityLabel="Open basket">
             <Text style={{ fontSize: 20 }}>🧺</Text>
@@ -35,25 +37,27 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.hero}>
-          <Text style={styles.heroEmoji}>🥖</Text>
-          <Text style={styles.heroTitle}>Baked this morning, gone by noon.</Text>
+          <Text style={styles.heroEmoji}>🍮</Text>
+          <Text style={styles.heroTitle}>Pudding is a personality. Ours is a cult.</Text>
           <Text style={styles.heroBody}>
-            Order ahead and skip the line at {BAKERY.name}
+            We deliver to your door, or you can pick it up at {BAKERY.name}
           </Text>
           <Pressable style={styles.heroButton} onPress={() => router.push("/menu")}>
-            <Text style={styles.heroButtonText}>Browse the case</Text>
+            <Text style={styles.heroButtonText}>See this drop</Text>
           </Pressable>
         </View>
 
+        <DropStrip drop={drop} />
+
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Today&apos;s favorites</Text>
+          <Text style={styles.sectionTitle}>This drop&apos;s lineup</Text>
           <Link href="/menu" style={styles.sectionLink}>
             Full menu →
           </Link>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredRow}>
-          {featured.map((product) => (
+          {lineup.map((product) => (
             <Link key={product.id} href={{ pathname: "/product/[id]", params: { id: product.id } }} asChild>
               <Pressable style={styles.featuredCard}>
                 <Text style={styles.featuredEmoji}>{product.emoji}</Text>
@@ -69,7 +73,7 @@ export default function HomeScreen() {
         <Text style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>Browse by category</Text>
         <View style={styles.categoryGrid}>
           {CATEGORIES.map((category) => (
-            <Link key={category.id} href="/menu" asChild>
+            <Link key={category.id} href={{ pathname: "/menu", params: { category: category.id } }} asChild>
               <Pressable style={styles.categoryCard}>
                 <Text style={{ fontSize: 26 }}>{category.emoji}</Text>
                 <Text style={styles.categoryName}>{category.name}</Text>

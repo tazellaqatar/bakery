@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Crumb & Co.",
-    "slug": "crumb-and-co",
+    "name": "The Pudding Cult",
+    "slug": "the-pudding-cult",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "crumbandco",
+    "scheme": "puddingcult",
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"

@@ -66,7 +66,7 @@ export function OrdersTable() {
               <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-cocoa-soft">
                 <th className="px-4 py-3 font-semibold">Order</th>
                 <th className="px-4 py-3 font-semibold">Customer</th>
-                <th className="px-4 py-3 font-semibold">Pickup</th>
+                <th className="px-4 py-3 font-semibold">Fulfillment</th>
                 <th className="px-4 py-3 font-semibold">Items</th>
                 <th className="px-4 py-3 font-semibold">Total</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
@@ -75,7 +75,7 @@ export function OrdersTable() {
             </thead>
             <tbody className="divide-y divide-line/70">
               {filtered.map((order) => {
-                const next = nextStatus(order.status);
+                const next = nextStatus(order.status, order.fulfillment);
                 const cancellable = ACTIVE_STATUSES.includes(order.status);
                 return (
                   <tr key={order.id}>
@@ -84,7 +84,14 @@ export function OrdersTable() {
                       <p>{order.customer.name}</p>
                       <p className="text-xs text-cocoa-soft">{order.customer.email}</p>
                     </td>
-                    <td className="px-4 py-3 text-cocoa-soft">{order.pickupLabel}</td>
+                    <td className="px-4 py-3 text-cocoa-soft">
+                      <p>{order.fulfillmentLabel}</p>
+                      <p className="text-xs">
+                        {order.fulfillment === "delivery"
+                          ? `🚚 ${order.deliveryAddress?.street ?? "Delivery"}`
+                          : "🏬 Pickup at shop"}
+                      </p>
+                    </td>
                     <td className="px-4 py-3 text-cocoa-soft">
                       {order.items.reduce((n, item) => n + item.quantity, 0)}
                     </td>

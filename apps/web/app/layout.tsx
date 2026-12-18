@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: `%s · ${BAKERY.name}`,
   },
   description:
-    "A small-batch bakery in Portland making sourdough, laminated pastries, cakes and coffee. Order online for pickup.",
+    "The Pudding Cult makes small-batch puddings in Portland, Oregon with a brand-new lineup every 10 days. Order delivery or pickup.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

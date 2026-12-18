@@ -31,9 +31,20 @@ export function cartCount(lines: CartLine[]): number {
   return lines.reduce((sum, line) => sum + line.quantity, 0);
 }
 
-export function orderTotals(subtotal: number): { subtotal: number; tax: number; total: number } {
+export function orderTotals(
+  subtotal: number,
+  deliveryFee = 0
+): { subtotal: number; tax: number; deliveryFee: number; total: number } {
   const tax = Math.round(subtotal * TAX_RATE);
-  return { subtotal, tax, total: subtotal + tax };
+  return { subtotal, tax, deliveryFee, total: subtotal + tax + deliveryFee };
+}
+
+export const DELIVERY_FEE = 499;
+export const FREE_DELIVERY_OVER = 3500;
+
+/** Flat delivery fee, free over the threshold. */
+export function deliveryFeeFor(subtotal: number): number {
+  return subtotal >= FREE_DELIVERY_OVER ? 0 : DELIVERY_FEE;
 }
 
 /** 1 point per dollar spent. */
@@ -49,9 +60,9 @@ export interface LoyaltyTier {
 }
 
 export const LOYALTY_TIERS: LoyaltyTier[] = [
-  { name: "Crumb Club", minPoints: 0, emoji: "🥨", perk: "1 point per $1 spent" },
-  { name: "Butter Tier", minPoints: 100, emoji: "🧈", perk: "Free pastry at 100 points" },
-  { name: "Golden Crust", minPoints: 250, emoji: "🌟", perk: "Early access to seasonal bakes" },
+  { name: "Cult Member", minPoints: 0, emoji: "🥣", perk: "1 point per $1 spent" },
+  { name: "Custard Tier", minPoints: 100, emoji: "🍮", perk: "Free pudding at 100 points" },
+  { name: "Golden Spoon", minPoints: 250, emoji: "🥄", perk: "Early access to new drops" },
 ];
 
 export function loyaltyTier(points: number): {

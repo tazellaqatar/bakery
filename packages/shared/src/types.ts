@@ -1,4 +1,4 @@
-export type CategoryId = "pastries" | "breads" | "cakes" | "cookies" | "drinks";
+export type CategoryId = "classics" | "chocolate" | "fruit" | "seasonal" | "vegan";
 
 export interface Category {
   id: CategoryId;
@@ -29,10 +29,20 @@ export interface DetailedCartLine extends CartLine {
   lineTotal: number;
 }
 
+export type FulfillmentType = "pickup" | "delivery";
+
+export interface DeliveryAddress {
+  street: string;
+  city: string;
+  zip: string;
+  instructions?: string;
+}
+
 export type OrderStatus =
   | "pending"
   | "confirmed"
   | "preparing"
+  | "out_for_delivery"
   | "ready"
   | "completed"
   | "cancelled";
@@ -58,11 +68,16 @@ export interface Order {
   /** All money values in cents. */
   subtotal: number;
   tax: number;
+  deliveryFee: number;
   total: number;
   customer: OrderCustomer;
-  /** ISO timestamp. */
-  pickupAt: string;
-  pickupLabel: string;
+  fulfillment: FulfillmentType;
+  /** Present for delivery orders. */
+  deliveryAddress?: DeliveryAddress;
+  /** ISO timestamp of the pickup slot or delivery window. */
+  fulfillmentAt: string;
+  /** Human label, e.g. "Today · 10:30 AM". */
+  fulfillmentLabel: string;
   status: OrderStatus;
   createdAt: string;
   pointsEarned: number;
@@ -82,7 +97,7 @@ export interface StaffMember {
   role: "owner" | "staff";
 }
 
-export interface PickupSlot {
+export interface FulfillmentSlot {
   /** ISO timestamp, also used as the slot id. */
   id: string;
   startsAt: string;

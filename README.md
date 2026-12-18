@@ -1,6 +1,6 @@
-# 🥐 Crumb & Co. Bakery
+# 🍮 The Pudding Cult
 
-A bakery business app as a **pnpm + Turborepo monorepo**: a customer-facing **Expo** mobile app and a **Next.js** website with a staff admin dashboard. Runs entirely on mock data today, with a shared domain package so a real backend can slot in later.
+A pudding shop app as a **pnpm + Turborepo monorepo**: a customer-facing **Expo** mobile app and a **Next.js** website with a staff admin dashboard. The menu rotates Crumbl-style: a new flavor drop every 10 days. Runs entirely on mock data today, with a shared domain package so a real backend can slot in later.
 
 ## Structure
 
@@ -10,17 +10,18 @@ bakery/
 │   ├── web/       Next.js 16 (App Router, Tailwind 4) — website + admin dashboard
 │   └── mobile/    Expo SDK 58 + expo-router — customer app (iOS / Android / web)
 └── packages/
-    └── shared/    @bakery/shared — domain types, menu catalog, pricing, pickup slots, mock orders
+    └── shared/    @bakery/shared — domain types, pudding catalog, flavor drops, pricing, mock orders
 ```
 
 ## Features
 
-- **Menu catalog** — categorized bakery menu with search, sold-out states and per-product detail (mobile)
-- **Online ordering + pickup** — cart, pickup time slots, checkout form, order confirmation and status timeline
-- **Admin dashboard** (web `/admin`) — live stats, order status management, product availability and price editing
+- **Rotating flavor drops** — the lineup changes every 10 days (`currentDrop()` in `packages/shared/src/drops.ts`), with a live countdown banner
+- **Menu catalog** — pudding flavors by category with search, sold-out states and per-product detail (mobile)
+- **Delivery + pickup ordering** — delivery by default with address form and fee (free over $35), or pickup; cart, time slots, checkout and order status timeline
+- **Admin dashboard** (web `/admin`) — live stats, order status pipeline (including *out for delivery*), product availability and price editing
 - **Loyalty / accounts** — mock sign-in, points per $1, tier progress and order history
 
-All state is client-side (zustand + localStorage on web, React context on mobile), seeded from `packages/shared`.
+All state is client-side (zustand + localStorage on web, React context + AsyncStorage on mobile), seeded from `packages/shared`.
 
 ## Requirements
 
@@ -62,5 +63,5 @@ pnpm dev:mobile   # Expo dev server (press w for web, a for Android, i for iOS)
 
 - Replace the mock stores with a real API/database (the shared types in `packages/shared` are the contract).
 - Swap the demo auth gates for real authentication.
-- Add payment processing at checkout (currently "pay at pickup").
+- Add payment processing at checkout (currently pay on delivery / at pickup).
 - Point the mobile app at the deployed API and configure EAS for store builds.

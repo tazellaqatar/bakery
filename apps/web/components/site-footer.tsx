@@ -5,7 +5,7 @@ export function SiteFooter() {
     <footer className="mt-16 border-t border-line bg-cocoa text-cream">
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
         <div>
-          <p className="font-display text-2xl font-semibold">🥐 {BAKERY.name}</p>
+          <p className="font-display text-2xl font-semibold">🍮 {BAKERY.name}</p>
           <p className="mt-2 text-sm text-cream/70">{BAKERY.tagline}</p>
           <p className="mt-4 text-sm text-cream/70">{BAKERY.instagram}</p>
         </div>

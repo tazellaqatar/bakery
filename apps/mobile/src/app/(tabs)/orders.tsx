@@ -1,4 +1,5 @@
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { Link } from "expo-router";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatPrice, loyaltyTier } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow, Spacing } from "@/constants/theme";
 import { useOrders } from "@/context/orders";
@@ -57,22 +58,25 @@ export default function OrdersScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardTop}>
-              <Text style={styles.orderId}>{item.id}</Text>
-              <StatusPill status={item.status} />
-            </View>
-            <Text style={styles.meta}>
-              Pickup {item.pickupLabel} · {item.items.reduce((n, entry) => n + entry.quantity, 0)} items
-            </Text>
-            <Text style={styles.items} numberOfLines={2}>
-              {item.items.map((entry) => `${entry.quantity}× ${entry.name}`).join(" · ")}
-            </Text>
-            <View style={styles.cardBottom}>
-              <Text style={styles.total}>{formatPrice(item.total)}</Text>
-              <Text style={styles.points}>+{item.pointsEarned} pts</Text>
-            </View>
-          </View>
+          <Link href={{ pathname: "/order/[id]", params: { id: item.id } }} asChild>
+            <Pressable style={styles.card}>
+              <View style={styles.cardTop}>
+                <Text style={styles.orderId}>{item.id}</Text>
+                <StatusPill status={item.status} />
+              </View>
+              <Text style={styles.meta}>
+                {item.fulfillment === "delivery" ? "🚚" : "🏬"} {item.fulfillmentLabel} ·{" "}
+                {item.items.reduce((n, entry) => n + entry.quantity, 0)} items
+              </Text>
+              <Text style={styles.items} numberOfLines={2}>
+                {item.items.map((entry) => `${entry.quantity}× ${entry.name}`).join(" · ")}
+              </Text>
+              <View style={styles.cardBottom}>
+                <Text style={styles.total}>{formatPrice(item.total)}</Text>
+                <Text style={styles.points}>+{item.pointsEarned} pts</Text>
+              </View>
+            </Pressable>
+          </Link>
         )}
         ListEmptyComponent={
           <Text style={styles.empty}>No orders yet. The case is waiting.</Text>

@@ -1,7 +1,7 @@
-import type { PickupSlot } from "./types";
+import type { FulfillmentSlot } from "./types";
 
-const OPEN_HOUR = 7;
-const CLOSE_HOUR = 18;
+const OPEN_HOUR = 11;
+const CLOSE_HOUR = 20;
 const SLOT_MINUTES = 30;
 const LEAD_MINUTES = 45;
 
@@ -21,16 +21,16 @@ function dayLabelFor(date: Date, now: Date): string {
   return date.toLocaleDateString("en-US", { weekday: "long" });
 }
 
-export function formatPickupLabel(date: Date, now: Date = new Date()): string {
+export function formatFulfillmentLabel(date: Date, now: Date = new Date()): string {
   return `${dayLabelFor(date, now)} · ${formatTime(date)}`;
 }
 
 /**
- * Upcoming pickup slots, every 30 minutes during opening hours.
+ * Upcoming pickup / delivery slots, every 30 minutes during opening hours.
  * Skips Mondays (closed) and slots less than 45 minutes away.
  */
-export function generatePickupSlots(from: Date = new Date(), daysAhead = 3): PickupSlot[] {
-  const slots: PickupSlot[] = [];
+export function generateFulfillmentSlots(from: Date = new Date(), daysAhead = 3): FulfillmentSlot[] {
+  const slots: FulfillmentSlot[] = [];
   const earliest = new Date(from.getTime() + LEAD_MINUTES * 60_000);
 
   for (let day = 0; day < daysAhead; day++) {
@@ -38,7 +38,7 @@ export function generatePickupSlots(from: Date = new Date(), daysAhead = 3): Pic
     if (dayStart.getDay() === 1) continue; // Mondays closed
 
     const lastSlot = new Date(dayStart);
-    lastSlot.setHours(CLOSE_HOUR - 1, 30, 0, 0); // last pickup 30 min before close
+    lastSlot.setHours(CLOSE_HOUR - 1, 30, 0, 0); // last slot 30 min before close
 
     for (let slot = new Date(dayStart); slot <= lastSlot; slot = new Date(slot.getTime() + SLOT_MINUTES * 60_000)) {
       if (slot < earliest) continue;
@@ -54,8 +54,8 @@ export function generatePickupSlots(from: Date = new Date(), daysAhead = 3): Pic
   return slots;
 }
 
-export function groupSlotsByDay(slots: PickupSlot[]): { dayLabel: string; slots: PickupSlot[] }[] {
-  const groups: { dayLabel: string; slots: PickupSlot[] }[] = [];
+export function groupSlotsByDay(slots: FulfillmentSlot[]): { dayLabel: string; slots: FulfillmentSlot[] }[] {
+  const groups: { dayLabel: string; slots: FulfillmentSlot[] }[] = [];
   for (const slot of slots) {
     const group = groups.find((g) => g.dayLabel === slot.dayLabel);
     if (group) group.slots.push(slot);

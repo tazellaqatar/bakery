@@ -69,7 +69,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-cocoa-soft">Staff dashboard</p>
-          <p className="font-display text-2xl font-semibold">Crumb & Co. back office</p>
+          <p className="font-display text-2xl font-semibold">The Pudding Cult back office</p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span className="text-cocoa-soft">Signed in as {staff.name}</span>

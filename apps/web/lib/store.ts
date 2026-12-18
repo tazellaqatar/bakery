@@ -50,7 +50,7 @@ export const useCartStore = create<CartState>()(
         })),
       clear: () => set({ lines: [] }),
     }),
-    { name: "bakery-cart" }
+    { name: "pudding-cult-cart" }
   )
 );
 
@@ -111,7 +111,7 @@ export const useSessionStore = create<SessionState>()(
       signInStaff: () => set({ staff: DEMO_STAFF }),
       signOutStaff: () => set({ staff: null }),
     }),
-    { name: "bakery-session" }
+    { name: "pudding-cult-session" }
   )
 );
 
@@ -135,7 +135,7 @@ export const useOrdersStore = create<OrdersState>()(
           orders: state.orders.map((order) => (order.id === id ? { ...order, status } : order)),
         })),
     }),
-    { name: "bakery-orders" }
+    { name: "pudding-cult-orders" }
   )
 );
 
@@ -165,7 +165,7 @@ export const useProductsStore = create<ProductsState>()(
           overrides: { ...state.overrides, [id]: { ...state.overrides[id], price } },
         })),
     }),
-    { name: "bakery-products" }
+    { name: "pudding-cult-products" }
   )
 );
 

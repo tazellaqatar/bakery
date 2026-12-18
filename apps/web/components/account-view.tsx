@@ -147,7 +147,8 @@ export function AccountView() {
                   <div>
                     <p className="font-semibold">{order.id}</p>
                     <p className="text-xs text-cocoa-soft">
-                      {order.pickupLabel} · {order.items.reduce((n, item) => n + item.quantity, 0)} items
+                      {order.fulfillment === "delivery" ? "🚚" : "🏬"} {order.fulfillmentLabel} ·{" "}
+                      {order.items.reduce((n, item) => n + item.quantity, 0)} items
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
