@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BOX_SIZES,
@@ -19,6 +20,7 @@ import {
 import { filledSlots, useBoxStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { CheckoutModal } from "@/components/shop/checkout-modal";
+import { TreatCarousel } from "@/components/shop/treat-carousel";
 
 interface RectSnapshot {
   left: number;
@@ -48,10 +50,11 @@ function FlavourCard({
   onAdd: (
     pudding: Pudding,
     format: ProductFormat,
-    event: React.MouseEvent<HTMLButtonElement>
+    image: HTMLImageElement | null
   ) => void;
 }) {
   const [format, setFormat] = useState<ProductFormat>("pudding");
+  const imageRef = useRef<HTMLImageElement | null>(null);
 
   return (
     <div
@@ -62,18 +65,18 @@ function FlavourCard({
         {String(index + 1).padStart(2, "0")}
       </span>
 
-      <button
-        type="button"
-        onClick={(event) => onAdd(pudding, format, event)}
-        className="block w-full text-left"
-        aria-label={`Add ${pudding.name} ${formatLabel(format)} to your box`}
+      <Link
+        href={`/shop/${pudding.id}`}
+        className="block"
+        aria-label={`Open ${pudding.name}`}
       >
         <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-cream/75 px-3 py-1.5 text-xs font-bold text-ink transition-colors group-hover:bg-ink group-hover:text-cream sm:right-6 sm:top-6">
-          + Add
+          View {">"}
         </span>
 
         <span className="pointer-events-none mx-auto mt-3 block aspect-square w-[78%] max-w-[220px] sm:mt-4 xl:max-w-[200px]">
           <Image
+            ref={imageRef}
             src={pudding.image}
             alt={`${pudding.name}, seen from above`}
             width={800}
@@ -88,29 +91,39 @@ function FlavourCard({
           </span>
           <span className="mt-1.5 block text-sm text-ink/65">{pudding.tagline}</span>
         </span>
-      </button>
+      </Link>
 
-      <div
-        className="mt-3 flex flex-wrap gap-1.5"
-        role="group"
-        aria-label={`Choose a format for ${pudding.name}`}
-      >
-        {FORMATS.map((entry) => {
-          const active = format === entry.id;
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => setFormat(entry.id)}
-              aria-pressed={active}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                active ? "bg-ink text-pink" : "bg-cream/70 text-ink/65 hover:bg-cream"
-              }`}
-            >
-              {entry.short}
-            </button>
-          );
-        })}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label={`Choose a format for ${pudding.name}`}
+        >
+          {FORMATS.map((entry) => {
+            const active = format === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setFormat(entry.id)}
+                aria-pressed={active}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                  active ? "bg-ink text-pink" : "bg-cream/70 text-ink/65 hover:bg-cream"
+                }`}
+              >
+                {entry.short}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => onAdd(pudding, format, imageRef.current)}
+          aria-label={`Add ${pudding.name} ${formatLabel(format)} to your box`}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-lg font-bold text-pink transition-transform active:scale-90"
+        >
+          +
+        </button>
       </div>
     </div>
   );
@@ -238,7 +251,7 @@ export function BoxBuilder() {
   const addPudding = (
     pudding: Pudding,
     format: ProductFormat,
-    event: React.MouseEvent<HTMLButtonElement>
+    image: HTMLImageElement | null
   ) => {
     const emptyIndex = slots.findIndex((slot) => slot === null);
     if (emptyIndex === -1) {
@@ -247,7 +260,6 @@ export function BoxBuilder() {
     }
 
     const target = slotRefs.current[emptyIndex];
-    const image = event.currentTarget.querySelector("img");
     if (target && image) {
       flyCounter.current += 1;
       setFly({
@@ -295,7 +307,7 @@ export function BoxBuilder() {
                 <div key={box.size} className="flex items-baseline justify-between gap-4 py-2.5">
                   <dt>
                     <span className="block text-sm font-bold text-ink">{box.name}</span>
-                    <span className="text-xs text-ink-soft">{box.size} puddings</span>
+                    <span className="text-xs text-ink-soft">{box.size} treats</span>
                   </dt>
                   <dd className="display text-xl text-ink">
                     {box.size} for {formatBoxPrice(box.price)}
@@ -311,18 +323,19 @@ export function BoxBuilder() {
       <section className="bg-cream pb-24 pt-8 sm:pt-10 lg:pb-28 lg:pt-14">
         <div className="wrap grid gap-6 lg:grid-cols-[350px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[380px_minmax(0,1fr)]">
           {/* Box card  -  fixed side panel on desktop, sticky follower on mobile */}
-          <aside className="sticky top-[68px] z-30 self-start lg:top-24">
-            <div className="rounded-[28px] bg-brown p-4 text-cream shadow-[0_24px_55px_rgba(68,39,33,0.26)] sm:p-6">
+          {/* Scrolls away on phones (header Box pill stays); sticky side panel on desktop. */}
+          <aside className="relative z-30 min-w-0 max-w-full self-start lg:sticky lg:top-24">
+            <div className="rounded-[24px] bg-brown p-3 text-cream shadow-[0_24px_55px_rgba(68,39,33,0.26)] sm:rounded-[28px] sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <p className="micro text-pink/65">Choose your box</p>
                 <span className="rounded-full bg-cream/10 px-2.5 py-1 text-[11px] font-bold text-cream/70">
-                  {formatBoxPrice(price)} · {size} puddings
+                  {formatBoxPrice(price)} · {size} treats
                 </span>
               </div>
-              <h2 className="display mt-1.5 text-2xl sm:text-[2rem]">Your box</h2>
+              <h2 className="display mt-1.5 hidden text-2xl sm:text-[2rem] lg:block">Your box</h2>
 
               {/* Size toggles */}
-              <div className="mt-3.5 grid grid-cols-3 gap-2 sm:mt-4">
+              <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:mt-4 sm:gap-2">
                 {BOX_SIZES.map((box) => {
                   const active = box.size === size;
                   return (
@@ -331,7 +344,7 @@ export function BoxBuilder() {
                       type="button"
                       onClick={() => handleSize(box.size)}
                       aria-pressed={active}
-                      className={`flex items-center justify-center gap-2 rounded-2xl px-2 py-2.5 transition-all duration-200 sm:flex-col sm:gap-0.5 sm:py-3 ${
+                      className={`flex items-center justify-center gap-2 rounded-2xl px-2 py-1.5 transition-all duration-200 sm:flex-col sm:gap-0.5 sm:py-3 ${
                         active
                           ? "bg-pink text-ink shadow-[0_8px_20px_rgba(0,0,0,0.22)]"
                           : "bg-cream/[0.07] text-cream/75 hover:bg-cream/[0.13]"
@@ -350,7 +363,7 @@ export function BoxBuilder() {
                 })}
               </div>
 
-              <div className="mt-4 flex items-center justify-between sm:mt-5">
+              <div className="mt-2.5 flex items-center justify-between sm:mt-5">
                 <span className="text-sm font-semibold text-cream/75">Fill it</span>
                 <span className="text-sm font-semibold text-cream/75">
                   <span className="display text-xl text-pink">{filled}</span> of {size}
@@ -359,7 +372,7 @@ export function BoxBuilder() {
 
               {/* Slots: scrolling strip on mobile, grid on desktop */}
               <div
-                className="no-scrollbar -mx-1 mt-2.5 flex gap-2 overflow-x-auto px-1 pb-1 sm:mt-3 lg:mx-0 lg:grid lg:gap-2.5 lg:overflow-visible lg:px-0 lg:pb-0"
+                className="no-scrollbar -mx-1 mt-2.5 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1 sm:mt-3 lg:mx-0 lg:grid lg:gap-2.5 lg:overflow-visible lg:px-0 lg:pb-0"
                 style={{
                   gridTemplateColumns: `repeat(${size === 6 ? 3 : 4}, minmax(0, 1fr))`,
                 }}
@@ -380,7 +393,7 @@ export function BoxBuilder() {
                           ? `Remove ${pudding.name} from slot ${index + 1}`
                           : `Empty slot ${index + 1}`
                       }
-                      className={`relative aspect-square w-12 shrink-0 overflow-hidden rounded-[14px] transition-all duration-200 lg:w-auto lg:rounded-2xl ${
+                      className={`relative aspect-square w-9 shrink-0 overflow-hidden rounded-[12px] transition-all duration-200 sm:w-12 sm:rounded-[14px] lg:w-auto lg:rounded-2xl ${
                         pudding
                           ? "slot-pop bg-pink shadow-[0_8px_18px_rgba(0,0,0,0.28)] hover:scale-[1.04]"
                           : "border-2 border-dashed border-cream/25 text-cream/35 hover:border-pink/60"
@@ -422,20 +435,20 @@ export function BoxBuilder() {
                 type="button"
                 disabled={remaining !== 0}
                 onClick={openCheckout}
-                className="btn btn-raspberry mt-3.5 w-full sm:mt-5"
+                className="btn btn-raspberry mt-2.5 w-full sm:mt-5"
               >
                 {remaining === 0
                   ? "Send to the kitchen >"
                   : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
               </button>
               <p className="mt-2.5 hidden text-center text-[11px] leading-relaxed text-cream/40 sm:block">
-                No account, no card. Payment stays in DMs.
+                No account needed. Pay securely with MyFatoorah.
               </p>
             </div>
           </aside>
 
           {/* Flavour grid */}
-          <div>
+          <div className="min-w-0">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="micro text-raspberry-ink">Pick your flavours</p>
@@ -463,7 +476,12 @@ export function BoxBuilder() {
               </div>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            {/* Phones: expo-style carousel. Tablets/desktop: the grid. */}
+            <div className="lg:hidden">
+              <TreatCarousel query={query} />
+            </div>
+
+            <div className="hidden grid-cols-2 gap-3 sm:gap-4 lg:grid xl:grid-cols-4">
               {(query
                 ? PUDDINGS.filter((pudding) =>
                     [pudding.name, pudding.tagline, pudding.description]

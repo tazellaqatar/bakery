@@ -4,7 +4,7 @@ import { AccountView } from "@/components/account-view";
 export const metadata: Metadata = {
   title: "Profile",
   description:
-    "Gotta Love Dough loyalty card  -  earn a point for every dollar, redeem free pudding, and see your box history.",
+    "Gotta Love Dough profile - earn points, save your delivery address, redeem free treats, and see your box history.",
 };
 
 export default function AccountPage() {

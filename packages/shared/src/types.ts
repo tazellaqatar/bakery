@@ -98,6 +98,8 @@ export interface Customer {
   joinedAt: string;
   /** Saved delivery addresses picked at checkout. */
   addresses?: DeliveryAddress[];
+  /** Chosen avatar (an emoji), shown in the app header. */
+  avatar?: string;
 }
 
 export interface StaffMember {

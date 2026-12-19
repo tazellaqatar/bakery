@@ -284,7 +284,7 @@ export function KitchenBoard() {
     const counts = { new: 0, baking: 0, ready: 0 };
     activeOrders.forEach((order) => {
       if (order.status === "new" || order.status === "baking" || order.status === "ready") {
-        counts[order.status] += order.slots.filter((slot) => slot === pudding.id).length;
+        counts[order.status] += normalizeBoxSlots(order.slots).filter((item) => item.flavor === pudding.id).length;
       }
     });
     return {
@@ -315,7 +315,6 @@ export function KitchenBoard() {
               className="h-10 w-10 rounded-full"
             />
             <span className="flex flex-col">
-              <span className="micro text-[9px] text-pink/60">the</span>
               <span className="wordmark text-xl lowercase text-pink">gotta love dough</span>
             </span>
           </Link>
@@ -420,7 +419,7 @@ export function KitchenBoard() {
           </div>
           <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50">
-              Puddings to bake
+              Treats to bake
             </p>
             <p className="display mt-2 text-4xl text-ink">{toBake}</p>
             <p className="mt-1 text-xs text-ink-soft">across new + baking</p>
@@ -564,7 +563,7 @@ export function KitchenBoard() {
                 </p>
               </div>
               <span className="rounded-full bg-brown px-4 py-2 text-sm font-bold text-cream">
-                {bakeTotal} puddings to bake
+                {bakeTotal} treats to bake
               </span>
             </div>
 

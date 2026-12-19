@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   PUDDINGS,
@@ -9,9 +8,7 @@ import {
   formatBoxPrice,
   makeOrderCode,
   normalizeBoxItem,
-  normalizeBoxSlots,
   pointsFor,
-  puddingById,
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
@@ -24,6 +21,11 @@ const WINDOWS = ["10am  -  12pm", "12pm  -  2pm", "2pm  -  4pm", "4pm  -  6pm"];
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
   return `box-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
+}
+
+/** Leaves the app for the MyFatoorah payment page. */
+function redirectToPayment(url: string): void {
+  window.location.assign(url);
 }
 
 function buildDays(): string[] {
@@ -64,14 +66,19 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
   const [day, setDay] = useState("Today");
   const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
-  const [suburb, setSuburb] = useState("");
-  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
-  const [name, setName] = useState("");
-  const [contact, setContact] = useState("");
+  const savedAddress = customer?.addresses?.[0];
+  const [street, setStreet] = useState(savedAddress?.street ?? "");
+  const [suburb, setSuburb] = useState(savedAddress?.city ?? "");
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(
+    savedAddress?.lat && savedAddress?.lng
+      ? { lat: savedAddress.lat, lng: savedAddress.lng }
+      : null
+  );
+  const [name, setName] = useState(customer?.name ?? "");
+  const [phone, setPhone] = useState(customer?.phone ?? "");
+  const [instagram, setInstagram] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<BoxOrder | null>(null);
-  const [earned, setEarned] = useState(0);
   const [paying, setPaying] = useState(false);
   const { myfatoorahApiKey, mode, currencyIso } = usePaymentSettingsStore();
 
@@ -97,12 +104,16 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   })).filter((entry) => entry.count > 0);
   const price = boxPrice(size);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (step === 1) {
-      if (fulfillment === "delivery" && !suburb.trim()) {
-        setError("Add your suburb so we know where we're heading.");
+      if (fulfillment === "delivery" && (!street.trim() || !suburb.trim())) {
+        setError("Add your street and house number/zone so we know where we're heading.");
+        return;
+      }
+      if (fulfillment === "delivery" && !pin) {
+        setError("Please pin your delivery location on the map.");
         return;
       }
       setError(null);
@@ -115,8 +126,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
         setError("Whose box is it? Add a name.");
         return;
       }
-      if (contact.trim().length < 2) {
-        setError("Add an Instagram handle or phone number so we can confirm your box.");
+      if (phone.trim().length < 6 && instagram.trim().length < 2) {
+        setError("Add a mobile number (or Instagram handle) so we can reach you.");
         return;
       }
       setError(null);
@@ -139,10 +150,16 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       code: makeOrderCode(),
       createdAt: new Date().toISOString(),
       name: name.trim(),
-      contact: contact.trim(),
-      note: note.trim() || undefined,
+      contact: phone.trim() || instagram.trim(),
+      note:
+        [note.trim(), phone.trim() && instagram.trim() ? `Instagram: ${instagram.trim()}` : ""]
+          .filter(Boolean)
+          .join(" - ") || undefined,
       fulfillment,
-      suburb: fulfillment === "delivery" ? suburb.trim() || undefined : undefined,
+      suburb:
+        fulfillment === "delivery"
+          ? [street.trim(), suburb.trim()].filter(Boolean).join(", ")
+          : undefined,
       deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
       deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
       day,
@@ -154,16 +171,59 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       origin: "customer",
     };
 
-    addOrder(order);
+    setError(null);
+    setPaying(true);
+    try {
+      const callbackUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
+      const errorUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
+      const response = await fetch("/api/myfatoorah/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: myfatoorahApiKey || undefined,
+          mode,
+          currencyIso,
+          amount: price / 100,
+          customerName: name.trim(),
+          customerPhone: (phone.trim() || instagram.trim()) as string,
+          reference: order.code,
+          callbackUrl,
+          errorUrl,
+          description: `${size}-box order ${order.code}`,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        paymentUrl?: string;
+        invoiceId?: string;
+      };
+      if (!response.ok || !data.ok || !data.paymentUrl) {
+        throw new Error(data.error || "Could not start payment.");
+      }
 
-    let points = 0;
-    if (customer) {
-      points = pointsFor(price);
-      if (points > 0) addPoints(points);
+      const pendingOrder: BoxOrder = {
+        ...order,
+        paymentStatus: "pending",
+        paymentId: data.invoiceId,
+        paymentUrl: data.paymentUrl,
+      };
+      addOrder(pendingOrder);
+      if (customer) {
+        const points = pointsFor(price);
+        if (points > 0) addPoints(points);
+      }
+      clearBox();
+      redirectToPayment(data.paymentUrl);
+    } catch (paymentError) {
+      setError(
+        paymentError instanceof Error
+          ? paymentError.message
+          : "Could not start payment. Please try again."
+      );
+    } finally {
+      setPaying(false);
     }
-    setEarned(points);
-    setSent(order);
-    clearBox();
   };
 
   return (
@@ -197,10 +257,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
           </svg>
         </button>
 
-        {sent ? (
-          <Confirmation order={sent} earned={earned} customerName={customer?.name} onClose={onClose} />
-        ) : (
-          <>
+        <>
             <p className="micro text-raspberry-ink">Checkout</p>
             <h2 className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]">
               {step === 1
@@ -332,13 +389,26 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   {fulfillment === "delivery" ? (
                     <div className="space-y-4">
                       <div>
+                        <label htmlFor="checkout-street" className="micro text-ink/45">
+                          Street / building
+                        </label>
+                        <input
+                          id="checkout-street"
+                          className="field mt-2"
+                          placeholder="Street name, building, apartment"
+                          value={street}
+                          onChange={(event) => setStreet(event.target.value)}
+                          autoComplete="street-address"
+                        />
+                      </div>
+                      <div>
                         <label htmlFor="checkout-suburb" className="micro text-ink/45">
-                          Suburb
+                          House number and zone
                         </label>
                         <input
                           id="checkout-suburb"
                           className="field mt-2"
-                          placeholder="e.g. Hawthorne, Alberta, Sellwood"
+                          placeholder="e.g. 12, Zone 34"
                           value={suburb}
                           onChange={(event) => setSuburb(event.target.value)}
                           autoComplete="address-level3"
@@ -367,19 +437,33 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     />
                   </div>
                   <div>
-                    <label htmlFor="checkout-contact" className="micro text-ink/45">
-                      Instagram handle or phone number
+                    <label htmlFor="checkout-phone" className="micro text-ink/45">
+                      Mobile number
                     </label>
                     <input
-                      id="checkout-contact"
+                      id="checkout-phone"
                       className="field mt-2"
-                      placeholder="@ruby.bakes or (503) 555-0100"
-                      value={contact}
-                      onChange={(event) => setContact(event.target.value)}
+                      type="tel"
+                      placeholder="+974 5555 0100"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      autoComplete="tel"
                     />
                     <p className="mt-2 text-xs leading-relaxed text-ink-soft">
-                      No accounts, no passwords. We only use this to confirm your box over DM.
+                      No accounts, no passwords. We use this to keep you posted about your box.
                     </p>
+                  </div>
+                  <div>
+                    <label htmlFor="checkout-instagram" className="micro text-ink/45">
+                      Instagram handle <span className="normal-case tracking-normal opacity-60">(optional)</span>
+                    </label>
+                    <input
+                      id="checkout-instagram"
+                      className="field mt-2"
+                      placeholder="@ruby.bakes"
+                      value={instagram}
+                      onChange={(event) => setInstagram(event.target.value)}
+                    />
                   </div>
                   <div>
                     <label htmlFor="checkout-note" className="micro text-ink/45">
@@ -403,7 +487,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                       <div>
                         <p className="micro text-pink/65">Your box</p>
                         <p className="display mt-1 text-3xl">
-                          {size} puddings
+                          {size} treats
                         </p>
                       </div>
                       <p className="display text-4xl text-pink">{formatBoxPrice(price)}</p>
@@ -448,7 +532,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                       <div className="flex justify-between gap-4">
                         <dt className="text-cream/50">For</dt>
                         <dd className="text-right font-semibold">
-                          {name.trim()} · {contact.trim()}
+                          {name.trim()} · {phone.trim() || instagram.trim()}
                         </dd>
                       </div>
                     </dl>
@@ -461,8 +545,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   </div>
 
                   <p className="text-xs leading-relaxed text-ink-soft">
-                    Payment is sorted over Instagram DM or when you collect  -  nothing is charged
-                    online. Send the box and we&apos;ll message you to confirm.
+                    Pay securely with MyFatoorah - card, Apple Pay or Google Pay.
                   </p>
                   {!takingOrders ? (
                     <p className="mt-3 rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink">
@@ -505,117 +588,21 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                 )}
                 <button
                   type="submit"
-                  disabled={step === 3 && !takingOrders}
+                  disabled={paying || (step === 3 && !takingOrders)}
                   className="btn btn-dark flex-1"
                 >
                   {step === 1
                     ? "Next: who's it for >"
                     : step === 2
                       ? "Review box >"
-                      : "Send to the kitchen >"}
+                      : paying
+                        ? "Redirecting to payment..."
+                        : "Pay & place order >"}
                 </button>
               </div>
             </form>
           </>
-        )}
       </div>
-    </div>
-  );
-}
-
-function Confirmation({
-  order,
-  earned,
-  customerName,
-  onClose,
-}: {
-  order: BoxOrder;
-  earned: number;
-  customerName?: string;
-  onClose: () => void;
-}) {
-  const counts = PUDDINGS.map((pudding) => ({
-    pudding,
-    count: normalizeBoxSlots(order.slots).filter((item) => item.flavor === pudding.id).length,
-  })).filter((entry) => entry.count > 0);
-
-  return (
-    <div className="pt-2 text-center">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-leaf-soft text-leaf">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M5 12.5l4.5 4.5L19 7.5"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      <p className="micro mt-5 text-raspberry-ink">Sent to the kitchen</p>
-      <h2 className="display mt-2 text-[2.4rem] leading-[0.94] text-ink sm:text-[3rem]">
-        Your box is in.
-      </h2>
-      <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-ink-soft">
-        We&apos;ll message {order.contact} to confirm {order.day.toLowerCase()},{" "}
-        {order.window}. Keep this code handy.
-      </p>
-
-      <div className="mx-auto mt-5 w-fit rounded-full border-2 border-dashed border-ink/20 bg-paper px-7 py-3">
-        <span className="micro block text-center text-ink/45">Order code</span>
-        <span className="display mt-1 block text-3xl tracking-[0.04em] text-ink">
-          {order.code}
-        </span>
-      </div>
-
-      <div className="mt-6 rounded-[22px] bg-pink/45 p-4 text-left text-sm text-ink/80">
-        <div className="flex flex-wrap gap-2">
-          {counts.map(({ pudding, count }) => (
-            <span
-              key={pudding.id}
-              className="flex items-center gap-1.5 rounded-full bg-cream/80 py-1 pl-1 pr-3 text-xs font-semibold text-ink/80"
-            >
-              <Image
-                src={pudding.image}
-                alt=""
-                width={800}
-                height={800}
-                className="h-6 w-6 rounded-full object-cover"
-              />
-              {count}x {pudding.name}
-            </span>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-4 font-semibold text-ink">
-          <span>
-            {order.fulfillment === "delivery" ? "Delivery" : "Pick up"} · {order.day},{" "}
-            {order.window}
-          </span>
-          <span>{formatBoxPrice(order.price)}</span>
-        </div>
-      </div>
-
-      {earned > 0 && customerName ? (
-        <p className="mt-3 text-xs font-semibold text-raspberry-ink">
-          +{earned} Cult Card points added for {customerName}.
-        </p>
-      ) : null}
-
-      <p className="mt-3 text-xs leading-relaxed text-ink-soft">
-        No payment taken online  -  pay when you collect, or over Instagram DM.
-      </p>
-
-      <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-        <Link href="/kitchen" onClick={onClose} className="btn btn-outline flex-1">
-          Watch it on the kitchen board {">"}
-        </Link>
-        <button type="button" onClick={onClose} className="btn btn-dark flex-1">
-          Done
-        </button>
-      </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-soft/80">
-        Demo: the kitchen board shows every box sent from this browser.
-      </p>
     </div>
   );
 }

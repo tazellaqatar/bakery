@@ -270,7 +270,13 @@ export default function AccountScreen() {
           <View style={styles.memberHero}>
             <View style={styles.memberTop}>
               <View style={styles.memberIdentity}>
-                <View style={styles.initials}><Text style={styles.initialsText}>{initials}</Text></View>
+                <View style={styles.initials}>
+                  {customer.avatar ? (
+                    <Text style={styles.initialsEmoji}>{customer.avatar}</Text>
+                  ) : (
+                    <Text style={styles.initialsText}>{initials}</Text>
+                  )}
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.memberName} numberOfLines={1}>{customer.name}</Text>
                   <Text style={styles.memberEmail} numberOfLines={1}>{customer.email}</Text>
@@ -445,6 +451,7 @@ const styles = StyleSheet.create({
   memberIdentity: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
   initials: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center" },
   initialsText: { fontFamily: Fonts.sansBold, fontSize: 13, color: Colors.cream },
+  initialsEmoji: { fontSize: 18, lineHeight: 22 },
   memberName: { fontFamily: Fonts.sansBold, fontSize: 14, color: Colors.ink },
   memberEmail: { fontFamily: Fonts.sans, fontSize: 11.5, color: "rgba(61,35,29,0.62)" },
   signOut: { backgroundColor: Colors.cream, borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 7 },

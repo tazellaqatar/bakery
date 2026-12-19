@@ -23,23 +23,23 @@ export function SiteFooter() {
         <div className="grid gap-10 lg:grid-cols-[1.25fr_0.8fr_1fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-3">
-              <Image
-                src="/logo.png"
-                alt=""
-                width={48}
-                height={48}
-                className="h-12 w-12 rounded-full"
-              />
-              <span className="flex flex-col">
-                <span className="micro text-[9px] text-pink/60">the</span>
-                <span className="wordmark text-2xl lowercase text-pink">
-                  gotta love dough
-                </span>
+              <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
+                <Image
+                  src="/logo.png"
+                  alt=""
+                  width={56}
+                  height={56}
+                  className="h-[86%] w-[86%] object-contain"
+                />
+              </span>
+              <span className="wordmark text-2xl lowercase text-pink">
+                gotta love dough
               </span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/65">
-              Burnt-top Basque pudding, baked to order in Portland, Oregon.
-              Boxes of 4, 6 or 12  -  pick up at the shop or we bring it to your door.
+              Basque-style puddings, cookies and cinnamon rolls, baked to order
+              in Portland, Oregon. Boxes of 4, 6 or 12 - pick up at the shop or
+              we bring it to your door.
             </p>
             <div className="mt-6 flex flex-wrap gap-2.5">
               <a
@@ -106,8 +106,7 @@ export function SiteFooter() {
         <div className="mt-12 flex flex-col gap-3 border-t border-cream/10 pt-6 text-xs leading-relaxed text-cream/45 sm:flex-row sm:items-start sm:justify-between">
           <p>© 2026 Gotta Love Dough · Portland, Oregon</p>
           <p className="max-w-xl sm:text-right">
-            Demo site. No payment is taken online  -  boxes are confirmed over
-            Instagram DM. Allergens: please tell us about any allergies when
+            Checkout is secure with MyFatoorah. Allergens: please tell us about any allergies when
             you order.
           </p>
         </div>

@@ -259,7 +259,7 @@ export function AccountView() {
                   disabled={!canRedeem}
                   onClick={() => {
                     addPoints(-100);
-                    setRedeemed("Reward noted! Mention your free little box in your next DM and we'll sort it.");
+                    setRedeemed("Reward noted! Mention your free little box in your next order and we'll sort it.");
                   }}
                   className="btn btn-dark"
                 >
@@ -290,7 +290,6 @@ export function AccountView() {
 
                 <div className="relative flex items-start justify-between">
                   <div>
-                    <span className="micro block text-[9px] text-pink/60">the</span>
                     <span className="wordmark text-2xl lowercase text-pink">gotta love dough</span>
                   </div>
                   <Image

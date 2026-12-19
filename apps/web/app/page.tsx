@@ -10,7 +10,6 @@ import {
 } from "@bakery/shared";
 import { IntroLoader } from "@/components/intro-loader";
 import { FlavourSpotlight } from "@/components/home/flavour-spotlight";
-import { HomeGreeting } from "@/components/home/home-greeting";
 
 const SHOP_VISUALS: Record<
   BoxSize,
@@ -45,8 +44,8 @@ const SHOP_VISUALS: Record<
 
 const DEALS = [
   { label: "The little box", value: "4 for 26 QAR", note: "Just right for two" },
-  { label: "Every day", value: "6 for 36 QAR", note: "$6 a pudding" },
-  { label: "Party box", value: "12 for 66 QAR", note: "5.50 QAR a pudding" },
+  { label: "Every day", value: "6 for 36 QAR", note: "6 QAR a treat" },
+  { label: "Party box", value: "12 for 66 QAR", note: "5.50 QAR a treat" },
 ];
 
 const INSTAGRAM_TILES = [
@@ -62,7 +61,6 @@ export default function HomePage() {
   return (
     <>
       <IntroLoader />
-      <HomeGreeting />
 
       {/* ------------------------------------------------------------ */}
       {/* HERO + DEAL CARD                                              */}
@@ -70,20 +68,17 @@ export default function HomePage() {
       <section className="relative bg-pink">
         <div className="wrap grid items-center gap-10 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:pb-14 lg:pt-16">
           <div className="relative z-10">
-            <p className="inline-flex items-center gap-2 rounded-full bg-cream/70 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.18em] text-ink/75">
-              <span className="h-2 w-2 rounded-full bg-leaf" />
-              Baked to order · Portland, OR
-            </p>
             <h1 className="display mt-5 text-[clamp(2.6rem,7.6vw,6.1rem)] text-ink">
-              Burnt top.
+              Warm from the oven.
               <br />
-              Molten middle.
+              Gone in minutes.
               <br />
-              <span className="text-raspberry-ink">Join the cult.</span>
+              <span className="text-raspberry-ink">Gotta love dough.</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-relaxed text-ink/75 sm:text-lg">
-              Four puddings, one very burnt top. Build a box for pick-up or
-              delivery and we&apos;ll bake it the day you choose.
+              Four flavours, three treats - puddings, cookies and cinnamon rolls.
+              Build your box, pick delivery, and we&apos;ll bake it fresh the day
+              you want it.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href="/shop" className="btn btn-dark btn-lg">
@@ -154,8 +149,8 @@ export default function HomePage() {
                   <span className="text-raspberry">every day.</span>
                 </h2>
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
-                  Mix and match any of the four puddings. Boxed, sealed and
-                  ready for pick-up or delivery  -  no accounts, no card forms.
+                  Mix and match any of the four flavours, as puddings, cookies or
+                  cinnamon rolls. Boxed, sealed and ready for pick-up or delivery.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/shop" className="btn btn-raspberry">
@@ -210,7 +205,7 @@ export default function HomePage() {
               Pick your box size.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
-              One flat price, four puddings, zero decisions left to make.
+              One flat price, four flavours, three treats - zero decisions left to make.
             </p>
           </div>
 
@@ -264,7 +259,7 @@ export default function HomePage() {
                   <div className="mt-auto">
                     <h3 className="display text-[1.7rem] text-ink">{visual.name}</h3>
                     <p className="mt-1.5 text-[15px] text-ink/70">
-                      {box.size} puddings for{" "}
+                      {box.size} treats for{" "}
                       <span className="font-extrabold text-raspberry-ink">
                         {formatBoxPrice(box.price)}
                       </span>
@@ -374,7 +369,7 @@ export default function HomePage() {
                 It lands on our kitchen board.
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-ink/70">
-                No account, no card. One tap sends your box straight to the
+                No account needed. One tap sends your box straight to the
                 kitchen.
               </p>
             </article>
@@ -496,7 +491,7 @@ export default function HomePage() {
             <h2 className="display mt-3 text-[clamp(2.5rem,5.2vw,4.4rem)] text-ink">
               Come say hi.
               <br />
-              Or just DM us.
+              Or just message us.
             </h2>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
               We&apos;re a tiny kitchen on Maple Street. Boxes go out Tuesday to
@@ -578,7 +573,7 @@ export default function HomePage() {
                 </div>
               </div>
               <p className="mt-5 text-sm leading-relaxed text-ink/70">
-                Ordering stays in the DMs  -  no accounts, no card forms. Send a
+                No accounts needed. Pay securely with MyFatoorah at checkout, or send a
                 message and we&apos;ll sort your box, allergens and all.
               </p>
               <div className="mt-6 rounded-[22px] bg-pink/70 p-5">

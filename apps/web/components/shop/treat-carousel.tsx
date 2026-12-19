@@ -1,0 +1,145 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useState } from "react";
+import {
+  FORMATS,
+  PUDDINGS,
+  formatLabel,
+  type ProductFormat,
+} from "@bakery/shared";
+import { useBoxStore } from "@/lib/store";
+
+const TINTS: Record<ProductFormat, string> = {
+  pudding: "#eeb7d6",
+  cookie: "#f5e0b5",
+  "cinnamon-roll": "#f8dcea",
+};
+
+/** Expo-style treats carousel: one full-width column per format. */
+export function TreatCarousel({ query = "" }: { query?: string }) {
+  const slots = useBoxStore((state) => state.slots);
+  const fillNext = useBoxStore((state) => state.fillNext);
+  const [active, setActive] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const flavours = query
+    ? PUDDINGS.filter((flavour) =>
+        [flavour.name, flavour.tagline, flavour.description]
+          .join(" ")
+          .toLowerCase()
+          .includes(query)
+      )
+    : PUDDINGS;
+
+  const countOf = (flavor: string, format: ProductFormat) =>
+    slots.filter((slot) => slot?.flavor === flavor && slot?.format === format).length;
+
+  const add = (flavor: string, format: ProductFormat, name: string) => {
+    const added = fillNext({ flavor: flavor as (typeof PUDDINGS)[number]["id"], format });
+    setToast(
+      added
+        ? `${name} ${formatLabel(format).toLowerCase()} added to your box.`
+        : "Your box is full - remove a treat first, or pick a bigger box."
+    );
+    window.setTimeout(() => setToast(null), 2200);
+  };
+
+  return (
+    <div>
+      <div
+        className="no-scrollbar -mx-5 flex snap-x snap-mandatory overflow-x-auto px-5"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          if (el.clientWidth) setActive(Math.round(el.scrollLeft / el.clientWidth));
+        }}
+      >
+        {FORMATS.map((entry) => (
+          <div key={entry.id} className="w-full shrink-0 snap-center pr-3 last:pr-0">
+            <div className="rounded-[26px] border border-line bg-white p-3 shadow-[0_14px_30px_rgba(61,35,29,0.08)]">
+              <div
+                className="rounded-full py-2.5 text-center"
+                style={{ backgroundColor: TINTS[entry.id] }}
+              >
+                <span className="text-xs font-extrabold uppercase tracking-[0.12em] text-ink">
+                  {entry.plural}
+                </span>
+              </div>
+
+              {flavours.map((flavour) => {
+                const count = countOf(flavour.id, entry.id);
+                return (
+                  <div
+                    key={flavour.id}
+                    className="mt-2 flex items-center gap-3 rounded-[18px] bg-cream p-2"
+                  >
+                    <Link
+                      href={`/shop/${flavour.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-3"
+                      aria-label={`Open ${flavour.name}`}
+                    >
+                      <span
+                        className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full"
+                        style={{ backgroundColor: flavour.tint }}
+                      >
+                        <Image
+                          src={flavour.image}
+                          alt=""
+                          width={200}
+                          height={200}
+                          className="h-[88%] w-[88%] object-contain"
+                        />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-ink">
+                          {flavour.name}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-ink-soft">
+                          {count > 0 ? `x${count} in box` : flavour.tagline}
+                        </span>
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => add(flavour.id, entry.id, flavour.name)}
+                      aria-label={`Add ${flavour.name} ${formatLabel(entry.id)} to your box`}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-base font-bold text-pink transition-transform active:scale-90"
+                    >
+                      +
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-3 flex items-center justify-center gap-1.5" aria-hidden="true">
+        {FORMATS.map((entry, index) => (
+          <span
+            key={entry.id}
+            className={`h-1.5 rounded-full transition-all duration-300 ${
+              index === active ? "w-4 bg-ink" : "w-1.5 bg-ink/20"
+            }`}
+          />
+        ))}
+      </div>
+
+      <div
+        role="status"
+        aria-live="polite"
+        className={`pointer-events-none fixed inset-x-0 bottom-20 z-[85] flex justify-center px-4 transition-all duration-300 ${
+          toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
+        }`}
+      >
+        {toast ? (
+          <div className="rounded-full bg-ink px-4 py-2.5 text-center text-xs font-semibold text-cream shadow-lg">
+            {toast}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

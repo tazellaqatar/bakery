@@ -2,7 +2,7 @@ import type { Category, Product, ShopInfo } from "./types";
 
 export const BAKERY: ShopInfo = {
   name: "Gotta Love Dough",
-  tagline: "Basque-style pudding · baked to order in Portland",
+  tagline: "Puddings, cookies & cinnamon rolls · baked to order in Portland",
   address: "128 Maple Street, Portland, OR 97205",
   phone: "(503) 555-0184",
   email: "hello@gottalovedough.example",

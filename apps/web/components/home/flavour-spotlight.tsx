@@ -3,8 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PUDDINGS, type Pudding, type PuddingId } from "@bakery/shared";
-import { filledSlots, useBoxStore } from "@/lib/store";
+import { PUDDINGS, type PuddingId } from "@bakery/shared";
 
 const NAME_LINES: Record<PuddingId, string[]> = {
   lotus: ["Lotus", "Biscoff"],
@@ -16,20 +15,13 @@ const NAME_LINES: Record<PuddingId, string[]> = {
 /**
  * Scroll-driven flavour spotlight. Each flavour floods the whole stage with
  * its own pastel tint as you scroll, with a dot rail on the right edge and a
- * one-tap "Add to a box" that drops the pudding into the next empty slot.
+ * tap on a flavour that opens its product page.
  */
 export function FlavourSpotlight() {
   const [active, setActive] = useState(0);
   const [inView, setInView] = useState(false);
-  const [toast, setToast] = useState<{ message: string; full: boolean } | null>(null);
-  const timer = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   const panelRefs = useRef<(HTMLDivElement | null)[]>([]);
-
-  const size = useBoxStore((state) => state.size);
-  const slots = useBoxStore((state) => state.slots);
-  const fillNext = useBoxStore((state) => state.fillNext);
-  const filled = filledSlots(slots);
 
   useEffect(() => {
     const panels = panelRefs.current.filter(Boolean) as HTMLDivElement[];
@@ -61,24 +53,6 @@ export function FlavourSpotlight() {
     };
   }, []);
 
-  useEffect(
-    () => () => {
-      if (timer.current) window.clearTimeout(timer.current);
-    },
-    []
-  );
-
-  const addFlavour = (pudding: Pudding) => {
-    const added = fillNext({ flavor: pudding.id, format: "pudding" });
-    if (timer.current) window.clearTimeout(timer.current);
-    if (added) {
-      setToast({ message: `${pudding.name} dropped in  -  ${filled + 1} of ${size}`, full: false });
-    } else {
-      setToast({ message: `Your ${size}-box is full  -  open it to send to the kitchen`, full: true });
-    }
-    timer.current = window.setTimeout(() => setToast(null), 3400);
-  };
-
   const current = PUDDINGS[Math.min(active, PUDDINGS.length - 1)];
 
   return (
@@ -102,10 +76,10 @@ export function FlavourSpotlight() {
         <div className="wrap pt-24 text-center sm:pt-28">
           <p className="micro text-raspberry-ink">Flavours</p>
           <h2 className="display mx-auto mt-3 max-w-2xl text-[clamp(2.3rem,4.8vw,4rem)] text-ink">
-            Four puddings. One cult.
+            Four flavours. Three treats.
           </h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-ink/70 sm:text-base">
-            Keep scrolling  -  each one takes over the whole room.
+            Puddings, cookies and cinnamon rolls - keep scrolling, each one takes over the room.
           </p>
         </div>
 
@@ -138,8 +112,12 @@ export function FlavourSpotlight() {
                 </div>
               </div>
 
-              {/* Giant pudding photo */}
-              <div className="relative mx-auto w-full max-w-[230px] sm:max-w-[330px] lg:max-w-[400px]">
+              {/* Giant pudding photo  -  tap to open the product page */}
+              <Link
+                href={`/shop/${pudding.id}`}
+                aria-label={`Open ${pudding.name}`}
+                className="relative mx-auto block w-full max-w-[230px] sm:max-w-[330px] lg:max-w-[400px]"
+              >
                 <div className="absolute inset-[10%] rounded-full bg-cream/40 blur-2xl" />
                 <Image
                   src={pudding.image}
@@ -149,7 +127,7 @@ export function FlavourSpotlight() {
                   loading={index === 0 ? "eager" : "lazy"}
                   className="relative h-auto w-full rounded-full shadow-[0_36px_80px_rgba(61,35,29,0.24)] transition-transform duration-700 ease-out hover:scale-[1.035] hover:rotate-2"
                 />
-              </div>
+              </Link>
 
               {/* Tagline, copy, allergens, CTA */}
               <div className="flex max-w-md flex-col items-start">
@@ -169,15 +147,11 @@ export function FlavourSpotlight() {
                     </span>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => addFlavour(pudding)}
-                  className="btn btn-dark mt-7"
-                >
+                <Link href={`/shop/${pudding.id}`} className="btn btn-dark mt-7">
                   Add to a box <span aria-hidden="true">+</span>
-                </button>
+                </Link>
                 <p className="mt-2.5 text-xs text-ink/55">
-                  Drops into the next empty slot · {filled} of {size} filled
+                  Opens the flavour page - pick pudding, cookie or cinnamon roll.
                 </p>
               </div>
             </div>
@@ -204,26 +178,6 @@ export function FlavourSpotlight() {
         ))}
       </div>
 
-      {/* Inline add toast */}
-      <div
-        role="status"
-        aria-live="polite"
-        className={`fixed inset-x-0 bottom-6 z-50 flex justify-center px-4 transition-all duration-300 ${
-          toast ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
-        }`}
-      >
-        {toast ? (
-          <div className="flex max-w-[92vw] items-center gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-sm font-semibold text-cream shadow-[0_18px_40px_rgba(61,35,29,0.3)]">
-            <span className="truncate">{toast.message}</span>
-            <Link
-              href="/shop"
-              className="btn btn-raspberry btn-sm shrink-0 px-3.5 py-2"
-            >
-              Open box {">"}
-            </Link>
-          </div>
-        ) : null}
-      </div>
     </section>
   );
 }

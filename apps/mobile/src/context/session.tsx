@@ -45,6 +45,7 @@ interface SessionContextValue {
   signOut: () => void;
   addPoints: (points: number) => void;
   addAddress: (address: DeliveryAddress) => void;
+  setAvatar: (avatar: string) => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -184,9 +185,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [customer]
   );
 
+  const setAvatar = useCallback(
+    (avatar: string) => {
+      if (!customer) return;
+      const next = { ...customer, avatar };
+      setCustomer(next);
+      setAccounts((current) => ({ ...current, [next.email]: next }));
+    },
+    [customer]
+  );
+
   const value = useMemo(
-    () => ({ ready, customer, signIn, signUp, signOut, addPoints, addAddress }),
-    [ready, customer, signIn, signUp, signOut, addPoints, addAddress]
+    () => ({ ready, customer, signIn, signUp, signOut, addPoints, addAddress, setAvatar }),
+    [ready, customer, signIn, signUp, signOut, addPoints, addAddress, setAvatar]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

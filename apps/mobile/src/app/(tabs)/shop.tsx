@@ -36,7 +36,6 @@ function TreatColumn({ format, label, tint, width }: { format: ProductFormat; la
             key={flavor.id}
             onPress={() => router.push({ pathname: "/product/[id]", params: { id: flavor.id } })}
             style={({ pressed }) => [styles.treatCell, pressed && { opacity: 0.85 }]}
-            accessibilityRole="button"
             accessibilityLabel={`Open ${flavor.name}`}
           >
             <View style={[styles.treatThumb, { backgroundColor: flavor.tint }]}>
@@ -149,11 +148,13 @@ export default function ShopScreen() {
                       removeAt(index);
                       showToast(`${flavor.name} ${formatLabel(slot.format).toLowerCase()} removed.`);
                     }}
-                    style={({ pressed }) => [styles.filledSlot, pressed && { opacity: 0.8 }]}
+                    style={({ pressed }) => [styles.filledSlotWrap, pressed && { opacity: 0.8 }]}
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${flavor.name} ${slot.format} from slot ${index + 1}`}
                   >
-                    <Image source={productImage(slot.flavor)} style={styles.filledSlotImage} />
+                    <View style={styles.filledSlot}>
+                      <Image source={productImage(slot.flavor)} style={styles.filledSlotImage} />
+                    </View>
                     <View style={styles.slotFormatDot}>
                       <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>
                     </View>
@@ -237,13 +238,14 @@ const styles = StyleSheet.create({
   sizeTabActive: { backgroundColor: Colors.pink },
   sizeTabText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: "rgba(253,248,245,0.78)" },
   sizeTabTextActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
-  slots: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 14 },
-  emptySlot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: "dashed", borderColor: "rgba(253,248,245,0.28)", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(253,248,245,0.05)" },
-  emptySlotText: { fontFamily: Fonts.sansSemi, fontSize: 10.5, color: "rgba(253,248,245,0.4)" },
-  filledSlot: { width: 34, height: 34, borderRadius: 17, overflow: "hidden", backgroundColor: Colors.cream, borderWidth: 2, borderColor: Colors.pink },
+  slots: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 },
+  emptySlot: { width: 52, height: 52, borderRadius: 26, borderWidth: 1.5, borderStyle: "dashed", borderColor: "rgba(253,248,245,0.28)", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(253,248,245,0.05)" },
+  emptySlotText: { fontFamily: Fonts.sansSemi, fontSize: 13.5, color: "rgba(253,248,245,0.45)" },
+  filledSlotWrap: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
+  filledSlot: { width: 52, height: 52, borderRadius: 26, overflow: "hidden", backgroundColor: Colors.cream, borderWidth: 2, borderColor: Colors.pink },
   filledSlotImage: { width: "100%", height: "100%" },
-  slotFormatDot: { position: "absolute", right: -2, bottom: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: Colors.pink },
-  slotFormatText: { fontFamily: Fonts.sansBold, fontSize: 7, color: Colors.pink },
+  slotFormatDot: { position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: Colors.pink },
+  slotFormatText: { fontFamily: Fonts.sansBold, fontSize: 12, color: Colors.pink },
   panelFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 },
   panelCount: { fontFamily: Fonts.sansMedium, fontSize: 11.5, color: "rgba(253,248,245,0.68)" },
   clearText: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.pink },

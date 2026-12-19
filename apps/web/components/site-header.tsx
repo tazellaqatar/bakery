@@ -56,7 +56,6 @@ export function SiteHeader() {
             aria-label="Gotta Love Dough home"
             className="flex items-baseline gap-1.5 justify-self-center"
           >
-            <span className="micro text-[9px] text-ink/55">the</span>
             <span className="wordmark text-[27px] lowercase leading-none text-ink">
               gotta love dough
             </span>
@@ -86,17 +85,15 @@ export function SiteHeader() {
 
         {/* Mobile: brand left, box pill + menu right */}
         <div className="flex h-16 items-center justify-between gap-3 lg:hidden">
-          <Link href="/" className="flex items-center gap-2" aria-label="Gotta Love Dough home">
+          <Link href="/" className="flex items-center" aria-label="Gotta Love Dough home">
             <Image
               src="/logo.png"
               alt=""
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-full"
+              width={52}
+              height={52}
+              loading="eager"
+              className="h-[52px] w-[52px] rounded-full"
             />
-            <span className="wordmark text-[22px] lowercase leading-none text-ink">
-              gotta love dough
-            </span>
           </Link>
 
           <div className="flex items-center gap-2">
