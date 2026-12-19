@@ -10,7 +10,7 @@ import {
 } from "react";
 import { seedKitchenOrders, type BoxOrder } from "@bakery/shared";
 
-const ORDERS_STORAGE_KEY = "pudding-cult/mobile-kitchen";
+const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
 
 interface OrdersContextValue {
   ready: boolean;

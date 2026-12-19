@@ -15,7 +15,7 @@ const LEFT_TABS: { href: TabHref; label: string; icon: IconName }[] = [
 
 const RIGHT_TABS: { href: TabHref; label: string; icon: IconName }[] = [
   { href: "/orders", label: "Boxes", icon: "orders" },
-  { href: "/account", label: "Card", icon: "account" },
+  { href: "/account", label: "Profile", icon: "account" },
 ];
 
 function TabIcon({ name, color }: { name: IconName; color: string }) {
@@ -52,7 +52,7 @@ function TabBar() {
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8), height: 70 + insets.bottom }]}>
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 6), height: 58 + Math.max(insets.bottom, 6) }]}>
       {LEFT_TABS.map(renderTab)}
 
       <View style={styles.fabSlot}>
@@ -62,7 +62,7 @@ function TabBar() {
           accessibilityRole="button"
           accessibilityLabel={`Open your box, ${count} pudding${count === 1 ? "" : "s"}`}
         >
-          <CartIcon color={Colors.pink} size={22} />
+          <CartIcon color={Colors.pink} size={20} />
           {count > 0 ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{count}</Text>
@@ -85,7 +85,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: "Home" }} />
       <Tabs.Screen name="shop" options={{ title: "Shop" }} />
       <Tabs.Screen name="orders" options={{ title: "Boxes" }} />
-      <Tabs.Screen name="account" options={{ title: "Cult Card" }} />
+      <Tabs.Screen name="account" options={{ title: "Profile" }} />
     </Tabs>
   );
 }
@@ -93,52 +93,52 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-end",
     backgroundColor: Colors.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
     borderTopColor: Colors.line,
-    paddingHorizontal: 8,
-    paddingTop: 8,
+    paddingHorizontal: 6,
+    paddingTop: 6,
     ...Shadow,
   },
   item: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    paddingVertical: 4,
+    gap: 2,
+    paddingVertical: 6,
   },
   itemLabel: { fontFamily: Fonts.sansSemi, fontSize: 10, color: Colors.inkFaint },
   itemLabelActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
   fabSlot: { flex: 1, alignItems: "center", justifyContent: "center" },
   fab: {
-    width: 58,
-    height: 58,
+    width: 50,
+    height: 50,
     borderRadius: Radius.pill,
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -36,
-    borderWidth: 4,
+    marginTop: -24,
+    borderWidth: 3,
     borderColor: Colors.white,
     ...ShadowStrong,
   },
   fabPressed: { transform: [{ scale: 0.94 }] },
   badge: {
     position: "absolute",
-    top: -3,
-    right: -3,
-    minWidth: 20,
-    height: 20,
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
     borderRadius: Radius.pill,
     backgroundColor: Colors.raspberry,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     borderWidth: 2,
     borderColor: Colors.white,
   },
-  badgeText: { fontFamily: Fonts.sansBold, fontSize: 9.5, color: Colors.ink },
+  badgeText: { fontFamily: Fonts.sansBold, fontSize: 9, color: Colors.ink },
 });

@@ -15,8 +15,9 @@ import {
   type PuddingId,
 } from "@bakery/shared";
 import { useBoxStore, useKitchenStore, usePaymentSettingsStore, useSessionStore } from "@/lib/store";
+import { MapPinPicker } from "@/components/map-pin-picker";
 
-const WINDOWS = ["10am – 12pm", "12pm – 2pm", "2pm – 4pm", "4pm – 6pm"];
+const WINDOWS = ["10am  -  12pm", "12pm  -  2pm", "2pm  -  4pm", "4pm  -  6pm"];
 
 function buildDays(): string[] {
   const options: string[] = ["Today", "Tomorrow"];
@@ -57,6 +58,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [day, setDay] = useState("Today");
   const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
   const [suburb, setSuburb] = useState("");
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [note, setNote] = useState("");
@@ -114,7 +116,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     }
 
     if (!takingOrders) {
-      setError("The kitchen has paused new orders for a moment — try again shortly.");
+      setError("The kitchen has paused new orders for a moment  -  try again shortly.");
       return;
     }
 
@@ -132,6 +134,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       note: note.trim() || undefined,
       fulfillment,
       suburb: fulfillment === "delivery" ? suburb.trim() || undefined : undefined,
+      deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
+      deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
       day,
       window: timeWindow,
       size,
@@ -372,7 +376,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     <textarea
                       id="checkout-note"
                       className="field mt-2 min-h-[92px] resize-none"
-                      placeholder="One lotus is a gift — could it be wrapped on its own?"
+                      placeholder="One lotus is a gift  -  could it be wrapped on its own?"
                       value={note}
                       onChange={(event) => setNote(event.target.value)}
                     />
@@ -406,7 +410,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                             height={800}
                             className="h-6 w-6 rounded-full object-cover"
                           />
-                          {count}× {pudding.name}
+                          {count}x {pudding.name}
                         </span>
                       ))}
                     </div>
@@ -445,12 +449,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   </div>
 
                   <p className="text-xs leading-relaxed text-ink-soft">
-                    Payment is sorted over Instagram DM or when you collect — nothing is charged
+                    Payment is sorted over Instagram DM or when you collect  -  nothing is charged
                     online. Send the box and we&apos;ll message you to confirm.
                   </p>
                   {!takingOrders ? (
                     <p className="mt-3 rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink">
-                      The kitchen has paused new orders for a moment. Your box is safe — try
+                      The kitchen has paused new orders for a moment. Your box is safe  -  try
                       again shortly.
                     </p>
                   ) : null}
@@ -493,10 +497,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   className="btn btn-dark flex-1"
                 >
                   {step === 1
-                    ? "Next: who's it for →"
+                    ? "Next: who's it for >"
                     : step === 2
-                      ? "Review box →"
-                      : "Send to the kitchen →"}
+                      ? "Review box >"
+                      : "Send to the kitchen >"}
                 </button>
               </div>
             </form>
@@ -566,7 +570,7 @@ function Confirmation({
                 height={800}
                 className="h-6 w-6 rounded-full object-cover"
               />
-              {count}× {pudding.name}
+              {count}x {pudding.name}
             </span>
           ))}
         </div>
@@ -586,12 +590,12 @@ function Confirmation({
       ) : null}
 
       <p className="mt-3 text-xs leading-relaxed text-ink-soft">
-        No payment taken online — pay when you collect, or over Instagram DM.
+        No payment taken online  -  pay when you collect, or over Instagram DM.
       </p>
 
       <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
         <Link href="/kitchen" onClick={onClose} className="btn btn-outline flex-1">
-          Watch it on the kitchen board →
+          Watch it on the kitchen board {">"}
         </Link>
         <button type="button" onClick={onClose} className="btn btn-dark flex-1">
           Done

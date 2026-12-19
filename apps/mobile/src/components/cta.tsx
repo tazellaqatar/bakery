@@ -83,5 +83,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   label: { fontFamily: Fonts.sansSemi, fontSize: 14, letterSpacing: 0.1 },
   labelSmall: { fontSize: 12 },
-  circle: { alignItems: "center", justifyContent: "center" },
+  circle: { alignItems: "center", justifyContent: "center", borderRadius: Radius.pill },
 });

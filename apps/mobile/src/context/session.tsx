@@ -17,7 +17,7 @@ export interface SignUpInput {
   address: DeliveryAddress;
 }
 
-const SESSION_STORAGE_KEY = "pudding-cult/mobile-session";
+const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
 
 const DEMO_CUSTOMER: Customer = {
   name: "Maya Chen",

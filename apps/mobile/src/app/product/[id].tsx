@@ -71,7 +71,7 @@ export default function ProductScreen() {
         </View>
 
         <View style={styles.body}>
-          <Eyebrow>One flavour · three treats</Eyebrow>
+          <Eyebrow>One flavour - three treats</Eyebrow>
           <Text style={styles.description}>{flavor.description}</Text>
 
           <Text style={styles.label}>Choose your format</Text>
@@ -105,7 +105,7 @@ export default function ProductScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.boxLabel}>In your box</Text>
               <Text style={styles.boxCount}>
-                {count > 0 ? `${count} × ${flavor.name} (all formats)` : "Not in the box yet"}
+                {count > 0 ? `${count} x ${flavor.name} (all formats)` : "Not in the box yet"}
               </Text>
             </View>
             <PillButton label={`Add ${formatLabel(format).toLowerCase()}`} small onPress={add} />
@@ -136,7 +136,7 @@ export default function ProductScreen() {
                   <Text style={styles.otherName}>{entry.name}</Text>
                   <Text style={styles.otherTagline}>{entry.tagline}</Text>
                 </View>
-                <Text style={styles.otherArrow}>→</Text>
+                <Text style={styles.otherArrow}>{">"}</Text>
               </Pressable>
             ))}
           </View>

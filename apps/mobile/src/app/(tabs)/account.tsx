@@ -13,7 +13,6 @@ import {
   KITCHEN_META,
   LOYALTY_TIERS,
   formatBoxPrice,
-  formatLabel,
   loyaltyTier,
   normalizeBoxSlots,
   puddingById,
@@ -28,6 +27,7 @@ import { Eyebrow } from "@/components/eyebrow";
 import { PillButton } from "@/components/cta";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
+import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 
 const LOGO_BADGE = require("../../../assets/images/logo-badge.png");
@@ -42,7 +42,7 @@ const BADGE: Record<KitchenStatus, { bg: string; fg: string }> = {
 function HistoryCard({ order }: { order: BoxOrder }) {
   const badge = BADGE[order.status];
   const slots = normalizeBoxSlots(order.slots);
-  const counts = Array.from(new Map(slots.map((s) => [s.format + ':' + s.flavor, s])).values()).map((item) => ({
+  const counts = Array.from(new Map(slots.map((s) => [s.format + ":" + s.flavor, s])).values()).map((item) => ({
     item,
     pudding: puddingById(item.flavor),
     qty: slots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
@@ -54,11 +54,11 @@ function HistoryCard({ order }: { order: BoxOrder }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.historyCode}>{order.code}</Text>
           <Text style={styles.historyTitle}>
-            {order.size}-box Â· {formatBoxPrice(order.price)}
+            {order.size}-box - {formatBoxPrice(order.price)}
           </Text>
           <Text style={styles.historyMeta}>
             {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
-            {order.suburb ? ` Â· ${order.suburb}` : ""} Â· {order.day}, {order.window}
+            {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
           </Text>
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
@@ -68,16 +68,14 @@ function HistoryCard({ order }: { order: BoxOrder }) {
         </View>
       </View>
       <View style={styles.chips}>
-        {counts.map(({ pudding, qty }) =>
-          pudding ? (
-            <View key={pudding.id} style={styles.chip}>
-              <Image source={productImage(pudding.id)} style={styles.chipImage} />
-              <Text style={styles.chipText}>
-                {qty}Ã— {pudding.name}
-              </Text>
-            </View>
-          ) : null
-        )}
+        {counts.map(({ item, pudding, qty }) => (
+          <View key={item.format + ":" + item.flavor} style={styles.chip}>
+            <Image source={productImage(item.flavor)} style={styles.chipImage} />
+            <Text style={styles.chipText}>
+              {qty}x {pudding.name}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -85,20 +83,85 @@ function HistoryCard({ order }: { order: BoxOrder }) {
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { ready, customer, signIn, signOut, addPoints } = useSession();
+  const { ready, customer, signIn, signUp, signOut, addPoints, addAddress } = useSession();
   const { myOrders } = useOrders();
+  const [mode, setMode] = useState<"signin" | "signup">("signup");
+
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+
+  const [suName, setSuName] = useState("");
+  const [suEmail, setSuEmail] = useState("");
+  const [suPhone, setSuPhone] = useState("");
+  const [suStreet, setSuStreet] = useState("");
+  const [suCity, setSuCity] = useState("Doha");
+  const [suZip, setSuZip] = useState("");
+  const [suInstructions, setSuInstructions] = useState("");
+  const [suPin, setSuPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [redeemed, setRedeemed] = useState<string | null>(null);
+  const [addrEditing, setAddrEditing] = useState(false);
 
   const demoSignIn = () => signIn("maya@example.com", "Maya Chen");
+
+  const handleSignUp = () => {
+    setFormError(null);
+    if (!suName.trim() || !suEmail.trim() || !suPhone.trim()) {
+      setFormError("Name, email and phone are required.");
+      return;
+    }
+    if (!suStreet.trim() || !suCity.trim()) {
+      setFormError("Add your street and city so we can deliver.");
+      return;
+    }
+    if (!suPin) {
+      setFormError("Please pin your delivery location on the map.");
+      return;
+    }
+    const err = signUp({
+      name: suName,
+      email: suEmail,
+      phone: suPhone,
+      address: {
+        label: "Home",
+        street: suStreet.trim(),
+        city: suCity.trim(),
+        zip: suZip.trim(),
+        instructions: suInstructions.trim() || undefined,
+        lat: suPin?.lat,
+        lng: suPin?.lng,
+      },
+    });
+    if (err) setFormError(err);
+  };
+
+  const saveAddress = () => {
+    if (!suStreet.trim() || !suCity.trim()) {
+      setFormError("Add your street and city.");
+      return;
+    }
+    if (!suPin) {
+      setFormError("Please pin your delivery location on the map.");
+      return;
+    }
+    addAddress({
+      label: "Home",
+      street: suStreet.trim(),
+      city: suCity.trim(),
+      zip: suZip.trim(),
+      instructions: suInstructions.trim() || undefined,
+      lat: suPin?.lat,
+      lng: suPin?.lng,
+    });
+    setAddrEditing(false);
+    setFormError(null);
+  };
 
   if (!ready) {
     return (
       <Screen>
-        <View style={styles.headerWrap}>
-          <AppHeader />
-        </View>
+        <View style={styles.headerWrap}><AppHeader /></View>
         <View style={{ flex: 1 }} />
       </Screen>
     );
@@ -107,89 +170,89 @@ export default function AccountScreen() {
   if (!customer) {
     return (
       <Screen>
-        <View style={styles.headerWrap}>
-          <AppHeader />
-        </View>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={styles.headerWrap}><AppHeader /></View>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Reveal>
             <View style={styles.signedOutHero}>
-              <Eyebrow style={{ backgroundColor: Colors.cream }}>The Cult Card</Eyebrow>
-              <Text style={styles.signedOutTitle}>Pudding points. Free pudding.</Text>
+              <Eyebrow style={{ backgroundColor: Colors.cream }}>Profile</Eyebrow>
+              <Text style={styles.signedOutTitle}>Your account, your address, your points.</Text>
               <Text style={styles.signedOutBody}>
-                One point for every dollar you spend on boxes. Hit 100 points and your next little
-                box is on us. Ordering never needs an account â€” the Cult Card is just a little
-                perk for regulars.
+                Create a profile to save your delivery address and map pin, check out faster, and earn points on every box.
               </Text>
-              <View style={styles.statsRow}>
-                {[
-                  { value: "1 pt", label: "per $1 spent" },
-                  { value: "100", label: "pts = free box" },
-                  { value: "250", label: "early drops" },
-                ].map((stat) => (
-                  <View key={stat.label} style={styles.stat}>
-                    <Text style={styles.statValue}>{stat.value}</Text>
-                    <Text style={styles.statLabel}>{stat.label}</Text>
-                  </View>
-                ))}
-              </View>
             </View>
           </Reveal>
 
           <Reveal delay={70}>
             <View style={styles.signInCard}>
-              <Eyebrow>Member sign-in</Eyebrow>
-              <Text style={styles.signInTitle}>Welcome to the cult.</Text>
-              <Text style={styles.signInBody}>
-                Pop in an email to see your points and the boxes you&apos;ve sent.
-              </Text>
+              <View style={styles.modeRow}>
+                <Pressable onPress={() => setMode("signup")} style={[styles.modeChip, mode === "signup" && styles.modeChipActive]}>
+                  <Text style={[styles.modeChipText, mode === "signup" && styles.modeChipTextActive]}>Create account</Text>
+                </Pressable>
+                <Pressable onPress={() => setMode("signin")} style={[styles.modeChip, mode === "signin" && styles.modeChipActive]}>
+                  <Text style={[styles.modeChipText, mode === "signin" && styles.modeChipTextActive]}>Sign in</Text>
+                </Pressable>
+              </View>
 
-              <Text style={styles.fieldLabel}>Email</Text>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                placeholderTextColor={Colors.inkFaint}
-                style={styles.input}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                accessibilityLabel="Email"
-              />
-              <Text style={styles.fieldLabel}>
-                Name <Text style={styles.optional}>(optional)</Text>
-              </Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="Maya"
-                placeholderTextColor={Colors.inkFaint}
-                style={styles.input}
-                autoCapitalize="words"
-                accessibilityLabel="Name"
-              />
-              <PillButton
-                label="Sign in"
-                disabled={!email.trim()}
-                onPress={() => signIn(email, name)}
-                style={{ marginTop: 14 }}
-              />
-              <Pressable
-                onPress={demoSignIn}
-                style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}
-                accessibilityRole="button"
-                accessibilityLabel="Try the demo member, Maya, 120 points"
-              >
-                <Text style={styles.demoButtonText}>Try the demo member</Text>
-              </Pressable>
-              <Text style={styles.demoNote}>Maya Â· 120 pts Â· Custard Tier</Text>
-              <Text style={styles.finePrint}>
-                Demo only â€” no password, no real accounts, nothing stored on a server.
-              </Text>
+              {mode === "signup" ? (
+                <>
+                  <Text style={styles.signInTitle}>Create your profile.</Text>
+                  <Text style={styles.signInBody}>Save your details and delivery location once.</Text>
+                  <Text style={styles.fieldLabel}>Name</Text>
+                  <TextInput value={suName} onChangeText={setSuName} placeholder="Your name" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
+                  <Text style={styles.fieldLabel}>Email</Text>
+                  <TextInput value={suEmail} onChangeText={setSuEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
+                  <Text style={styles.fieldLabel}>Phone</Text>
+                  <TextInput value={suPhone} onChangeText={setSuPhone} placeholder="+974 ..." placeholderTextColor={Colors.inkFaint} style={styles.input} keyboardType="phone-pad" />
+
+                  <Text style={styles.blockMicroInner}>My address</Text>
+                  <Text style={styles.fieldLabel}>Street / building</Text>
+                  <TextInput value={suStreet} onChangeText={setSuStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                  <View style={styles.row2}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>City</Text>
+                      <TextInput value={suCity} onChangeText={setSuCity} placeholder="Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                    </View>
+                    <View style={{ width: 110 }}>
+                      <Text style={styles.fieldLabel}>Zone / ZIP</Text>
+                      <TextInput value={suZip} onChangeText={setSuZip} placeholder="Zone" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                    </View>
+                  </View>
+                  <Text style={styles.fieldLabel}>Delivery note (optional)</Text>
+                  <TextInput value={suInstructions} onChangeText={setSuInstructions} placeholder="Gate code, leave at door..." placeholderTextColor={Colors.inkFaint} style={styles.input} />
+
+                  <View style={styles.pinCard}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pinTitle}>Map pin</Text>
+                      <Text style={styles.pinBody}>{suPin ? `Pinned: ${suPin.lat.toFixed(5)}, ${suPin.lng.toFixed(5)}` : "Pin your exact location so delivery is easy next time."}</Text>
+                    </View>
+                    <Pressable onPress={() => setMapOpen(true)} style={styles.pinBtn}>
+                      <Text style={styles.pinBtnText}>{suPin ? "Change pin" : "Pin on map"}</Text>
+                    </Pressable>
+                  </View>
+
+                  {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+                  <PillButton label="Create account" onPress={handleSignUp} style={{ marginTop: 14 }} />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.signInTitle}>Welcome back.</Text>
+                  <Text style={styles.signInBody}>Sign in with your email.</Text>
+                  <Text style={styles.fieldLabel}>Email</Text>
+                  <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
+                  <Text style={styles.fieldLabel}>Name <Text style={styles.optional}>(optional)</Text></Text>
+                  <TextInput value={name} onChangeText={setName} placeholder="Maya" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
+                  {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+                  <PillButton label="Sign in" disabled={!email.trim()} onPress={() => { setFormError(null); signIn(email, name); }} style={{ marginTop: 14 }} />
+                  <Pressable onPress={demoSignIn} style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}>
+                    <Text style={styles.demoButtonText}>Try the demo member</Text>
+                  </Pressable>
+                </>
+              )}
+              <Text style={styles.finePrint}>Demo account stored on this device only.</Text>
             </View>
           </Reveal>
+
+          <MapPicker visible={mapOpen} initial={suPin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setSuPin(c); setMapOpen(false); }} />
         </ScrollView>
       </Screen>
     );
@@ -197,217 +260,154 @@ export default function AccountScreen() {
 
   const tier = loyaltyTier(customer.points);
   const firstName = customer.name.split(" ")[0];
-  const initials = customer.name
-    .split(" ")
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const initials = customer.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   const canRedeem = customer.points >= 100;
+  const savedAddress = customer.addresses?.[0];
 
   return (
     <Screen>
-      <View style={styles.headerWrap}>
-        <AppHeader />
-      </View>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Member hero */}
+      <View style={styles.headerWrap}><AppHeader /></View>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Reveal>
           <View style={styles.memberHero}>
             <View style={styles.memberTop}>
               <View style={styles.memberIdentity}>
-                <View style={styles.initials}>
-                  <Text style={styles.initialsText}>{initials}</Text>
-                </View>
+                <View style={styles.initials}><Text style={styles.initialsText}>{initials}</Text></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.memberName} numberOfLines={1}>
-                    {customer.name}
-                  </Text>
-                  <Text style={styles.memberEmail} numberOfLines={1}>
-                    {customer.email}
-                  </Text>
+                  <Text style={styles.memberName} numberOfLines={1}>{customer.name}</Text>
+                  <Text style={styles.memberEmail} numberOfLines={1}>{customer.email}</Text>
+                  {customer.phone ? <Text style={styles.memberEmail} numberOfLines={1}>{customer.phone}</Text> : null}
                 </View>
               </View>
-              <Pressable
-                onPress={signOut}
-                style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.75 }]}
-                accessibilityRole="button"
-                accessibilityLabel="Sign out"
-              >
+              <Pressable onPress={signOut} style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.75 }]} accessibilityRole="button">
                 <Text style={styles.signOutText}>Sign out</Text>
               </Pressable>
             </View>
-
-            <Eyebrow style={{ backgroundColor: Colors.cream, marginTop: 18 }}>
-              The Cult Card
-            </Eyebrow>
-            <Text style={styles.memberTitle}>
-              {customer.points} points, {firstName}.
-            </Text>
+            <Eyebrow style={{ backgroundColor: Colors.cream, marginTop: 18 }}>Profile</Eyebrow>
+            <Text style={styles.memberTitle}>{customer.points} points, {firstName}.</Text>
             <Text style={styles.memberTierLine}>
-              {tier.next
-                ? `${tier.next.minPoints - customer.points} points to ${tier.next.name} â€” ${tier.next.perk.toLowerCase()}.`
-                : "Top tier reached. You are golden."}{" "}
-              {tier.current.perk}.
+              {tier.next ? `${tier.next.minPoints - customer.points} points to ${tier.next.name} - ${tier.next.perk.toLowerCase()}.` : "Top tier reached."} {tier.current.perk}.
             </Text>
-
             <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${Math.max(4, Math.round(tier.progress * 100))}%` },
-                ]}
-              />
+              <View style={[styles.progressFill, { width: `${Math.max(4, Math.round(tier.progress * 100))}%` }]} />
             </View>
             <View style={styles.progressLabels}>
               <Text style={styles.progressLabel}>{tier.current.name}</Text>
-              <Text style={styles.progressLabel}>
-                {tier.next ? `${tier.next.minPoints} pts Â· ${tier.next.name}` : "Top tier"}
-              </Text>
+              <Text style={styles.progressLabel}>{tier.next ? `${tier.next.minPoints} pts - ${tier.next.name}` : "Top tier"}</Text>
             </View>
-
             <View style={styles.memberButtons}>
-              <PillButton
-                label="Redeem 100 pts"
-                small
-                disabled={!canRedeem}
-                onPress={() => {
-                  addPoints(-100);
-                  setRedeemed(
-                    "Reward noted! Mention your free little box in your next DM and we'll sort it."
-                  );
-                }}
-              />
-              <PillButton
-                label="Build a box"
-                small
-                variant="outline"
-                onPress={() => router.push("/shop")}
-              />
+              <PillButton label="Redeem 100 pts" small disabled={!canRedeem} onPress={() => { addPoints(-100); setRedeemed("Reward noted! Mention your free little box in your next order and we'll sort it."); }} />
+              <PillButton label="Build a box" small variant="outline" onPress={() => router.push("/shop")} />
             </View>
             {redeemed ? <Text style={styles.redeemedNote}>{redeemed}</Text> : null}
           </View>
         </Reveal>
 
-        {/* Card visual */}
         <Reveal delay={70}>
-          <View style={styles.card}>
-            <View style={styles.cardGlow} />
-            <Image source={productImage("lotus")} style={styles.cardPudding} resizeMode="contain" />
-            <View style={styles.cardTop}>
-              <View>
-                <Text style={styles.cardThe}>the</Text>
-                <Text style={styles.cardWordmark}>pudding cult</Text>
+          <View style={styles.addressCard}>
+            <View style={styles.addressHead}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.blockMicroInner}>My addresses</Text>
+                <Text style={styles.addressTitle}>Saved delivery address</Text>
+                <Text style={styles.addressSub}>This address and pin are used at checkout.</Text>
               </View>
-              <Image source={LOGO_BADGE} style={styles.cardBadge} resizeMode="contain" />
+              <Pressable onPress={() => { setAddrEditing((v) => !v); setFormError(null); if (!addrEditing && savedAddress) { setSuStreet(savedAddress.street); setSuCity(savedAddress.city); setSuZip(savedAddress.zip || ""); setSuInstructions(savedAddress.instructions || ""); setSuPin(savedAddress.lat && savedAddress.lng ? { lat: savedAddress.lat, lng: savedAddress.lng } : null); } }} style={styles.pinBtn}>
+                <Text style={styles.pinBtnText}>{addrEditing ? "Cancel" : savedAddress ? "Edit" : "Add"}</Text>
+              </Pressable>
             </View>
-            <Text style={styles.cardPoints}>{customer.points}</Text>
-            <Text style={styles.cardPointsLabel}>Points</Text>
-            <View style={styles.cardBottom}>
-              <View>
-                <Text style={styles.cardFieldLabel}>Member</Text>
-                <Text style={styles.cardFieldValue}>{customer.name}</Text>
+
+            {savedAddress && !addrEditing ? (
+              <View style={{ marginTop: 12 }}>
+                <View style={styles.savedAddressBlock}>
+                  <Text style={styles.addressLine}>{savedAddress.street}</Text>
+                  <Text style={styles.addressLine}>{savedAddress.city}{savedAddress.zip ? `, ${savedAddress.zip}` : ""}</Text>
+                  {savedAddress.instructions ? <Text style={styles.addressNote}>Note: {savedAddress.instructions}</Text> : null}
+                  <Text style={styles.pinStatus}>
+                    {savedAddress.lat && savedAddress.lng ? `Map pin saved: ${savedAddress.lat.toFixed(5)}, ${savedAddress.lng.toFixed(5)}` : "No map pin yet - add one for precise delivery."}
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.cardTier}>{tier.current.name}</Text>
-            </View>
+            ) : null}
+
+            {!savedAddress && !addrEditing ? (
+              <View style={styles.historyEmpty}>
+                <Text style={styles.historyEmptyText}>No saved address yet.</Text>
+                <PillButton label="Add address" small onPress={() => setAddrEditing(true)} style={{ marginTop: 10 }} />
+              </View>
+            ) : null}
+
+            {addrEditing ? (
+              <View style={{ marginTop: 10 }}>
+                <Text style={styles.fieldLabel}>Street / building</Text>
+                <TextInput value={suStreet} onChangeText={setSuStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                <View style={styles.row2}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>City</Text>
+                    <TextInput value={suCity} onChangeText={setSuCity} placeholder="Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                  </View>
+                  <View style={{ width: 110 }}>
+                    <Text style={styles.fieldLabel}>Zone / ZIP</Text>
+                    <TextInput value={suZip} onChangeText={setSuZip} placeholder="Zone" placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                  </View>
+                </View>
+                <Text style={styles.fieldLabel}>Delivery note (optional)</Text>
+                <TextInput value={suInstructions} onChangeText={setSuInstructions} placeholder="Gate code, leave at door..." placeholderTextColor={Colors.inkFaint} style={styles.input} />
+                <View style={styles.pinCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pinTitle}>Map pin</Text>
+                    <Text style={styles.pinBody}>{suPin ? `Pinned: ${suPin.lat.toFixed(5)}, ${suPin.lng.toFixed(5)}` : "Pin your exact location on the map."}</Text>
+                  </View>
+                  <Pressable onPress={() => setMapOpen(true)} style={styles.pinBtn}><Text style={styles.pinBtnText}>{suPin ? "Change pin" : "Pin on map"}</Text></Pressable>
+                </View>
+                {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+                <PillButton label="Save address" onPress={saveAddress} style={{ marginTop: 12 }} />
+              </View>
+            ) : null}
           </View>
         </Reveal>
 
-        {/* Box history */}
         <Reveal delay={110}>
-          <Text style={styles.blockMicro}>Box history</Text>
-          <Text style={styles.historyHeading}>Boxes sent from this phone.</Text>
-          <Text style={styles.historySub}>
-            Every box you send to the kitchen from this device shows up here with its live
-            status. No account needed for that, either.
-          </Text>
-
+          <Text style={styles.blockMicro}>Orders</Text>
+          <Text style={styles.historyHeading}>Your box history.</Text>
+          <Text style={styles.historySub}>Boxes you send from this device show up here with their live status.</Text>
           {myOrders.length === 0 ? (
             <View style={styles.historyEmpty}>
               <Text style={styles.historyEmptyText}>No boxes yet.</Text>
-              <PillButton
-                label="Build your first box"
-                small
-                onPress={() => router.push("/shop")}
-                style={{ marginTop: 12 }}
-              />
+              <PillButton label="Build your first box" small onPress={() => router.push("/shop")} style={{ marginTop: 12 }} />
             </View>
           ) : (
             <View style={{ gap: 10, marginTop: 14 }}>
-              {myOrders.map((order) => (
-                <HistoryCard key={order.id} order={order} />
-              ))}
+              {myOrders.map((order) => (<HistoryCard key={order.id} order={order} />))}
             </View>
           )}
         </Reveal>
 
-        {/* Rewards */}
         <Reveal delay={150}>
           <View style={styles.rewards}>
             <Eyebrow tone="light">Rewards</Eyebrow>
             <Text style={styles.rewardsTitle}>How points work.</Text>
-            <Text style={styles.rewardsSub}>
-              Boxes earn 1 point per $1 when you&apos;re signed in. Points stack across tiers.
-            </Text>
+            <Text style={styles.rewardsSub}>You earn 1 point per 1 QAR when signed in.</Text>
             <View style={{ gap: 8, marginTop: 14 }}>
               {LOYALTY_TIERS.map((entry) => {
                 const reached = customer.points >= entry.minPoints;
                 const current = tier.current.name === entry.name;
                 return (
-                  <View
-                    key={entry.name}
-                    style={[styles.tierRow, current && styles.tierRowCurrent]}
-                  >
+                  <View key={entry.name} style={[styles.tierRow, current && styles.tierRowCurrent]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.tierName, current && { color: Colors.ink }]}>
-                        {entry.name}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.tierPerk,
-                          current && { color: "rgba(61,35,29,0.68)" },
-                        ]}
-                      >
-                        {entry.perk}
-                      </Text>
+                      <Text style={[styles.tierName, current && { color: Colors.ink }]}>{entry.name}</Text>
+                      <Text style={[styles.tierPerk, current && { color: "rgba(61,35,29,0.68)" }]}>{entry.perk}</Text>
                     </View>
-                    <View
-                      style={[
-                        styles.tierPill,
-                        current
-                          ? { backgroundColor: Colors.ink }
-                          : reached
-                            ? { backgroundColor: "rgba(238,183,214,0.22)" }
-                            : { backgroundColor: "rgba(253,248,245,0.08)" },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.tierPillText,
-                          current
-                            ? { color: Colors.cream }
-                            : reached
-                              ? { color: Colors.pink }
-                              : { color: "rgba(253,248,245,0.55)" },
-                        ]}
-                      >
-                        {entry.minPoints} pts
-                      </Text>
+                    <View style={[styles.tierPill, current ? { backgroundColor: Colors.ink } : reached ? { backgroundColor: "rgba(238,183,214,0.22)" } : { backgroundColor: "rgba(253,248,245,0.08)" }]}>
+                      <Text style={[styles.tierPillText, current ? { color: Colors.cream } : reached ? { color: Colors.pink } : { color: "rgba(253,248,245,0.55)" }]}>{entry.minPoints} pts</Text>
                     </View>
                   </View>
                 );
               })}
             </View>
-            <Text style={styles.rewardsFine}>
-              Demo loyalty: points live on this device only. Real rewards would live on the shop
-              side.
-            </Text>
           </View>
         </Reveal>
+
+        <MapPicker visible={mapOpen} initial={suPin ?? (savedAddress?.lat && savedAddress?.lng ? { lat: savedAddress.lat, lng: savedAddress.lng } : null)} onClose={() => setMapOpen(false)} onConfirm={(c) => { setSuPin(c); setMapOpen(false); }} />
       </ScrollView>
     </Screen>
   );
@@ -416,374 +416,80 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   headerWrap: { backgroundColor: Colors.paper },
   content: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 132 },
-
-  signedOutHero: {
-    backgroundColor: Colors.pink,
-    borderRadius: 34,
-    padding: 20,
-    overflow: "hidden",
-  },
-  signedOutTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 32,
-    lineHeight: 33,
-    letterSpacing: -1.1,
-    color: Colors.ink,
-    marginTop: 12,
-  },
-  signedOutBody: {
-    fontFamily: Fonts.sans,
-    fontSize: 13.5,
-    lineHeight: 20.5,
-    color: "rgba(61,35,29,0.78)",
-    marginTop: 10,
-  },
-  statsRow: { flexDirection: "row", gap: 7, marginTop: 16 },
-  stat: {
-    flex: 1,
-    backgroundColor: "rgba(253,248,245,0.62)",
-    borderRadius: 18,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-  },
-  statValue: {
-    fontFamily: Fonts.display,
-    fontSize: 21,
-    letterSpacing: -0.5,
-    color: Colors.ink,
-  },
-  statLabel: {
-    fontFamily: Fonts.sansSemi,
-    fontSize: 9.5,
-    lineHeight: 13,
-    color: Colors.inkSoft,
-    marginTop: 2,
-  },
-
-  signInCard: {
-    marginTop: 14,
-    backgroundColor: Colors.white,
-    borderRadius: 30,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    ...Shadow,
-  },
-  signInTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 25,
-    letterSpacing: -0.8,
-    color: Colors.ink,
-    marginTop: 10,
-  },
-  signInBody: {
-    fontFamily: Fonts.sans,
-    fontSize: 12.5,
-    lineHeight: 18.5,
-    color: Colors.inkSoft,
-    marginTop: 5,
-  },
-  fieldLabel: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    color: Colors.inkSoft,
-    marginTop: 13,
-    marginBottom: 6,
-  },
+  signedOutHero: { backgroundColor: Colors.pink, borderRadius: 34, padding: 20, overflow: "hidden" },
+  signedOutTitle: { fontFamily: Fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: -1.1, color: Colors.ink, marginTop: 12 },
+  signedOutBody: { fontFamily: Fonts.sans, fontSize: 13.5, lineHeight: 20.5, color: "rgba(61,35,29,0.78)", marginTop: 10 },
+  signInCard: { marginTop: 14, backgroundColor: Colors.white, borderRadius: 30, padding: 18, borderWidth: 1, borderColor: Colors.line, ...Shadow },
+  modeRow: { flexDirection: "row", gap: 8, marginBottom: 6 },
+  modeChip: { flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: Radius.pill, backgroundColor: Colors.blush },
+  modeChipActive: { backgroundColor: Colors.ink },
+  modeChipText: { fontFamily: Fonts.sansSemi, fontSize: 12.5, color: Colors.inkSoft },
+  modeChipTextActive: { color: Colors.cream, fontFamily: Fonts.sansBold },
+  signInTitle: { fontFamily: Fonts.display, fontSize: 25, letterSpacing: -0.8, color: Colors.ink, marginTop: 10 },
+  signInBody: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18.5, color: Colors.inkSoft, marginTop: 5 },
+  fieldLabel: { fontFamily: Fonts.sansBold, fontSize: 10, letterSpacing: 1.5, textTransform: "uppercase", color: Colors.inkSoft, marginTop: 13, marginBottom: 6 },
   optional: { fontFamily: Fonts.sansMedium, letterSpacing: 0, textTransform: "none", color: Colors.inkFaint },
   input: { ...InputStyle },
-  demoButton: {
-    marginTop: 10,
-    height: 44,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    borderColor: Colors.ink,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  row2: { flexDirection: "row", gap: 10 },
+  blockMicroInner: { fontFamily: Fonts.sansBold, fontSize: 10, letterSpacing: 1.8, textTransform: "uppercase", color: Colors.raspberryInk, marginTop: 20 },
+  pinCard: { marginTop: 14, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: Colors.blush, borderRadius: 20, padding: 14 },
+  pinTitle: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
+  pinBody: { fontFamily: Fonts.sans, fontSize: 11.5, lineHeight: 16.5, color: Colors.inkSoft, marginTop: 3 },
+  pinBtn: { backgroundColor: Colors.ink, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 10 },
+  pinBtnText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.pink },
+  errorText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.danger, marginTop: 10 },
+  demoButton: { marginTop: 10, height: 44, borderRadius: Radius.pill, borderWidth: 1.5, borderColor: Colors.ink, alignItems: "center", justifyContent: "center" },
   demoButtonText: { fontFamily: Fonts.sansSemi, fontSize: 13, color: Colors.ink },
-  demoNote: {
-    fontFamily: Fonts.sansSemi,
-    fontSize: 11,
-    color: Colors.inkSoft,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  finePrint: {
-    fontFamily: Fonts.sans,
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: Colors.inkFaint,
-    textAlign: "center",
-    marginTop: 8,
-  },
-
-  memberHero: {
-    backgroundColor: Colors.pink,
-    borderRadius: 34,
-    padding: 18,
-    overflow: "hidden",
-  },
+  demoNote: { fontFamily: Fonts.sansSemi, fontSize: 11, color: Colors.inkSoft, textAlign: "center", marginTop: 8 },
+  finePrint: { fontFamily: Fonts.sans, fontSize: 10.5, lineHeight: 15, color: Colors.inkFaint, textAlign: "center", marginTop: 10 },
+  memberHero: { backgroundColor: Colors.pink, borderRadius: 34, padding: 18, overflow: "hidden" },
   memberTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   memberIdentity: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
-  initials: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.ink,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  initials: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center" },
   initialsText: { fontFamily: Fonts.sansBold, fontSize: 13, color: Colors.cream },
   memberName: { fontFamily: Fonts.sansBold, fontSize: 14, color: Colors.ink },
   memberEmail: { fontFamily: Fonts.sans, fontSize: 11.5, color: "rgba(61,35,29,0.62)" },
-  signOut: {
-    backgroundColor: Colors.cream,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
+  signOut: { backgroundColor: Colors.cream, borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
   signOutText: { fontFamily: Fonts.sansSemi, fontSize: 11, color: Colors.ink },
-  memberTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 31,
-    lineHeight: 33,
-    letterSpacing: -1.1,
-    color: Colors.ink,
-    marginTop: 10,
-  },
-  memberTierLine: {
-    fontFamily: Fonts.sans,
-    fontSize: 13,
-    lineHeight: 19,
-    color: "rgba(61,35,29,0.78)",
-    marginTop: 8,
-  },
-  progressTrack: {
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: "rgba(253,248,245,0.65)",
-    overflow: "hidden",
-    marginTop: 14,
-  },
+  memberTitle: { fontFamily: Fonts.display, fontSize: 31, lineHeight: 33, letterSpacing: -1.1, color: Colors.ink, marginTop: 10 },
+  memberTierLine: { fontFamily: Fonts.sans, fontSize: 13, lineHeight: 19, color: "rgba(61,35,29,0.78)", marginTop: 8 },
+  progressTrack: { height: 10, borderRadius: 999, backgroundColor: "rgba(253,248,245,0.65)", overflow: "hidden", marginTop: 14 },
   progressFill: { height: "100%", borderRadius: 999, backgroundColor: Colors.ink },
   progressLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
   progressLabel: { fontFamily: Fonts.sansSemi, fontSize: 10.5, color: "rgba(61,35,29,0.68)" },
   memberButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
-  redeemedNote: {
-    fontFamily: Fonts.sansSemi,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.ink,
-    backgroundColor: "rgba(253,248,245,0.62)",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginTop: 12,
-    overflow: "hidden",
-  },
-
-  card: {
-    marginTop: 12,
-    backgroundColor: Colors.brown,
-    borderRadius: 30,
-    padding: 20,
-    overflow: "hidden",
-    minHeight: 232,
-    ...Shadow,
-  },
-  cardGlow: {
-    position: "absolute",
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    backgroundColor: "rgba(236,129,187,0.22)",
-    top: -90,
-    right: -70,
-  },
-  cardPudding: {
-    position: "absolute",
-    width: 138,
-    height: 138,
-    borderRadius: 69,
-    right: -22,
-    bottom: -28,
-    opacity: 0.92,
-  },
-  cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  cardThe: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 8.5,
-    letterSpacing: 1.8,
-    textTransform: "uppercase",
-    color: "rgba(238,183,214,0.65)",
-  },
-  cardWordmark: {
-    fontFamily: Fonts.logo,
-    fontSize: 25,
-    lineHeight: 28,
-    color: Colors.pink,
-    letterSpacing: -0.6,
-  },
-  cardBadge: { width: 40, height: 40, borderRadius: 20 },
-  cardPoints: {
-    fontFamily: Fonts.display,
-    fontSize: 54,
-    lineHeight: 56,
-    letterSpacing: -2,
-    color: Colors.pink,
-    marginTop: 16,
-  },
-  cardPointsLabel: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 9.5,
-    letterSpacing: 1.8,
-    textTransform: "uppercase",
-    color: "rgba(253,248,245,0.5)",
-    marginTop: 1,
-  },
-  cardBottom: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 10,
-    marginTop: 18,
-  },
-  cardFieldLabel: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 8.5,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
-    color: "rgba(253,248,245,0.4)",
-  },
-  cardFieldValue: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 12.5,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    color: Colors.cream,
-    marginTop: 2,
-  },
-  cardTier: {
-    fontFamily: Fonts.sansSemi,
-    fontSize: 11,
-    color: "rgba(238,183,214,0.9)",
-    marginBottom: 1,
-  },
-
-  blockMicro: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: "uppercase",
-    color: Colors.raspberryInk,
-    marginTop: 24,
-  },
-  historyHeading: {
-    fontFamily: Fonts.display,
-    fontSize: 22,
-    letterSpacing: -0.7,
-    color: Colors.ink,
-    marginTop: 6,
-  },
-  historySub: {
-    fontFamily: Fonts.sans,
-    fontSize: 12.5,
-    lineHeight: 18.5,
-    color: Colors.inkSoft,
-    marginTop: 5,
-  },
-  historyEmpty: {
-    marginTop: 12,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderStyle: "dashed",
-    borderColor: Colors.line,
-    alignItems: "center",
-    paddingVertical: 22,
-    paddingHorizontal: 16,
-  },
+  redeemedNote: { fontFamily: Fonts.sansSemi, fontSize: 12, lineHeight: 17, color: Colors.ink, backgroundColor: "rgba(253,248,245,0.62)", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, marginTop: 12, overflow: "hidden" },
+  addressCard: { marginTop: 14, backgroundColor: Colors.white, borderRadius: 28, borderWidth: 1, borderColor: Colors.line, padding: 16, ...Shadow },
+  addressHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+  addressTitle: { fontFamily: Fonts.display, fontSize: 22, letterSpacing: -0.6, color: Colors.ink, marginTop: 4 },
+  addressSub: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17, color: Colors.inkSoft, marginTop: 4 },
+  savedAddressBlock: { backgroundColor: Colors.blush, borderRadius: 18, padding: 14 },
+  addressLine: { fontFamily: Fonts.sans, fontSize: 13, lineHeight: 19, color: Colors.ink },
+  addressNote: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17, color: Colors.inkSoft, marginTop: 6 },
+  pinStatus: { fontFamily: Fonts.sansSemi, fontSize: 11.5, lineHeight: 16, color: Colors.raspberryInk, marginTop: 8 },
+  blockMicro: { fontFamily: Fonts.sansBold, fontSize: 10, letterSpacing: 1.8, textTransform: "uppercase", color: Colors.raspberryInk, marginTop: 24 },
+  historyHeading: { fontFamily: Fonts.display, fontSize: 22, letterSpacing: -0.7, color: Colors.ink, marginTop: 6 },
+  historySub: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18.5, color: Colors.inkSoft, marginTop: 5 },
+  historyEmpty: { marginTop: 12, borderRadius: 24, borderWidth: 2, borderStyle: "dashed", borderColor: Colors.line, alignItems: "center", paddingVertical: 22, paddingHorizontal: 16 },
   historyEmptyText: { fontFamily: Fonts.sansMedium, fontSize: 12.5, color: Colors.inkSoft },
-  historyCard: {
-    backgroundColor: Colors.white,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    padding: 14,
-    ...Shadow,
-  },
+  historyCard: { backgroundColor: Colors.white, borderRadius: 24, borderWidth: 1, borderColor: Colors.line, padding: 14, ...Shadow },
   historyHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
-  historyCode: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: Colors.raspberryInk,
-  },
-  historyTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 18,
-    letterSpacing: -0.4,
-    color: Colors.ink,
-    marginTop: 2,
-  },
+  historyCode: { fontFamily: Fonts.sansBold, fontSize: 10, letterSpacing: 1.4, color: Colors.raspberryInk },
+  historyTitle: { fontFamily: Fonts.display, fontSize: 18, letterSpacing: -0.4, color: Colors.ink, marginTop: 2 },
   historyMeta: { fontFamily: Fonts.sans, fontSize: 11, color: Colors.inkSoft, marginTop: 2 },
   badge: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4.5 },
   badgeText: { fontFamily: Fonts.sansBold, fontSize: 10.5 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: Colors.blush,
-    borderRadius: Radius.pill,
-    paddingVertical: 3,
-    paddingLeft: 3,
-    paddingRight: 9,
-  },
+  chip: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: Colors.blush, borderRadius: Radius.pill, paddingVertical: 3, paddingLeft: 3, paddingRight: 9 },
   chipImage: { width: 20, height: 20, borderRadius: 10, backgroundColor: Colors.cream },
   chipText: { fontFamily: Fonts.sansSemi, fontSize: 10, color: Colors.ink },
-
-  rewards: {
-    marginTop: 20,
-    backgroundColor: Colors.brown,
-    borderRadius: 30,
-    padding: 18,
-  },
-  rewardsTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 23,
-    letterSpacing: -0.7,
-    color: Colors.cream,
-    marginTop: 9,
-  },
-  rewardsSub: {
-    fontFamily: Fonts.sans,
-    fontSize: 12.5,
-    lineHeight: 18.5,
-    color: "rgba(253,248,245,0.66)",
-    marginTop: 5,
-  },
-  tierRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderRadius: 18,
-    backgroundColor: "rgba(253,248,245,0.06)",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-  },
+  rewards: { marginTop: 20, backgroundColor: Colors.brown, borderRadius: 30, padding: 18 },
+  rewardsTitle: { fontFamily: Fonts.display, fontSize: 23, letterSpacing: -0.7, color: Colors.cream, marginTop: 9 },
+  rewardsSub: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18.5, color: "rgba(253,248,245,0.66)", marginTop: 5 },
+  tierRow: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 18, backgroundColor: "rgba(253,248,245,0.06)", paddingHorizontal: 13, paddingVertical: 11 },
   tierRowCurrent: { backgroundColor: Colors.pink },
   tierName: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.cream },
   tierPerk: { fontFamily: Fonts.sans, fontSize: 11, lineHeight: 15.5, color: "rgba(253,248,245,0.58)", marginTop: 1 },
   tierPill: { borderRadius: Radius.pill, paddingHorizontal: 9, paddingVertical: 5 },
   tierPillText: { fontFamily: Fonts.sansBold, fontSize: 10 },
-  rewardsFine: {
-    fontFamily: Fonts.sans,
-    fontSize: 10.5,
-    lineHeight: 15.5,
-    color: "rgba(253,248,245,0.42)",
-    marginTop: 14,
-  },
 });

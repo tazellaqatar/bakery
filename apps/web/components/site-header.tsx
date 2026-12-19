@@ -55,12 +55,12 @@ export function SiteHeader() {
 
           <Link
             href="/"
-            aria-label="The Pudding Cult home"
+            aria-label="Gotta Love Dough home"
             className="flex items-baseline gap-1.5 justify-self-center"
           >
             <span className="micro text-[9px] text-ink/55">the</span>
             <span className="wordmark text-[27px] lowercase leading-none text-ink">
-              pudding cult
+              gotta love dough
             </span>
           </Link>
 
@@ -88,7 +88,7 @@ export function SiteHeader() {
 
         {/* Mobile: brand left, box pill + menu right */}
         <div className="flex h-16 items-center justify-between gap-3 lg:hidden">
-          <Link href="/" className="flex items-center gap-2" aria-label="The Pudding Cult home">
+          <Link href="/" className="flex items-center gap-2" aria-label="Gotta Love Dough home">
             <Image
               src="/logo.png"
               alt=""
@@ -97,7 +97,7 @@ export function SiteHeader() {
               className="h-9 w-9 rounded-full"
             />
             <span className="wordmark text-[22px] lowercase leading-none text-ink">
-              pudding cult
+              gotta love dough
             </span>
           </Link>
 
@@ -157,7 +157,7 @@ export function SiteHeader() {
               onClick={() => setOpen(false)}
               className="btn btn-dark mt-2"
             >
-              Build your box →
+              Build your box {">"}
             </Link>
           </nav>
         </div>

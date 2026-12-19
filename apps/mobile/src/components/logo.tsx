@@ -3,7 +3,7 @@ import { Colors, Fonts } from "@/constants/theme";
 
 const LOGO_BADGE = require("../../assets/images/logo-badge.png");
 
-/** Badge mark + rounded "pudding cult" wordmark, matching the website header. */
+/** Badge mark + rounded "gotta love dough" wordmark, matching the website header. */
 export function Logo({
   color = Colors.ink,
   scale = 1,
@@ -39,7 +39,7 @@ export function Logo({
         ]}
         numberOfLines={1}
       >
-        pudding cult
+        gotta love dough
       </Text>
     </View>
   );

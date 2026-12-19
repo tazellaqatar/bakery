@@ -54,7 +54,7 @@ function CallbackInner() {
             Back to shop
           </Link>
         </div>
-        {!done ? <p className="mt-4 text-xs text-ink-soft">Updating your order…</p> : null}
+        {!done ? <p className="mt-4 text-xs text-ink-soft">Updating your order...</p> : null}
       </div>
     </main>
   );

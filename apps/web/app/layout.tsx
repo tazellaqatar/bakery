@@ -28,11 +28,11 @@ const baloo = Baloo_2({
 
 export const metadata: Metadata = {
   title: {
-    default: `${BAKERY.name} — Burnt-top pudding, boxed in Portland`,
+    default: `${BAKERY.name}  -  Burnt-top pudding, boxed in Portland`,
     template: `%s · ${BAKERY.name}`,
   },
   description:
-    "The Pudding Cult bakes burnt-top Basque pudding to order in Portland, Oregon. Build a box of 4, 6 or 12 — Lotus Biscoff, Classic Basque, Oreo or Toasted Almond — and send it straight to the kitchen.",
+    "Gotta Love Dough bakes burnt-top Basque pudding to order in Portland, Oregon. Build a box of 4, 6 or 12  -  Lotus Biscoff, Classic Basque, Oreo or Toasted Almond  -  and send it straight to the kitchen.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

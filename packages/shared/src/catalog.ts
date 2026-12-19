@@ -1,15 +1,15 @@
 import type { Category, Product, ShopInfo } from "./types";
 
 export const BAKERY: ShopInfo = {
-  name: "The Pudding Cult",
+  name: "Gotta Love Dough",
   tagline: "Basque-style pudding · baked to order in Portland",
   address: "128 Maple Street, Portland, OR 97205",
   phone: "(503) 555-0184",
-  email: "hello@puddingcult.example",
-  instagram: "@thepuddingcult",
+  email: "hello@gottalovedough.example",
+  instagram: "@gottalovedough",
   hours: [
-    { days: "Tuesday – Friday", hours: "11:00 AM – 8:00 PM" },
-    { days: "Saturday – Sunday", hours: "11:00 AM – 6:00 PM" },
+    { days: "Tuesday  -  Friday", hours: "11:00 AM  -  8:00 PM" },
+    { days: "Saturday  -  Sunday", hours: "11:00 AM  -  6:00 PM" },
     { days: "Monday", hours: "Closed" },
   ],
 };
@@ -40,7 +40,7 @@ export const PRODUCTS: Product[] = [
     id: "classic",
     name: "Classic Basque",
     description:
-      "Deeply caramelised on top, molten custard in the middle. Just egg, cream and sugar — nothing hiding.",
+      "Deeply caramelised on top, molten custard in the middle. Just egg, cream and sugar  -  nothing hiding.",
     price: 650,
     category: "classics",
     emoji: "🍮",

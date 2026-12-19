@@ -76,7 +76,7 @@ function FlavourRow({ flavor }: { flavor: Flavor }) {
         >
           <PlusIcon color={Colors.pink} size={16} />
         </Pressable>
-        <Text style={[styles.inBox, count === 0 && { opacity: 0 }]}>×{count}</Text>
+        <Text style={[styles.inBox, count === 0 && { opacity: 0 }]}>x{count}</Text>
       </View>
     </Pressable>
   );
@@ -133,7 +133,7 @@ export default function ShopScreen() {
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.sizeTabText, active && styles.sizeTabTextActive]}>
-                      {entry.size} · {formatBoxPrice(entry.price)}
+                      {entry.size} - {formatBoxPrice(entry.price)}
                     </Text>
                   </Pressable>
                 );

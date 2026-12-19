@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-/** One-time loading screen: a 0 → 100 counter taking a bite out of the pink. */
+/** One-time loading screen: a 0 > 100 counter taking a bite out of the pink. */
 export function IntroLoader() {
   const [count, setCount] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -71,7 +71,7 @@ export function IntroLoader() {
     >
       <div className="flex items-center justify-between">
         <span className="wordmark text-lg lowercase text-ink sm:text-xl">
-          pudding cult
+          gotta love dough
         </span>
         <span className="micro text-ink/60">PDX | USA</span>
       </div>

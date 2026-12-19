@@ -72,9 +72,9 @@ export function FlavourSpotlight() {
     const added = fillNext(pudding.id);
     if (timer.current) window.clearTimeout(timer.current);
     if (added) {
-      setToast({ message: `${pudding.name} dropped in — ${filled + 1} of ${size}`, full: false });
+      setToast({ message: `${pudding.name} dropped in  -  ${filled + 1} of ${size}`, full: false });
     } else {
-      setToast({ message: `Your ${size}-box is full — open it to send to the kitchen`, full: true });
+      setToast({ message: `Your ${size}-box is full  -  open it to send to the kitchen`, full: true });
     }
     timer.current = window.setTimeout(() => setToast(null), 3400);
   };
@@ -105,7 +105,7 @@ export function FlavourSpotlight() {
             Four puddings. One cult.
           </h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-ink/70 sm:text-base">
-            Keep scrolling — each one takes over the whole room.
+            Keep scrolling  -  each one takes over the whole room.
           </p>
         </div>
 
@@ -219,7 +219,7 @@ export function FlavourSpotlight() {
               href="/shop"
               className="btn btn-raspberry btn-sm shrink-0 px-3.5 py-2"
             >
-              Open box →
+              Open box {">"}
             </Link>
           </div>
         ) : null}

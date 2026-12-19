@@ -6,4 +6,4 @@ export const WEB_API_BASE =
   (process.env.EXPO_PUBLIC_WEB_URL || "").replace(/\/$/, "") ||
   "http://localhost:3000";
 
-export const APP_SCHEME = Constants.expoConfig?.scheme || "puddingcult";
+export const APP_SCHEME = Constants.expoConfig?.scheme || "gottalovedough";

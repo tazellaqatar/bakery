@@ -58,7 +58,7 @@ export function AccountView() {
             </h1>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
               One point for every dollar you spend on boxes. Hit 100 points and
-              your next little box is on us. Ordering never needs an account —
+              your next little box is on us. Ordering never needs an account  - 
               the Cult Card is just a little perk for regulars.
             </p>
 
@@ -138,7 +138,7 @@ export function AccountView() {
               Maya · 120 pts · Custard Tier
             </p>
             <p className="mt-4 text-center text-[11px] text-ink-soft">
-              Demo only — no password, no real accounts, nothing stored on a server.
+              Demo only  -  no password, no real accounts, nothing stored on a server.
             </p>
           </div>
         </div>
@@ -190,7 +190,7 @@ export function AccountView() {
               </h1>
               <p className="mt-4 max-w-md text-base leading-relaxed text-ink/75">
                 {tier.next
-                  ? `${tier.next.minPoints - customer.points} points to ${tier.next.name} — ${tier.next.perk.toLowerCase()}.`
+                  ? `${tier.next.minPoints - customer.points} points to ${tier.next.name}  -  ${tier.next.perk.toLowerCase()}.`
                   : "Top tier reached. You are golden."}{" "}
                 {tier.current.perk}.
               </p>
@@ -220,7 +220,7 @@ export function AccountView() {
                   }}
                   className="btn btn-dark"
                 >
-                  Redeem 100 pts → free little box
+                  Redeem 100 pts - free little box
                 </button>
                 <Link href="/shop" className="btn btn-outline">
                   Build a box
@@ -248,7 +248,7 @@ export function AccountView() {
                 <div className="relative flex items-start justify-between">
                   <div>
                     <span className="micro block text-[9px] text-pink/60">the</span>
-                    <span className="wordmark text-2xl lowercase text-pink">pudding cult</span>
+                    <span className="wordmark text-2xl lowercase text-pink">gotta love dough</span>
                   </div>
                   <Image
                     src="/logo.png"
@@ -295,7 +295,7 @@ export function AccountView() {
               <div className="mt-6 rounded-[26px] border-2 border-dashed border-ink/10 px-6 py-10 text-center">
                 <p className="text-sm text-ink-soft">No boxes yet.</p>
                 <Link href="/shop" className="btn btn-dark btn-sm mt-4">
-                  Build your first box →
+                  Build your first box {">"}
                 </Link>
               </div>
             ) : (
@@ -345,7 +345,7 @@ export function AccountView() {
                               height={800}
                               className="h-6 w-6 rounded-full object-cover"
                             />
-                            {count}× {pudding.name} {formatLabel(item.format).toLowerCase()}
+                            {count}x {pudding.name} {formatLabel(item.format).toLowerCase()}
                           </span>
                         ))}
                       </div>

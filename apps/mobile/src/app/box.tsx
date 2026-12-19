@@ -35,6 +35,7 @@ import { Eyebrow } from "@/components/eyebrow";
 import { BackIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { Screen } from "@/components/screen";
+import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
 
@@ -86,6 +87,11 @@ export default function BoxCheckoutScreen() {
   const [street, setStreet] = useState(savedAddress?.street || "");
   const [name, setName] = useState(customer?.name ?? "");
   const [contact, setContact] = useState(customer?.phone ?? "");
+  const savedAddressPin = customer?.addresses?.[0];
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(
+    savedAddressPin?.lat && savedAddressPin?.lng ? { lat: savedAddressPin.lat, lng: savedAddressPin.lng } : null
+  );
+  const [mapOpen, setMapOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<BoxOrder | null>(null);
@@ -133,7 +139,7 @@ export default function BoxCheckoutScreen() {
               <View style={styles.sentRow}>
                 <Text style={styles.sentRowLabel}>Box</Text>
                 <Text style={styles.sentRowValue}>
-                  {sent.size}-box Â· {formatBoxPrice(sent.price)}
+                  {sent.size}-box - {formatBoxPrice(sent.price)}
                 </Text>
               </View>
               <View style={styles.sentRow}>
@@ -145,7 +151,7 @@ export default function BoxCheckoutScreen() {
               <View style={styles.sentRow}>
                 <Text style={styles.sentRowLabel}>How</Text>
                 <Text style={styles.sentRowValue}>
-                  {sent.fulfillment === "pickup" ? "Pick up Â· Maple Street" : `Delivery Â· ${sent.suburb}`}
+                  {sent.fulfillment === "pickup" ? "Pick up - Maple Street" : `Delivery - ${sent.suburb}`}
                 </Text>
               </View>
             </View>
@@ -155,7 +161,7 @@ export default function BoxCheckoutScreen() {
                   <View key={pudding.id} style={styles.sentPudding}>
                     <Image source={productImage(pudding.id)} style={styles.sentPuddingImage} />
                     <Text style={styles.sentPuddingText}>
-                      {qty}Ã— {pudding.name}
+                      {qty}Ã -  {pudding.name}
                     </Text>
                   </View>
                 ) : null
@@ -228,6 +234,8 @@ export default function BoxCheckoutScreen() {
       note: note.trim() || undefined,
       fulfillment,
       suburb: fulfillment === "delivery" ? `${street.trim()}, ${suburb.trim()}` : undefined,
+      deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
+      deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
       day,
       window: timeWindow,
       size,
@@ -318,7 +326,7 @@ export default function BoxCheckoutScreen() {
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.sizeTabText, active && styles.sizeTabTextActive]}>
-                      {entry.size} Â· {formatBoxPrice(entry.price)}
+                      {entry.size} - {formatBoxPrice(entry.price)}
                     </Text>
                   </Pressable>
                 );
@@ -379,7 +387,7 @@ export default function BoxCheckoutScreen() {
               accessibilityState={{ selected: fulfillment === "pickup" }}
             >
               <Text style={styles.choiceTitle}>Pick up</Text>
-              <Text style={styles.choiceSub}>At the shop Â· free</Text>
+              <Text style={styles.choiceSub}>At the shop - free</Text>
             </Pressable>
             <Pressable
               onPress={() => setFulfillment("delivery")}
@@ -439,17 +447,24 @@ export default function BoxCheckoutScreen() {
                   <Text style={styles.savedAddrLabel}>Saved delivery address</Text>
                   <Text style={styles.savedAddrText}>{savedAddress.street}</Text>
                   <Text style={styles.savedAddrText}>{savedAddress.city}{savedAddress.zip ? `, ${savedAddress.zip}` : ""}</Text>
-                  {savedAddress.lat && savedAddress.lng ? (
-                    <Text style={styles.savedAddrPin}>📍 Pin: {savedAddress.lat.toFixed(5)}, {savedAddress.lng.toFixed(5)}</Text>
-                  ) : (
-                    <Text style={styles.savedAddrPin}>No map pin saved — add one in Account for precise delivery.</Text>
-                  )}
                 </View>
               ) : null}
               <Text style={styles.fieldLabel}>Street / building</Text>
               <TextInput value={street} onChangeText={setStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
               <Text style={styles.fieldLabel}>City / area</Text>
               <TextInput value={suburb} onChangeText={setSuburb} placeholder="e.g. Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" accessibilityLabel="Delivery city" />
+
+              <View style={styles.pinCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pinTitle}>Delivery pin (required)</Text>
+                  <Text style={styles.pinBody}>
+                    {pin ? `Pinned: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : "Pin your exact delivery location on the map."}
+                  </Text>
+                </View>
+                <Pressable onPress={() => setMapOpen(true)} style={styles.pinBtn} accessibilityRole="button">
+                  <Text style={styles.pinBtnText}>{pin ? "Change pin" : "Pin on map"}</Text>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
@@ -479,7 +494,7 @@ export default function BoxCheckoutScreen() {
           <TextInput
             value={note}
             onChangeText={setNote}
-            placeholder="Allergies, gate codes, a birthday noteâ€¦"
+            placeholder="Allergies, gate codes, a birthday note..."
             placeholderTextColor={Colors.inkFaint}
             style={[styles.input, styles.textArea]}
             multiline
@@ -489,13 +504,13 @@ export default function BoxCheckoutScreen() {
 
           <View style={styles.totalCard}>
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{size}-box Â· {formatBoxPrice(price)}</Text>
+              <Text style={styles.totalLabel}>{size}-box - {formatBoxPrice(price)}</Text>
               <Text style={styles.totalValue}>{formatBoxPrice(price)}</Text>
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>
-                {fulfillment === "pickup" ? "Pick up" : `Delivery Â· ${suburb.trim() || "Portland"}`}{" "}
-                Â· {day}, {timeWindow}
+                {fulfillment === "pickup" ? "Pick up" : `Delivery - ${suburb.trim() || "Portland"}`}{" "}
+                - {day}, {timeWindow}
               </Text>
             </View>
             <View style={styles.totalRow}>
@@ -523,6 +538,7 @@ export default function BoxCheckoutScreen() {
             kitchen clipboard.
           </Text>
         </ScrollView>
+            <MapPicker visible={mapOpen} initial={pin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setPin(c); setMapOpen(false); }} />
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -726,6 +742,11 @@ const styles = StyleSheet.create({
   savedAddrLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: '#7d2c50' },
   savedAddrText: { fontFamily: 'Inter_400Regular', fontSize: 12.5, lineHeight: 18, color: '#3d231d', marginTop: 4 },
   savedAddrPin: { fontFamily: 'Inter_600SemiBold', fontSize: 11.5, color: '#7a5a50', marginTop: 6 },
+  pinCard: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#f6e4ec', borderRadius: 18, padding: 14 },
+  pinTitle: { fontFamily: 'Inter_700Bold', fontSize: 12.5, color: '#3d231d' },
+  pinBody: { fontFamily: 'Inter_400Regular', fontSize: 11.5, lineHeight: 16.5, color: '#7a5a50', marginTop: 3 },
+  pinBtn: { backgroundColor: '#3d231d', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 },
+  pinBtnText: { fontFamily: 'Inter_600SemiBold', fontSize: 12, color: '#eeb7d6' },
   errorText: {
     fontFamily: Fonts.sansSemi,
     fontSize: 12.5,

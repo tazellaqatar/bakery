@@ -40,7 +40,7 @@ export function ProductCard({ product }: { product: Flavor }) {
           <Image source={image} style={styles.image} resizeMode="contain" />
           {count > 0 ? (
             <View style={styles.countBadge}>
-              <Text style={styles.countText}>×{count}</Text>
+              <Text style={styles.countText}>x{count}</Text>
             </View>
           ) : null}
           <Pressable

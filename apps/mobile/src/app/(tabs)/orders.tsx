@@ -57,7 +57,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.code}>{order.code}</Text>
           <Text style={styles.cardTitle}>
-            {order.size}-box · {formatBoxPrice(order.price)}
+            {order.size}-box - {formatBoxPrice(order.price)}
           </Text>
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
@@ -69,7 +69,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
 
       <Text style={styles.cardMeta}>
         {order.fulfillment === "delivery" ? "Delivery" : "Pick up"}
-        {order.suburb ? ` · ${order.suburb}` : ""} · {order.day}, {order.window}
+        {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
       </Text>
       <Text style={styles.cardWhen}>Sent {formatWhen(order.createdAt)}</Text>
 
@@ -79,7 +79,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
             <View key={pudding.id} style={styles.chip}>
               <Image source={productImage(pudding.id)} style={styles.chipImage} />
               <Text style={styles.chipText}>
-                {qty}× {pudding.name}
+                {qty}x {pudding.name}
               </Text>
             </View>
           ) : null
@@ -113,7 +113,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
         small
         onPress={() => {
           reorder(order.size, normalizeBoxSlots(order.slots));
-          showToast("Box rebuilt — review it and send when ready.");
+          showToast("Box rebuilt  -  review it and send when ready.");
           router.push("/box");
         }}
         style={styles.reorder}

@@ -1,5 +1,6 @@
+import { useMemo, useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   BAKERY,
   BOX_SIZES,
@@ -8,8 +9,9 @@ import {
   type BoxSize,
   type PuddingId,
 } from "@bakery/shared";
-import { Colors, Fonts, Shadow } from "@/constants/theme";
+import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useSession } from "@/context/session";
 import { AppHeader } from "@/components/app-header";
 import { Eyebrow } from "@/components/eyebrow";
 import { PillButton } from "@/components/cta";
@@ -41,6 +43,15 @@ const HERO_IDS: PuddingId[] = ["lotus", "classic", "oreo", "almond"];
 export default function HomeScreen() {
   const router = useRouter();
   const { setSize } = useBox();
+  const { customer } = useSession();
+  const [query, setQuery] = useState("");
+
+  const firstName = customer?.name?.trim().split(/\s+/)[0] || "there";
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return PUDDINGS.filter((p) => [p.name, p.tagline, p.description].join(" ").toLowerCase().includes(q)).slice(0, 4);
+  }, [query]);
 
   const startBox = (size: BoxSize) => {
     setSize(size);
@@ -52,13 +63,53 @@ export default function HomeScreen() {
       <View style={styles.headerWrap}>
         <AppHeader />
       </View>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Hero */}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Reveal>
+          <View style={styles.greetingBlock}>
+            <Text style={styles.greetingHi}>Hi, {firstName}!</Text>
+            <Text style={styles.greetingSub}>Hope you've been having a good day.</Text>
+            <View style={styles.searchWrap}>
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search flavours, boxes..."
+                placeholderTextColor={Colors.inkFaint}
+                style={styles.searchInput}
+                returnKeyType="search"
+                onSubmitEditing={() => {
+                  if (query.trim()) router.push({ pathname: "/shop", params: { q: query.trim() } });
+                }}
+              />
+            </View>
+            {query.trim().length > 0 ? (
+              <View style={styles.searchResults}>
+                {filtered.length === 0 ? (
+                  <Pressable onPress={() => router.push({ pathname: "/shop", params: { q: query.trim() } })} style={styles.searchRow}>
+                    <Text style={styles.searchRowText}>Search “{query.trim()}” in shop</Text>
+                  </Pressable>
+                ) : (
+                  filtered.map((p) => (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => { setQuery(""); router.push({ pathname: "/product/[id]", params: { id: p.id } }); }}
+                      style={styles.searchRow}
+                    >
+                      <Text style={styles.searchRowText}>{p.name}</Text>
+                      <Text style={styles.searchRowMeta}>{p.tagline}</Text>
+                    </Pressable>
+                  ))
+                )}
+              </View>
+            ) : null}
+          </View>
+        </Reveal>
+
+        {/* Hero */}
+        <Reveal delay={40}>
           <View style={styles.hero}>
             <View style={styles.heroBlob} />
             <Eyebrow style={{ backgroundColor: Colors.cream }}>
-              Portland, Oregon Â· Baked to order
+              Portland, Oregon - Baked to order
             </Eyebrow>
             <Text style={styles.heroTitle}>Burnt top. Molten middle. Join the cult.</Text>
             <Text style={styles.heroBody}>
@@ -118,7 +169,7 @@ export default function HomeScreen() {
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Pick your box</Text>
             <Pressable onPress={() => router.push("/shop")} hitSlop={8}>
-              <Text style={styles.sectionLink}>Build one â†’</Text>
+              <Text style={styles.sectionLink}>See all</Text>
             </Pressable>
           </View>
           <ScrollView
@@ -143,10 +194,10 @@ export default function HomeScreen() {
                   <Text style={[styles.sizeName, hero && styles.darkMuted]}>{entry.name}</Text>
                   <Text style={styles.sizePrice}>{formatBoxPrice(entry.price)}</Text>
                   <Text style={[styles.sizeBlurb, hero && styles.darkMuted]}>
-                    {entry.blurb} Â· {entry.size === 4 ? "6.50 QAR each" : entry.size === 6 ? "6 QAR each" : "5.50 QAR each"}
+                    {entry.blurb} - {entry.size === 4 ? "6.50 QAR each" : entry.size === 6 ? "6 QAR each" : "5.50 QAR each"}
                   </Text>
                   <View style={[styles.sizeArrow, hero && styles.sizeArrowHero]}>
-                    <Text style={[styles.sizeArrowText, hero && { color: Colors.ink }]}>â†’</Text>
+                    <Text style={[styles.sizeArrowText, hero && { color: Colors.ink }]}>+</Text>
                   </View>
                 </Pressable>
               );
@@ -193,7 +244,7 @@ export default function HomeScreen() {
             <Text style={styles.visitTitle}>Come say hi on Maple Street.</Text>
             <Text style={styles.visitLine}>{BAKERY.address}</Text>
             <Text style={styles.visitLine}>
-              {BAKERY.phone} Â· {BAKERY.instagram}
+              {BAKERY.phone} - {BAKERY.instagram}
             </Text>
             <View style={styles.hours}>
               {BAKERY.hours.map((entry) => (
@@ -207,7 +258,7 @@ export default function HomeScreen() {
         </Reveal>
 
         <View style={styles.footer}>
-          <Text style={styles.footerBrand}>pudding cult</Text>
+          <Text style={styles.footerBrand}>gotta love dough</Text>
           <Text style={styles.footerText}>{BAKERY.address}</Text>
         </View>
       </ScrollView>
@@ -219,6 +270,15 @@ const styles = StyleSheet.create({
   headerWrap: { backgroundColor: Colors.paper },
   content: { paddingBottom: 132 },
 
+  greetingBlock: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },
+  greetingHi: { fontFamily: Fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -1, color: Colors.ink },
+  greetingSub: { fontFamily: Fonts.sans, fontSize: 13.5, lineHeight: 20, color: Colors.inkSoft, marginTop: 4 },
+  searchWrap: { marginTop: 14, alignItems: "center" },
+  searchInput: { width: "100%", maxWidth: 420, backgroundColor: Colors.white, borderWidth: 1.5, borderColor: Colors.line, borderRadius: Radius.pill, paddingHorizontal: 18, paddingVertical: 13, fontFamily: Fonts.sans, fontSize: 14, color: Colors.ink, textAlign: "center", ...Shadow },
+  searchResults: { marginTop: 10, backgroundColor: Colors.white, borderRadius: 20, borderWidth: 1, borderColor: Colors.line, overflow: "hidden", ...Shadow },
+  searchRow: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: Colors.line },
+  searchRowText: { fontFamily: Fonts.sansSemi, fontSize: 13, color: Colors.ink },
+  searchRowMeta: { fontFamily: Fonts.sans, fontSize: 11, color: Colors.inkSoft, marginTop: 2 },
   hero: {
     marginHorizontal: 16,
     marginTop: 2,

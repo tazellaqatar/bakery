@@ -56,7 +56,7 @@ export const useCartStore = create<CartState>()(
         })),
       clear: () => set({ lines: [] }),
     }),
-    { name: "pudding-cult-cart" }
+    { name: "gotta-love-dough-cart" }
   )
 );
 
@@ -72,7 +72,7 @@ const DEMO_CUSTOMER: Customer = {
 
 const DEMO_STAFF: StaffMember = {
   name: "Ava Ortiz",
-  email: "staff@puddingcult.example",
+  email: "staff@gottalovedough.example",
   role: "owner",
 };
 
@@ -117,7 +117,7 @@ export const useSessionStore = create<SessionState>()(
       signInStaff: () => set({ staff: DEMO_STAFF }),
       signOutStaff: () => set({ staff: null }),
     }),
-    { name: "pudding-cult-session" }
+    { name: "gotta-love-dough-session" }
   )
 );
 
@@ -141,7 +141,7 @@ export const useOrdersStore = create<OrdersState>()(
           orders: state.orders.map((order) => (order.id === id ? { ...order, status } : order)),
         })),
     }),
-    { name: "pudding-cult-orders" }
+    { name: "gotta-love-dough-orders" }
   )
 );
 
@@ -171,7 +171,7 @@ export const useProductsStore = create<ProductsState>()(
           overrides: { ...state.overrides, [id]: { ...state.overrides[id], price } },
         })),
     }),
-    { name: "pudding-cult-products" }
+    { name: "gotta-love-dough-products" }
   )
 );
 
@@ -230,7 +230,7 @@ export const useBoxStore = create<BoxState>()(
         }),
       clear: () => set((state) => ({ slots: slotsFor(state.size) })),
     }),
-    { name: "pudding-cult-box" }
+    { name: "gotta-love-dough-box" }
   )
 );
 
@@ -281,7 +281,7 @@ export const useKitchenStore = create<KitchenState>()(
           ),
         })),
     }),
-    { name: "pudding-cult-kitchen" }
+    { name: "gotta-love-dough-kitchen" }
   )
 );
 
@@ -309,6 +309,6 @@ export const usePaymentSettingsStore = create<PaymentSettingsState>()(
       setMode: (value) => set({ mode: value }),
       setCurrencyIso: (value) => set({ currencyIso: value.toUpperCase() }),
     }),
-    { name: "pudding-cult-payment-settings" }
+    { name: "gotta-love-dough-payment-settings" }
   )
 );

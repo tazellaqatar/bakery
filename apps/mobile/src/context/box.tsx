@@ -20,7 +20,7 @@ import {
   type ProductFormat,
 } from "@bakery/shared";
 
-const BOX_STORAGE_KEY = "pudding-cult/mobile-box";
+const BOX_STORAGE_KEY = "gotta-love-dough/mobile-box";
 
 export type BoxSlot = BoxItem | null;
 
@@ -190,9 +190,9 @@ export function useBox(): BoxContextValue {
   return context;
 }
 
-/** Helper for UI copy: "6-box · 36 QAR". */
+/** Helper for UI copy: "6-box - 36 QAR". */
 export function boxLabel(size: BoxSize): string {
-  return `${boxInfo(size).size}-box · ${Math.round(boxPrice(size) / 100)} QAR`;
+  return `${boxInfo(size).size}-box - ${Math.round(boxPrice(size) / 100)} QAR`;
 }
 
 export { PUDDINGS };

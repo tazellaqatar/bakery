@@ -180,6 +180,9 @@ export interface BoxOrder {
   /** e.g. "12pm - 2pm". */
   window: string;
   suburb?: string;
+  /** Pinned delivery location (required for delivery). */
+  deliveryLat?: number;
+  deliveryLng?: number;
   size: BoxSize;
   price: number;
   /** Items in the box. Old orders may contain bare flavor ids. */

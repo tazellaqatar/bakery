@@ -132,7 +132,7 @@ function MapPickerInner({
         {!ready && (
           <View style={styles.loading}>
             <ActivityIndicator color={Colors.ink} />
-            <Text style={styles.loadingText}>Loading map…</Text>
+            <Text style={styles.loadingText}>Loading map...</Text>
           </View>
         )}
         <WebView

@@ -85,14 +85,14 @@ export default function HomePage() {
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href="/shop" className="btn btn-dark btn-lg">
-                Build your box <span aria-hidden="true">→</span>
+                Build your box <span aria-hidden="true">{">"}</span>
               </Link>
               <Link href="/#flavours" className="btn btn-lg btn-outline">
                 Meet the flavours
               </Link>
             </div>
             <p className="mt-5 text-xs font-semibold uppercase tracking-[0.14em] text-ink/55">
-              Boxes of 4 · 6 · 12 — from 26 QAR · no account needed
+              Boxes of 4 · 6 · 12  -  from 26 QAR · no account needed
             </p>
           </div>
 
@@ -153,19 +153,19 @@ export default function HomePage() {
                 </h2>
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
                   Mix and match any of the four puddings. Boxed, sealed and
-                  ready for pick-up or delivery — no accounts, no card forms.
+                  ready for pick-up or delivery  -  no accounts, no card forms.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/shop" className="btn btn-raspberry">
-                    Build your box →
+                    Build your box {">"}
                   </Link>
                   <a
-                    href="https://www.instagram.com/thepuddingcult"
+                    href="https://www.instagram.com/gottalovedough"
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-outline-light"
                   >
-                    Rather DM? @thepuddingcult
+                    Rather DM? @gottalovedough
                   </a>
                 </div>
               </div>
@@ -198,7 +198,7 @@ export default function HomePage() {
       </section>
 
       {/* ------------------------------------------------------------ */}
-      {/* SHOP — three box sizes                                        */}
+      {/* SHOP  -  three box sizes                                        */}
       {/* ------------------------------------------------------------ */}
       <section id="shop" className="bg-cream py-20 sm:py-24">
         <div className="wrap">
@@ -270,7 +270,7 @@ export default function HomePage() {
                     <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-ink">
                       Fill this box{" "}
                       <span className="transition-transform duration-300 group-hover:translate-x-1">
-                        →
+                        {">"}
                       </span>
                     </span>
                   </div>
@@ -282,7 +282,7 @@ export default function HomePage() {
       </section>
 
       {/* ------------------------------------------------------------ */}
-      {/* HOW IT WORKS — horizontal card track                          */}
+      {/* HOW IT WORKS  -  horizontal card track                          */}
       {/* ------------------------------------------------------------ */}
       <section id="how" className="bg-cream pb-24 sm:pb-28">
         <div className="wrap">
@@ -292,7 +292,7 @@ export default function HomePage() {
               From your tap to your table.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
-              Four small steps. Swipe the cards on your phone — or just scroll
+              Four small steps. Swipe the cards on your phone  -  or just scroll
               on down.
             </p>
           </div>
@@ -382,7 +382,7 @@ export default function HomePage() {
               <span className="micro text-ink/50">03</span>
               <div className="mt-5 flex w-fit flex-col gap-2">
                 <span className="rounded-full bg-brown px-4 py-2 text-xs font-bold text-cream shadow-sm">
-                  Friday · 12pm – 2pm
+                  Friday · 12pm  -  2pm
                 </span>
                 <span className="w-fit rounded-full bg-cream/70 px-3 py-1.5 text-[11px] font-bold text-ink/65">
                   into the oven that morning
@@ -414,7 +414,7 @@ export default function HomePage() {
                 door.
               </p>
               <Link href="/shop" className="btn btn-raspberry btn-sm mt-5 w-fit">
-                Build your box →
+                Build your box {">"}
               </Link>
             </article>
           </div>
@@ -422,7 +422,7 @@ export default function HomePage() {
       </section>
 
       {/* ------------------------------------------------------------ */}
-      {/* FLAVOURS — scroll spotlight                                  */}
+      {/* FLAVOURS  -  scroll spotlight                                  */}
       {/* ------------------------------------------------------------ */}
       <FlavourSpotlight />
 
@@ -439,12 +439,12 @@ export default function HomePage() {
               </h2>
             </div>
             <a
-              href="https://www.instagram.com/thepuddingcult"
+              href="https://www.instagram.com/gottalovedough"
               target="_blank"
               rel="noreferrer"
               className="btn btn-outline"
             >
-              @thepuddingcult ↗
+              @gottalovedough ↗
             </a>
           </div>
 
@@ -452,7 +452,7 @@ export default function HomePage() {
             {INSTAGRAM_TILES.map((tile, index) => (
               <a
                 key={`${tile.pudding}-${index}`}
-                href="https://www.instagram.com/thepuddingcult"
+                href="https://www.instagram.com/gottalovedough"
                 target="_blank"
                 rel="noreferrer"
                 className="group relative aspect-square overflow-hidden rounded-[24px] sm:rounded-[28px]"
@@ -498,17 +498,17 @@ export default function HomePage() {
             </h2>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
               We&apos;re a tiny kitchen on Maple Street. Boxes go out Tuesday to
-              Sunday — message us if you want something special or have an
+              Sunday  -  message us if you want something special or have an
               allergy question.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
-                href="https://www.instagram.com/thepuddingcult"
+                href="https://www.instagram.com/gottalovedough"
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-dark"
               >
-                Message @thepuddingcult ↗
+                Message @gottalovedough ↗
               </a>
               <Link href="/shop" className="btn btn-outline">
                 Build a box
@@ -563,7 +563,7 @@ export default function HomePage() {
               <div className="flex items-center gap-4">
                 <Image
                   src="/logo.png"
-                  alt="The Pudding Cult badge"
+                  alt="Gotta Love Dough badge"
                   width={72}
                   height={72}
                   className="h-[72px] w-[72px] rounded-full"
@@ -571,23 +571,23 @@ export default function HomePage() {
                 <div>
                   <p className="micro text-ink/45">Say hello</p>
                   <p className="wordmark mt-1 text-[28px] lowercase text-ink">
-                    pudding cult
+                    gotta love dough
                   </p>
                 </div>
               </div>
               <p className="mt-5 text-sm leading-relaxed text-ink/70">
-                Ordering stays in the DMs — no accounts, no card forms. Send a
+                Ordering stays in the DMs  -  no accounts, no card forms. Send a
                 message and we&apos;ll sort your box, allergens and all.
               </p>
               <div className="mt-6 rounded-[22px] bg-pink/70 p-5">
                 <p className="micro text-raspberry-ink">Rather DM?</p>
                 <a
-                  href="https://www.instagram.com/thepuddingcult"
+                  href="https://www.instagram.com/gottalovedough"
                   target="_blank"
                   rel="noreferrer"
                   className="display mt-1.5 block text-2xl text-ink hover:text-raspberry-ink"
                 >
-                  @thepuddingcult ↗
+                  @gottalovedough ↗
                 </a>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
@@ -619,7 +619,7 @@ export default function HomePage() {
             <span className="block text-cream/40">YET?</span>
           </h2>
           <Link href="/shop" className="btn btn-raspberry btn-lg mt-8">
-            Build your box →
+            Build your box {">"}
           </Link>
         </div>
       </section>

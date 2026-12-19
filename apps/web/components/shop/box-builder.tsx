@@ -138,17 +138,17 @@ export function BoxBuilder() {
     setSize(next);
     if (removed > 0) {
       showToast(
-        `Switched to the ${next}-box — ${removed} pudding${removed === 1 ? "" : "s"} came back out.`
+        `Switched to the ${next}-box  -  ${removed} pudding${removed === 1 ? "" : "s"} came back out.`
       );
     } else if (next > size) {
-      showToast(`Room for ${next - filled} more — keep tapping.`);
+      showToast(`Room for ${next - filled} more  -  keep tapping.`);
     }
   };
 
   const addPudding = (pudding: Pudding, event: React.MouseEvent<HTMLButtonElement>) => {
     const emptyIndex = slots.findIndex((slot) => slot === null);
     if (emptyIndex === -1) {
-      showToast(`Your ${size}-box is full — tap a filled slot to swap one out, or size up.`);
+      showToast(`Your ${size}-box is full  -  tap a filled slot to swap one out, or size up.`);
       return;
     }
 
@@ -185,7 +185,7 @@ export function BoxBuilder() {
               Build your box.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/75 sm:text-lg">
-              Pick a size, then tap the flavours in. Mix and match, or all of one — we bake it for
+              Pick a size, then tap the flavours in. Mix and match, or all of one  -  we bake it for
               the day you choose.
             </p>
           </div>
@@ -212,7 +212,7 @@ export function BoxBuilder() {
       {/* Builder */}
       <section className="bg-cream pb-24 pt-8 sm:pt-10 lg:pb-28 lg:pt-14">
         <div className="wrap grid gap-6 lg:grid-cols-[350px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[380px_minmax(0,1fr)]">
-          {/* Box card — fixed side panel on desktop, sticky follower on mobile */}
+          {/* Box card  -  fixed side panel on desktop, sticky follower on mobile */}
           <aside className="sticky top-[68px] z-30 self-start lg:top-24">
             <div className="rounded-[28px] bg-brown p-4 text-cream shadow-[0_24px_55px_rgba(68,39,33,0.26)] sm:p-6">
               <div className="flex items-center justify-between gap-3">
@@ -312,7 +312,7 @@ export function BoxBuilder() {
 
               <p className="mt-2.5 hidden text-xs leading-relaxed text-cream/45 sm:block">
                 {remaining === 0
-                  ? "Box full — ready when you are. Tap a filled slot to take it out."
+                  ? "Box full  -  ready when you are. Tap a filled slot to take it out."
                   : `${remaining} slot${remaining === 1 ? "" : "s"} to go. Tap a filled slot to take it out.`}
               </p>
 
@@ -323,7 +323,7 @@ export function BoxBuilder() {
                 className="btn btn-raspberry mt-3.5 w-full sm:mt-5"
               >
                 {remaining === 0
-                  ? "Send to the kitchen →"
+                  ? "Send to the kitchen >"
                   : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
               </button>
               <p className="mt-2.5 hidden text-center text-[11px] leading-relaxed text-cream/40 sm:block">
@@ -383,8 +383,8 @@ export function BoxBuilder() {
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-ink-soft">
-              Allergens: Lotus — milk, egg, wheat, soy · Classic Basque — milk, egg · Oreo — milk,
-              egg, wheat, soy · Toasted Almond — milk, egg, nuts. Tell us about allergies in your
+              Allergens: Lotus  -  milk, egg, wheat, soy · Classic Basque  -  milk, egg · Oreo  -  milk,
+              egg, wheat, soy · Toasted Almond  -  milk, egg, nuts. Tell us about allergies in your
               note and we&apos;ll take care of it.
             </p>
           </div>

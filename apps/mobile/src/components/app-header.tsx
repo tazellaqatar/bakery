@@ -1,14 +1,14 @@
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
 import { useSession } from "@/context/session";
 import { UserIcon } from "@/components/icons";
-import { Logo } from "@/components/logo";
+
+const LOGO_BADGE = require("../../assets/images/logo-badge.png");
 
 /**
- * Sticky brand header shared by the customer tabs:
- * wordmark left, dark box pill + avatar right (like the website header).
+ * Sticky brand header: logo left, box pill + profile right.
  */
 export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" }) {
   void variant;
@@ -30,16 +30,16 @@ export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" })
         onPress={() => router.navigate("/")}
         style={styles.brand}
         accessibilityRole="button"
-        accessibilityLabel="The Pudding Cult home"
+        accessibilityLabel="Gotta Love Dough home"
       >
-        <Logo scale={0.92} />
+        <Image source={LOGO_BADGE} style={styles.logo} resizeMode="contain" />
       </Pressable>
 
       <Pressable
         onPress={() => router.push("/box")}
         style={({ pressed }) => [styles.boxPill, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Open your box, ${count} pudding${count === 1 ? "" : "s"}`}
+        accessibilityLabel={`Open your box, ${count} item${count === 1 ? "" : "s"}`}
       >
         <Text style={styles.boxLabel}>Box</Text>
         <View style={styles.boxCount}>
@@ -55,7 +55,7 @@ export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" })
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel="Open the Cult Card"
+        accessibilityLabel="Open profile"
       >
         {customer ? (
           <Text style={styles.avatarText}>{initials}</Text>
@@ -71,12 +71,13 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 10,
+    paddingBottom: 6,
   },
-  brand: { flex: 1, minWidth: 0 },
+  brand: { flex: 1, minWidth: 0, alignItems: "flex-start" },
+  logo: { width: 74, height: 74, borderRadius: 37 },
   boxPill: {
     flexDirection: "row",
     alignItems: "center",

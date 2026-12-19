@@ -32,9 +32,9 @@ const ACTION_STYLE: Record<
   Exclude<KitchenStatus, "handed_over">,
   { label: string; className: string }
 > = {
-  new: { label: "Start baking →", className: "btn-dark" },
-  baking: { label: "Mark ready →", className: "btn-dark" },
-  ready: { label: "Hand over →", className: "btn-green" },
+  new: { label: "Start baking >", className: "btn-dark" },
+  baking: { label: "Mark ready >", className: "btn-dark" },
+  ready: { label: "Hand over >", className: "btn-green" },
 };
 
 const BOARD_COLUMNS: Array<Exclude<KitchenStatus, "handed_over">> = ["new", "baking", "ready"];
@@ -267,7 +267,7 @@ export function KitchenBoard() {
   const handleAdvance = (order: BoxOrder) => {
     const next = nextKitchenStatus(order.status);
     advanceOrder(order.id);
-    showToast(`${order.code} → ${KITCHEN_META[next].label}`);
+    showToast(`${order.code} > ${KITCHEN_META[next].label}`);
   };
 
   const handleSimulate = () => {
@@ -313,7 +313,7 @@ export function KitchenBoard() {
             />
             <span className="flex flex-col">
               <span className="micro text-[9px] text-pink/60">the</span>
-              <span className="wordmark text-xl lowercase text-pink">pudding cult</span>
+              <span className="wordmark text-xl lowercase text-pink">gotta love dough</span>
             </span>
           </Link>
           <span className="flex items-center gap-1.5 rounded-full bg-[#8ce39d]/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8ce39d]">
@@ -494,7 +494,7 @@ export function KitchenBoard() {
 
               {handedOver.length === 0 ? (
                 <p className="mt-3 text-sm text-ink-soft">
-                  Nothing handed over yet. Tap &ldquo;Hand over →&rdquo; on a ready box and it lands here.
+                  Nothing handed over yet. Tap &ldquo;Hand over&rdquo; on a ready box and it lands here.
                 </p>
               ) : (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -623,7 +623,7 @@ export function KitchenBoard() {
                 Everything, in order.
               </h2>
               <p className="mt-2 max-w-md text-sm text-ink-soft">
-                Oldest first — the whole day&apos;s boxes and where each one is up to.
+                Oldest first  -  the whole day&apos;s boxes and where each one is up to.
               </p>
             </div>
 
@@ -675,7 +675,7 @@ export function KitchenBoard() {
                                 height={800}
                                 className="h-4 w-4 rounded-full object-cover"
                               />
-                              {count}× {label}
+                              {count}x {label}
                             </span>
                           ))}
                         </div>

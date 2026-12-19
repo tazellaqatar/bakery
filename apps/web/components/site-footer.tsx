@@ -33,17 +33,17 @@ export function SiteFooter() {
               <span className="flex flex-col">
                 <span className="micro text-[9px] text-pink/60">the</span>
                 <span className="wordmark text-2xl lowercase text-pink">
-                  pudding cult
+                  gotta love dough
                 </span>
               </span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/65">
               Burnt-top Basque pudding, baked to order in Portland, Oregon.
-              Boxes of 4, 6 or 12 — pick up at the shop or we bring it to your door.
+              Boxes of 4, 6 or 12  -  pick up at the shop or we bring it to your door.
             </p>
             <div className="mt-6 flex flex-wrap gap-2.5">
               <a
-                href="https://www.instagram.com/thepuddingcult"
+                href="https://www.instagram.com/gottalovedough"
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-sm btn-outline-light"
@@ -104,9 +104,9 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-cream/10 pt-6 text-xs leading-relaxed text-cream/45 sm:flex-row sm:items-start sm:justify-between">
-          <p>© 2026 The Pudding Cult · Portland, Oregon</p>
+          <p>© 2026 Gotta Love Dough · Portland, Oregon</p>
           <p className="max-w-xl sm:text-right">
-            Demo site. No payment is taken online — boxes are confirmed over
+            Demo site. No payment is taken online  -  boxes are confirmed over
             Instagram DM. Allergens: please tell us about any allergies when
             you order.
           </p>
@@ -115,7 +115,7 @@ export function SiteFooter() {
 
       <div aria-hidden="true" className="pointer-events-none select-none px-2">
         <p className="wordmark -mb-[1.5vw] whitespace-nowrap text-center text-[15.5vw] leading-[0.78] tracking-[-0.045em] text-pink">
-          pudding cult
+          gotta love dough
         </p>
       </div>
     </footer>

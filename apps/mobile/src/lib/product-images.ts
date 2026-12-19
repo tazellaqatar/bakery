@@ -8,7 +8,7 @@ const PRODUCT_IMAGES: Record<string, ImageSourcePropType> = {
   almond: require("../../assets/puddings/almond.png"),
 };
 
-/** Always resolves — unknown ids fall back to the Lotus Biscoff cut-out. */
+/** Always resolves  -  unknown ids fall back to the Lotus Biscoff cut-out. */
 export function productImage(id: string): ImageSourcePropType {
   return PRODUCT_IMAGES[id] ?? PRODUCT_IMAGES.lotus;
 }

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "The Pudding Cult",
-    "slug": "the-pudding-cult",
+    "name": "Gotta Love Dough",
+    "slug": "gotta-love-dough",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "puddingcult",
+    "scheme": "gottalovedough",
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
@@ -37,7 +37,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow The Pudding Cult to use your location to pin your delivery address."
+          "locationWhenInUsePermission": "Allow Gotta Love Dough to use your location to pin your delivery address."
         }
       ]
     ],

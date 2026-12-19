@@ -32,8 +32,8 @@ export function SplashOverlay({ ready = true }: { ready?: boolean }) {
 
       <View style={styles.brandWrap}>
         <Image source={LOGO_BADGE} style={styles.badge} resizeMode="contain" />
-        <Text style={styles.wordmark}>pudding cult</Text>
-        <Text style={styles.tagline}>Burnt top · Molten middle · Portland, OR</Text>
+        <Text style={styles.wordmark}>gotta love dough</Text>
+        <Text style={styles.tagline}>Burnt top - Molten middle - Portland, OR</Text>
       </View>
 
       <View style={styles.table} />
