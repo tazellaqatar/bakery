@@ -1,166 +1,410 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, loyaltyTier } from "@bakery/shared";
-import { useOrdersStore, useSessionStore } from "@/lib/store";
+import {
+  KITCHEN_META,
+  LOYALTY_TIERS,
+  formatBoxPrice,
+  formatLabel,
+  loyaltyTier,
+  normalizeBoxSlots,
+  puddingById,
+  type KitchenStatus,
+} from "@bakery/shared";
+import { useKitchenStore, useSessionStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
-import { OrderStatusBadge } from "@/components/order-status-badge";
+
+const KITCHEN_BADGE: Record<KitchenStatus, string> = {
+  new: "bg-butter text-ink",
+  baking: "bg-pink text-ink",
+  ready: "bg-leaf-soft text-leaf",
+  handed_over: "bg-ink/10 text-ink/60",
+};
 
 export function AccountView() {
   const hydrated = useHydrated();
   const customer = useSessionStore((state) => state.customer);
   const signIn = useSessionStore((state) => state.signIn);
   const signOut = useSessionStore((state) => state.signOut);
-  const orders = useOrdersStore((state) => state.orders);
+  const addPoints = useSessionStore((state) => state.addPoints);
+  const boxOrders = useKitchenStore((state) => state.orders);
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [redeemed, setRedeemed] = useState<string | null>(null);
 
   if (!hydrated) {
-    return <div className="mx-auto h-64 max-w-2xl animate-pulse rounded-2xl border border-line bg-paper" />;
-  }
-
-  if (!customer) {
     return (
-      <div className="card mx-auto max-w-md p-6 sm:p-8">
-        <h1 className="font-display text-3xl font-semibold">Welcome back</h1>
-        <p className="mt-2 text-sm text-cocoa-soft">
-          Sign in to collect loyalty points and see your order history.
-        </p>
-        <div className="mt-6 space-y-3">
-          <input
-            className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none placeholder:text-cocoa-soft/50 focus:border-cocoa"
-            placeholder="Email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-label="Email"
-          />
-          <input
-            className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none placeholder:text-cocoa-soft/50 focus:border-cocoa"
-            placeholder="Name (optional)"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-label="Name"
-          />
-          <button
-            type="button"
-            disabled={!email.trim()}
-            onClick={() => signIn(email, name)}
-            className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Sign in
-          </button>
+      <div className="bg-cream py-16">
+        <div className="wrap mx-auto max-w-2xl">
+          <div className="h-64 animate-pulse rounded-[32px] bg-ink/10" />
         </div>
-        <button
-          type="button"
-          onClick={() => signIn("maya@example.com")}
-          className="mt-4 w-full rounded-full border border-line py-2 text-sm font-medium text-cocoa-soft transition-colors hover:border-cocoa/40"
-        >
-          Try the demo account (Maya, 120 points)
-        </button>
-        <p className="mt-4 text-center text-[11px] text-cocoa-soft">
-          Demo sign-in only — no password, no real accounts yet.
-        </p>
       </div>
     );
   }
 
+  if (!customer) {
+    return (
+      <section className="bg-pink">
+        <div className="wrap grid grid-cols-1 items-center gap-10 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
+          <div className="min-w-0">
+            <p className="micro text-raspberry-ink">The Cult Card</p>
+            <h1 className="display mt-3 text-[clamp(2.35rem,5.6vw,4.6rem)] text-ink">
+              Pudding points.
+              <br />
+              Free pudding.
+            </h1>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
+              One point for every dollar you spend on boxes. Hit 100 points and
+              your next little box is on us. Ordering never needs an account —
+              the Cult Card is just a little perk for regulars.
+            </p>
+
+            <dl className="mt-8 grid max-w-md gap-4 sm:grid-cols-3">
+              {[
+                { value: "1 pt", label: "per $1 spent" },
+                { value: "100", label: "points = free box" },
+                { value: "250", label: "early drop access" },
+              ].map((item) => (
+                <div key={item.label} className="rounded-[20px] bg-cream/60 p-4">
+                  <dt className="display text-3xl text-ink">{item.value}</dt>
+                  <dd className="mt-1 text-xs font-semibold text-ink/60">{item.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="min-w-0 rounded-[32px] bg-cream p-6 shadow-[0_30px_70px_rgba(61,35,29,0.18)] sm:p-9">
+            <p className="micro text-raspberry-ink">Member sign-in</p>
+            <h2 className="display mt-2 text-[2rem] text-ink">Welcome to the cult.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              Pop in an email to see your points and the boxes you&apos;ve sent.
+            </p>
+
+            <form
+              className="mt-6 space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!email.trim()) return;
+                signIn(email, name);
+              }}
+            >
+              <div>
+                <label htmlFor="account-email" className="micro text-ink/45">
+                  Email
+                </label>
+                <input
+                  id="account-email"
+                  className="field mt-2"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  autoComplete="email"
+                />
+              </div>
+              <div>
+                <label htmlFor="account-name" className="micro text-ink/45">
+                  Name <span className="normal-case tracking-normal opacity-60">(optional)</span>
+                </label>
+                <input
+                  id="account-name"
+                  className="field mt-2"
+                  placeholder="Maya"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="given-name"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!email.trim()}
+                className="btn btn-dark w-full"
+              >
+                Sign in
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => signIn("maya@example.com", "Maya Chen")}
+              className="btn btn-outline mt-3 w-full"
+            >
+              Try the demo member
+            </button>
+            <p className="mt-2 text-center text-xs font-semibold text-ink/55">
+              Maya · 120 pts · Custard Tier
+            </p>
+            <p className="mt-4 text-center text-[11px] text-ink-soft">
+              Demo only — no password, no real accounts, nothing stored on a server.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const tier = loyaltyTier(customer.points);
-  const myOrders = orders
-    .filter((order) => order.customer.email === customer.email)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const firstName = customer.name.split(" ")[0];
   const initials = customer.name
     .split(" ")
     .map((part) => part[0])
     .slice(0, 2)
     .join("")
     .toUpperCase();
+  const history = [...boxOrders]
+    .filter((order) => order.origin === "customer")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const canRedeem = customer.points >= 100;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-cocoa font-display text-xl font-semibold text-cream">
-            {initials}
-          </span>
-          <div>
-            <h1 className="font-display text-3xl font-semibold">{customer.name}</h1>
-            <p className="text-sm text-cocoa-soft">{customer.email}</p>
+    <>
+      <section className="bg-pink">
+        <div className="wrap pb-14 pt-10 sm:pt-14 lg:pb-16 lg:pt-16">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-ink text-base font-extrabold text-cream">
+                {initials}
+              </span>
+              <div>
+                <p className="text-base font-bold leading-tight text-ink">{customer.name}</p>
+                <p className="text-sm text-ink/55">{customer.email}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={signOut}
+              className="btn btn-sm btn-outline"
+            >
+              Sign out
+            </button>
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={signOut}
-          className="rounded-full border border-line px-4 py-1.5 text-sm font-medium text-cocoa-soft transition-colors hover:border-cocoa/40"
-        >
-          Sign out
-        </button>
-      </div>
 
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-cocoa via-cocoa to-caramel-dark p-6 text-cream">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-cream/60">Loyalty</p>
-            <p className="mt-1 font-display text-4xl font-semibold">{customer.points} pts</p>
-          </div>
-          <div className="text-right">
-            <p className="text-2xl" aria-hidden>
-              {tier.current.emoji}
-            </p>
-            <p className="text-sm font-semibold">{tier.current.name}</p>
-          </div>
-        </div>
+          <div className="mt-9 grid grid-cols-1 items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
+            <div className="min-w-0">
+              <p className="micro text-raspberry-ink">The Cult Card</p>
+              <h1 className="display mt-3 text-[clamp(2.6rem,5.4vw,4.4rem)] text-ink">
+                {customer.points} points, {firstName}.
+              </h1>
+              <p className="mt-4 max-w-md text-base leading-relaxed text-ink/75">
+                {tier.next
+                  ? `${tier.next.minPoints - customer.points} points to ${tier.next.name} — ${tier.next.perk.toLowerCase()}.`
+                  : "Top tier reached. You are golden."}{" "}
+                {tier.current.perk}.
+              </p>
 
-        <div className="mt-5 h-2 overflow-hidden rounded-full bg-cream/20">
-          <div
-            className="h-full rounded-full bg-gold transition-all"
-            style={{ width: `${Math.round(tier.progress * 100)}%` }}
-          />
-        </div>
-        <p className="mt-2 text-xs text-cream/70">
-          {tier.next
-            ? `${tier.next.minPoints - customer.points} points to ${tier.next.name}`
-            : "Top tier reached. You are golden."}{" "}
-          · {tier.current.perk}
-        </p>
-      </section>
+              <div className="mt-6 max-w-md">
+                <div className="h-3 overflow-hidden rounded-full bg-cream/60">
+                  <div
+                    className="h-full rounded-full bg-ink transition-all duration-700"
+                    style={{ width: `${Math.max(4, Math.round(tier.progress * 100))}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-between text-xs font-semibold text-ink/60">
+                  <span>{tier.current.name}</span>
+                  <span>
+                    {tier.next ? `${tier.next.minPoints} pts · ${tier.next.name}` : "Top tier"}
+                  </span>
+                </div>
+              </div>
 
-      <section>
-        <h2 className="mb-3 font-display text-xl font-semibold">Order history</h2>
-        {myOrders.length === 0 ? (
-          <div className="card p-8 text-center text-sm text-cocoa-soft">
-            No orders yet.{" "}
-            <Link href="/menu" className="font-medium text-caramel-dark underline-offset-2 hover:underline">
-              Start your first one →
-            </Link>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {myOrders.map((order) => (
-              <li key={order.id}>
-                <Link
-                  href={`/order/${order.id}`}
-                  className="card flex flex-wrap items-center justify-between gap-3 p-4 transition-shadow hover:shadow-md"
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={!canRedeem}
+                  onClick={() => {
+                    addPoints(-100);
+                    setRedeemed("Reward noted! Mention your free little box in your next DM and we'll sort it.");
+                  }}
+                  className="btn btn-dark"
                 >
+                  Redeem 100 pts → free little box
+                </button>
+                <Link href="/shop" className="btn btn-outline">
+                  Build a box
+                </Link>
+              </div>
+              {redeemed ? (
+                <p className="mt-3 max-w-md rounded-2xl bg-cream/70 px-4 py-3 text-sm font-semibold text-ink/80">
+                  {redeemed}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Card visual */}
+            <div className="relative mx-auto w-full max-w-[440px]">
+              <div className="relative min-h-[230px] overflow-hidden rounded-[30px] bg-brown p-6 text-cream shadow-[0_34px_70px_rgba(61,35,29,0.3)] sm:min-h-[250px] sm:p-7">
+                <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-raspberry/25 blur-2xl" />
+                <Image
+                  src={puddingById("lotus").image}
+                  alt=""
+                  width={800}
+                  height={800}
+                  className="pointer-events-none absolute -bottom-10 -right-8 h-48 w-48 rotate-12 rounded-full opacity-90 shadow-2xl sm:h-56 sm:w-56"
+                />
+
+                <div className="relative flex items-start justify-between">
                   <div>
-                    <p className="font-semibold">{order.id}</p>
-                    <p className="text-xs text-cocoa-soft">
-                      {order.fulfillment === "delivery" ? "🚚" : "🏬"} {order.fulfillmentLabel} ·{" "}
-                      {order.items.reduce((n, item) => n + item.quantity, 0)} items
+                    <span className="micro block text-[9px] text-pink/60">the</span>
+                    <span className="wordmark text-2xl lowercase text-pink">pudding cult</span>
+                  </div>
+                  <Image
+                    src="/logo.png"
+                    alt=""
+                    width={44}
+                    height={44}
+                    className="h-11 w-11 rounded-full"
+                  />
+                </div>
+
+                <div className="relative mt-6">
+                  <p className="display text-6xl leading-none text-pink">{customer.points}</p>
+                  <p className="micro mt-2 text-cream/50">points</p>
+                </div>
+
+                <div className="relative mt-6 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="micro text-[9px] text-cream/40">Member</p>
+                    <p className="mt-0.5 text-sm font-bold uppercase tracking-[0.12em]">
+                      {customer.name}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <OrderStatusBadge status={order.status} />
-                    <span className="text-sm font-semibold">{formatPrice(order.total)}</span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+                  <p className="micro text-[9px] text-cream/40">{tier.current.name}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
-    </div>
+
+      <section className="bg-cream py-14 sm:py-16">
+        <div className="wrap grid grid-cols-1 gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
+          <div className="min-w-0">
+            <p className="micro text-raspberry-ink">Box history</p>
+            <h2 className="display mt-2 text-[clamp(1.8rem,3.2vw,2.5rem)] text-ink">
+              Boxes sent from this browser.
+            </h2>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-soft">
+              Every box you send to the kitchen from this device shows up here with its live
+              status. No account needed for that, either.
+            </p>
+
+            {history.length === 0 ? (
+              <div className="mt-6 rounded-[26px] border-2 border-dashed border-ink/10 px-6 py-10 text-center">
+                <p className="text-sm text-ink-soft">No boxes yet.</p>
+                <Link href="/shop" className="btn btn-dark btn-sm mt-4">
+                  Build your first box →
+                </Link>
+              </div>
+            ) : (
+              <ul className="mt-6 space-y-3">
+                {history.map((order) => {
+                  const normalized = normalizeBoxSlots(order.slots);
+                  const counts = Array.from(new Map(normalized.map((item) => [item.format + ':' + item.flavor, item])).values()).map((item) => ({
+                    item,
+                    pudding: puddingById(item.flavor),
+                    count: normalized.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
+                  }));
+                  return (
+                    <li
+                      key={order.id}
+                      className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="micro text-raspberry-ink">{order.code}</p>
+                          <p className="display mt-1 text-xl text-ink">
+                            {order.size}-box · {formatBoxPrice(order.price)}
+                          </p>
+                          <p className="mt-0.5 text-xs text-ink-soft">
+                            {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
+                            {order.suburb ? ` · ${order.suburb}` : ""} · {order.day},{" "}
+                            {order.window}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                            KITCHEN_BADGE[order.status]
+                          }`}
+                        >
+                          {KITCHEN_META[order.status].label}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        {counts.map(({ item, pudding, count }) => (
+                          <span
+                            key={item.format + ':' + item.flavor}
+                            className="flex items-center gap-1.5 rounded-full bg-cream py-1 pl-1 pr-3 text-xs font-semibold text-ink/75"
+                          >
+                            <Image
+                              src={pudding.image}
+                              alt=""
+                              width={800}
+                              height={800}
+                              className="h-6 w-6 rounded-full object-cover"
+                            />
+                            {count}× {pudding.name} {formatLabel(item.format).toLowerCase()}
+                          </span>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <aside className="rounded-[30px] bg-brown p-6 text-cream sm:p-7">
+            <p className="micro text-pink/65">Rewards</p>
+            <h2 className="display mt-2 text-[1.8rem]">How points work.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-cream/65">
+              Boxes earn 1 point per $1 when you&apos;re signed in. Points stack across tiers.
+            </p>
+            <ul className="mt-5 space-y-2.5">
+              {LOYALTY_TIERS.map((tierEntry) => {
+                const reached = customer.points >= tierEntry.minPoints;
+                const current = tier.current.name === tierEntry.name;
+                return (
+                  <li
+                    key={tierEntry.name}
+                    className={`flex items-start justify-between gap-4 rounded-[20px] p-4 ${
+                      current ? "bg-pink text-ink" : "bg-cream/[0.06]"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-bold">{tierEntry.name}</p>
+                      <p
+                        className={`mt-0.5 text-xs ${
+                          current ? "text-ink/65" : "text-cream/55"
+                        }`}
+                      >
+                        {tierEntry.perk}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        current
+                          ? "bg-ink text-cream"
+                          : reached
+                            ? "bg-pink/20 text-pink"
+                            : "bg-cream/10 text-cream/55"
+                      }`}
+                    >
+                      {tierEntry.minPoints} pts
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-5 text-[11px] leading-relaxed text-cream/40">
+              Demo loyalty: points live in this browser only. Real rewards would live on the shop
+              side.
+            </p>
+          </aside>
+        </div>
+      </section>
+    </>
   );
 }

@@ -1,247 +1,626 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BAKERY } from "@bakery/shared";
-import { FeaturedProducts } from "@/components/featured-products";
-import { Marquee } from "@/components/marquee";
-import { HERO_IMAGE } from "@/lib/product-images";
+import {
+  BAKERY,
+  BOX_SIZES,
+  formatBoxPrice,
+  puddingById,
+  type BoxSize,
+  type PuddingId,
+} from "@bakery/shared";
+import { IntroLoader } from "@/components/intro-loader";
+import { FlavourSpotlight } from "@/components/home/flavour-spotlight";
 
-const WHY_US = [
+const SHOP_VISUALS: Record<
+  BoxSize,
   {
-    number: "01",
-    title: "Ten-day drops",
-    body: "The whole menu rotates every 10 days. Blink and your favorite is gone — until it comes back around.",
+    bg: string;
+    numeral: string;
+    hero: PuddingId;
+    second?: PuddingId;
+    name: string;
+  }
+> = {
+  4: {
+    bg: "#f9dfee",
+    numeral: "#d1639f",
+    hero: "classic",
+    name: "The little box",
   },
-  {
-    number: "02",
-    title: "Real custard",
-    body: "Egg yolks, cream and real vanilla bean, slow-cooked in small batches. Never from a mix.",
+  6: {
+    bg: "#f6e7c9",
+    numeral: "#bd8b34",
+    hero: "lotus",
+    name: "The everyday box",
   },
-  {
-    number: "03",
-    title: "Mostly delivery",
-    body: "We bring pudding to your door across Portland. Pickup is there too, when you want to skip the fee.",
+  12: {
+    bg: "#f0e3da",
+    numeral: "#442721",
+    hero: "oreo",
+    second: "almond",
+    name: "The party box",
   },
+};
+
+const DEALS = [
+  { label: "The little box", value: "4 for 26 QAR", note: "Just right for two" },
+  { label: "Every day", value: "6 for 36 QAR", note: "$6 a pudding" },
+  { label: "Party box", value: "12 for 66 QAR", note: "5.50 QAR a pudding" },
 ];
 
-const SPARKLES = [
-  { char: "✦", className: "left-[8%] top-[16%] text-2xl text-cocoa" },
-  { char: "✧", className: "right-[10%] top-[12%] text-xl text-cocoa/70" },
-  { char: "✕", className: "left-[16%] top-[46%] text-sm text-caramel/60" },
-  { char: "✦", className: "right-[18%] top-[38%] text-sm text-caramel/70" },
-  { char: "•", className: "left-[6%] top-[62%] text-cocoa/50" },
-  { char: "✧", className: "right-[6%] top-[58%] text-lg text-cocoa/60" },
-  { char: "✕", className: "right-[24%] top-[8%] text-xs text-caramel/50" },
-  { char: "•", className: "left-[26%] top-[10%] text-xs text-caramel/60" },
-];
+const INSTAGRAM_TILES = [
+  { tint: "#f5e0b5", pudding: "lotus", caption: "burnt top season", rotate: "-6deg" },
+  { tint: "#f7d6e8", pudding: "oreo", caption: "cookies & cream", rotate: "4deg" },
+  { tint: "#e8a0b5", pudding: "classic", caption: "the original", rotate: "-3deg" },
+  { tint: "#f0decc", pudding: "almond", caption: "toasty bits", rotate: "5deg" },
+  { tint: "#e7b1ae", pudding: "lotus", caption: "caramel ribbon", rotate: "3deg" },
+  { tint: "#d9cfd2", pudding: "oreo", caption: "extra cookie", rotate: "-5deg" },
+] as const;
 
 export default function HomePage() {
   return (
     <>
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          {SPARKLES.map((sparkle, index) => (
-            <span key={index} className={`absolute select-none ${sparkle.className}`}>
-              {sparkle.char}
-            </span>
-          ))}
-        </div>
+      <IntroLoader />
 
-        <div className="relative mx-auto w-full max-w-5xl px-4 pb-8 pt-10 text-center sm:px-6 sm:pt-14">
-          <h1 className="font-script text-[5rem] leading-[1.15] text-cocoa sm:text-[8rem]">
-            Pudding
-          </h1>
-          <p className="mt-8 font-display text-base uppercase tracking-[0.22em] text-cocoa sm:text-2xl">
-            Small-batch pudding · new drop every 10 days
-          </p>
+      {/* ------------------------------------------------------------ */}
+      {/* HERO + DEAL CARD                                              */}
+      {/* ------------------------------------------------------------ */}
+      <section className="relative bg-pink">
+        <div className="wrap grid items-center gap-10 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:pb-14 lg:pt-16">
+          <div className="relative z-10">
+            <p className="inline-flex items-center gap-2 rounded-full bg-cream/70 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.18em] text-ink/75">
+              <span className="h-2 w-2 rounded-full bg-leaf" />
+              Baked to order · Portland, OR
+            </p>
+            <h1 className="display mt-5 text-[clamp(2.6rem,7.6vw,6.1rem)] text-ink">
+              Burnt top.
+              <br />
+              Molten middle.
+              <br />
+              <span className="text-raspberry-ink">Join the cult.</span>
+            </h1>
+            <p className="mt-6 max-w-md text-base leading-relaxed text-ink/75 sm:text-lg">
+              Four puddings, one very burnt top. Build a box for pick-up or
+              delivery and we&apos;ll bake it the day you choose.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link href="/shop" className="btn btn-dark btn-lg">
+                Build your box <span aria-hidden="true">→</span>
+              </Link>
+              <Link href="/#flavours" className="btn btn-lg btn-outline">
+                Meet the flavours
+              </Link>
+            </div>
+            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.14em] text-ink/55">
+              Boxes of 4 · 6 · 12 — from 26 QAR · no account needed
+            </p>
+          </div>
 
-          <div className="relative mx-auto mt-2 w-full max-w-xl">
+          {/* Hero pudding collage */}
+          <div className="relative mx-auto aspect-square w-full max-w-[540px]">
+            <div className="absolute inset-[6%] rounded-full bg-cream/55" />
+            <div className="absolute inset-[24%] rounded-full bg-pink-deep/60 blur-2xl" />
+
             <Image
-              src={HERO_IMAGE}
-              alt="A glass coupe of dark berry pudding"
+              src={puddingById("lotus").image}
+              alt="Lotus Biscoff pudding seen from above"
               width={800}
               height={800}
               priority
-              className="mx-auto w-full drop-shadow-[0_36px_36px_rgba(74,18,48,0.22)]"
+              className="animate-float-slow absolute right-[3%] top-[5%] h-auto w-[67%] rounded-full shadow-[0_34px_70px_rgba(61,35,29,0.26)]"
             />
-
-            {/* Round stamp */}
-            <div className="absolute right-0 top-4 hidden h-24 w-24 -rotate-6 flex-col items-center justify-center rounded-full border-2 border-cocoa bg-cream/70 text-center sm:flex">
-              <span className="text-[8px] font-semibold uppercase tracking-[0.2em] text-cocoa">
-                The Pudding
-              </span>
-              <span className="text-lg leading-none text-cocoa">✦</span>
-              <span className="text-[8px] font-semibold uppercase tracking-[0.2em] text-cocoa">
-                Cult · Est. 2026
-              </span>
-            </div>
-
-            {/* Oval sticker */}
-            <div className="absolute bottom-10 left-0 hidden -rotate-12 items-center gap-2 rounded-full border border-cocoa bg-cream/80 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-cocoa sm:flex">
-              <span aria-hidden>🍮</span> New drop every 10 days
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/menu" className="btn-primary">
-              See this drop
-            </Link>
-            <Link href="/order" className="btn-secondary">
-              Order now
-            </Link>
-          </div>
-
-          <div className="mt-10 flex items-center justify-between border-t border-line pt-4 font-display text-sm tracking-wide text-cocoa sm:text-base">
-            <span>2026 · {BAKERY.name}</span>
-            <span>Premium Pudding</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Marquee band */}
-      <section className="stripe-band relative overflow-hidden bg-cocoa py-3 text-cream">
-        <Marquee text="The Pudding Cult" className="border-b border-cream/10 pb-2 text-cream/70" />
-        <p className="py-6 text-center font-script text-[4.5rem] leading-none text-cream [text-shadow:4px_4px_0_#2e0a1e] sm:text-[7.5rem]">
-          Pudding
-        </p>
-        <Marquee text="The Pudding Cult" className="border-t border-cream/10 pt-2 text-cream/70" />
-      </section>
-
-      {/* Current drop */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow">This drop&apos;s lineup</p>
-            <h2 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">
-              Six flavors, ten days, then they&apos;re gone.
-            </h2>
-          </div>
-          <Link
-            href="/menu"
-            className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.18em] text-caramel-dark underline-offset-4 hover:underline"
-          >
-            Full menu →
-          </Link>
-        </div>
-        <FeaturedProducts />
-      </section>
-
-      {/* About */}
-      <section className="border-y border-line bg-paper/60">
-        <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
-          <div className="grid gap-8 md:grid-cols-[0.8fr_1.2fr] md:gap-14">
-            <div>
-              <h2 className="font-display text-3xl font-semibold uppercase leading-tight tracking-wide sm:text-4xl">
-                About
-                <br />
-                The Pudding Cult
-              </h2>
-              <div className="mt-4 h-px w-24 bg-cocoa/40" />
-              <p className="mt-4 font-display text-lg italic text-cocoa-soft">
-                Small-batch pudding, Portland
-              </p>
-            </div>
-            <div className="space-y-4 text-sm leading-relaxed text-cocoa-soft sm:text-base">
-              <p>
-                The Pudding Cult is a small-batch dessert studio in Portland, Oregon. We
-                cook every custard by hand in tiny batches, then serve it in a new lineup
-                every ten days — so there is always something new to crave.
-              </p>
-              <p>
-                Real cream, real vanilla bean and slow-cooked custard come together in a
-                rotating cast of flavors. Order a box for delivery, or pick it up at the
-                shop and say hi.
-              </p>
-            </div>
-          </div>
-
-          <div className="relative mx-auto mt-24 flex max-w-2xl items-end justify-center pb-6">
-            <svg
-              viewBox="0 0 340 130"
-              className="absolute -top-20 right-0 h-32 w-72 sm:-right-6 sm:w-[26rem]"
-              aria-hidden
-            >
-              <defs>
-                <path id="about-arc" d="M 24 118 A 190 190 0 0 1 316 118" fill="none" />
-              </defs>
-              <text className="fill-cocoa font-display" fontSize="14" letterSpacing="1">
-                <textPath href="#about-arc" startOffset="50%" textAnchor="middle">
-                  Small-batch dessert for the obsessed
-                </textPath>
-              </text>
-            </svg>
-
-            <div className="absolute bottom-0 h-40 w-64 rounded-[45%_55%_40%_60%_/_55%_45%_55%_45%] bg-cocoa sm:h-48 sm:w-80" />
             <Image
-              src={HERO_IMAGE}
-              alt="Berry pudding in a glass coupe"
+              src={puddingById("classic").image}
+              alt="Classic Basque pudding seen from above"
               width={800}
               height={800}
-              className="relative w-64 drop-shadow-[0_28px_28px_rgba(74,18,48,0.28)] sm:w-80"
+              priority
+              className="animate-float absolute bottom-[4%] left-[2%] h-auto w-[41%] rounded-full shadow-[0_26px_54px_rgba(61,35,29,0.24)] ring-[6px] ring-pink"
             />
-          </div>
-        </div>
-      </section>
+            <Image
+              src={puddingById("almond").image}
+              alt="Toasted almond pudding seen from above"
+              width={800}
+              height={800}
+              className="absolute left-[6%] top-[1%] h-auto w-[25%] rounded-full shadow-[0_16px_34px_rgba(61,35,29,0.2)] ring-4 ring-pink"
+            />
 
-      {/* Why us */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
-        <p className="eyebrow">Why the cult</p>
-        <div className="mt-6 grid gap-8 md:grid-cols-3">
-          {WHY_US.map((item) => (
-            <div key={item.title} className="border-t border-cocoa/25 pt-5">
-              <p className="font-display text-sm tracking-widest text-caramel-dark">{item.number}</p>
-              <h3 className="mt-2 font-display text-2xl font-semibold">{item.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-cocoa-soft">{item.body}</p>
+            <span className="absolute right-[1%] top-[2%] text-3xl text-ink/70" aria-hidden="true">
+              ✦
+            </span>
+            <span className="absolute bottom-[22%] right-[2%] text-xl text-ink/45" aria-hidden="true">
+              ✧
+            </span>
+            <span className="absolute left-[42%] top-[48%] text-sm text-ink/40" aria-hidden="true">
+              ✦
+            </span>
+
+            <div className="animate-float absolute bottom-[9%] right-[-2%] rotate-[-5deg] rounded-full bg-ink px-4 py-2.5 text-xs font-bold text-cream shadow-xl sm:right-[1%]">
+              4 flavours · 1 box
             </div>
-          ))}
+          </div>
+        </div>
+
+        {/* Dark deal card */}
+        <div className="wrap relative pb-12 lg:pb-16">
+          <div className="overflow-hidden rounded-[30px] bg-brown text-cream shadow-[0_30px_60px_rgba(68,39,33,0.25)]">
+            <div className="grid gap-7 p-6 sm:p-8 lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-10 lg:p-10">
+              <div>
+                <p className="micro text-pink/75">The everyday deal</p>
+                <h2 className="display mt-3 text-[clamp(2rem,3.7vw,3.2rem)]">
+                  Six for 36 QAR,{" "}
+                  <span className="text-raspberry">every day.</span>
+                </h2>
+                <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
+                  Mix and match any of the four puddings. Boxed, sealed and
+                  ready for pick-up or delivery — no accounts, no card forms.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Link href="/shop" className="btn btn-raspberry">
+                    Build your box →
+                  </Link>
+                  <a
+                    href="https://www.instagram.com/thepuddingcult"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-outline-light"
+                  >
+                    Rather DM? @thepuddingcult
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-[24px] bg-cream/[0.06] p-5 sm:p-6">
+                <dl className="divide-y divide-cream/10">
+                  {DEALS.map((deal) => (
+                    <div
+                      key={deal.label}
+                      className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                    >
+                      <dt>
+                        <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-cream/50">
+                          {deal.label}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-cream/45">
+                          {deal.note}
+                        </span>
+                      </dt>
+                      <dd className="display whitespace-nowrap text-[1.65rem] text-pink">
+                        {deal.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Visit + CTA */}
-      <section className="mx-auto grid w-full max-w-6xl gap-6 px-4 pb-4 sm:px-6 md:grid-cols-2">
-        <div className="card p-6 sm:p-8">
-          <p className="eyebrow">Visit</p>
-          <h2 className="mt-1 font-display text-2xl font-semibold">Come say hi</h2>
-          <p className="mt-2 text-sm text-cocoa-soft">{BAKERY.address}</p>
-          <ul className="mt-4 space-y-1.5 text-sm">
-            {BAKERY.hours.map((entry) => (
-              <li
-                key={entry.days}
-                className="flex justify-between gap-4 border-b border-line/70 pb-1.5 last:border-0"
-              >
-                <span className="text-cocoa-soft">{entry.days}</span>
-                <span className="font-medium">{entry.hours}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-sm text-cocoa-soft">
-            {BAKERY.phone} · {BAKERY.instagram}
-          </p>
-        </div>
-
-        <div className="stripe-band flex flex-col justify-center rounded-3xl bg-cocoa p-6 text-cream sm:p-8">
-          <p className="font-script text-5xl leading-none text-cream">Pudding</p>
-          <h2 className="mt-4 font-display text-3xl font-semibold leading-tight">
-            We deliver. Or come by.
-          </h2>
-          <p className="mt-2 text-sm text-cream/70">
-            Order a box, choose a delivery window or pickup time, and we&apos;ll bring the
-            cult to you.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/order"
-              className="rounded-full bg-cream px-5 py-2.5 text-sm font-semibold text-cocoa transition-opacity hover:opacity-90"
-            >
-              Start an order
-            </Link>
-            <Link
-              href="/account"
-              className="rounded-full border border-cream/30 px-5 py-2.5 text-sm font-semibold text-cream transition-colors hover:bg-cream/10"
-            >
-              Join the loyalty club
-            </Link>
+      {/* ------------------------------------------------------------ */}
+      {/* SHOP — three box sizes                                        */}
+      {/* ------------------------------------------------------------ */}
+      <section id="shop" className="bg-cream py-20 sm:py-24">
+        <div className="wrap">
+          <div className="text-center">
+            <p className="micro text-raspberry-ink">Shop</p>
+            <h2 className="display mt-3 text-[clamp(2.2rem,4.6vw,3.8rem)] text-ink">
+              Pick your box size.
+            </h2>
+            <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
+              One flat price, four puddings, zero decisions left to make.
+            </p>
           </div>
+
+          <div className="mt-12 grid gap-6 md:grid-cols-3 lg:gap-8">
+            {BOX_SIZES.map((box) => {
+              const visual = SHOP_VISUALS[box.size];
+              return (
+                <Link
+                  key={box.size}
+                  href={`/shop?size=${box.size}`}
+                  className="group relative flex flex-col overflow-hidden rounded-[30px] p-6 transition-transform duration-300 hover:-translate-y-1.5 sm:p-7"
+                  style={{ backgroundColor: visual.bg }}
+                >
+                  <div className="flex items-start justify-between">
+                    <span
+                      className="display text-[92px] leading-[0.72] tracking-[-0.06em] sm:text-[104px]"
+                      style={{ color: visual.numeral }}
+                    >
+                      {box.size}
+                    </span>
+                    <span className="micro mt-1 rounded-full bg-cream/70 px-3 py-1.5 text-[10px] text-ink/70">
+                      {box.blurb}
+                    </span>
+                  </div>
+
+                  <div className="relative mx-auto my-4 flex h-44 w-full items-center justify-center sm:h-52">
+                    <Image
+                      src={puddingById(visual.hero).image}
+                      alt=""
+                      width={800}
+                      height={800}
+                      className={`h-auto rounded-full shadow-[0_22px_44px_rgba(61,35,29,0.22)] transition-transform duration-500 group-hover:scale-105 ${
+                        box.size === 4
+                          ? "w-40 rotate-[-4deg]"
+                          : box.size === 6
+                            ? "w-40 rotate-[4deg]"
+                            : "w-32 rotate-[-7deg] sm:w-36"
+                      }`}
+                    />
+                    {visual.second ? (
+                      <Image
+                        src={puddingById(visual.second).image}
+                        alt=""
+                        width={800}
+                        height={800}
+                        className="-ml-8 w-32 rotate-[7deg] rounded-full shadow-[0_18px_36px_rgba(61,35,29,0.2)] ring-4 ring-cream/70 transition-transform duration-500 group-hover:-translate-y-1 sm:w-36"
+                      />
+                    ) : null}
+                  </div>
+
+                  <div className="mt-auto">
+                    <h3 className="display text-[1.7rem] text-ink">{visual.name}</h3>
+                    <p className="mt-1.5 text-[15px] text-ink/70">
+                      {box.size} puddings for{" "}
+                      <span className="font-extrabold text-raspberry-ink">
+                        {formatBoxPrice(box.price)}
+                      </span>
+                    </p>
+                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-ink">
+                      Fill this box{" "}
+                      <span className="transition-transform duration-300 group-hover:translate-x-1">
+                        →
+                      </span>
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ */}
+      {/* HOW IT WORKS — horizontal card track                          */}
+      {/* ------------------------------------------------------------ */}
+      <section id="how" className="bg-cream pb-24 sm:pb-28">
+        <div className="wrap">
+          <div className="text-center">
+            <p className="micro text-raspberry-ink">How it works</p>
+            <h2 className="display mt-3 text-[clamp(2.2rem,4.6vw,3.8rem)] text-ink">
+              From your tap to your table.
+            </h2>
+            <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
+              Four small steps. Swipe the cards on your phone — or just scroll
+              on down.
+            </p>
+          </div>
+
+          <div className="no-scrollbar -mx-5 mt-11 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-3 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0 lg:pb-0">
+            {/* 01 */}
+            <article className="flex min-h-[340px] min-w-[82%] snap-start flex-col rounded-[28px] bg-butter p-7 sm:min-w-[350px] lg:min-w-0">
+              <span className="micro text-ink/50">01</span>
+              <div className="mt-5 grid w-fit grid-cols-2 gap-1.5 rounded-2xl bg-cream/70 p-2 shadow-sm">
+                <Image
+                  src={puddingById("lotus").image}
+                  alt=""
+                  width={800}
+                  height={800}
+                  className="h-11 w-11 rounded-xl object-cover"
+                />
+                <div className="grid h-11 w-11 place-items-center rounded-xl border-2 border-dashed border-ink/25 text-xs font-bold text-ink/40">
+                  2
+                </div>
+                <Image
+                  src={puddingById("oreo").image}
+                  alt=""
+                  width={800}
+                  height={800}
+                  className="h-11 w-11 rounded-xl object-cover"
+                />
+                <div className="grid h-11 w-11 place-items-center rounded-xl border-2 border-dashed border-ink/25 text-xs font-bold text-ink/40">
+                  4
+                </div>
+              </div>
+              <h3 className="display mt-auto pt-8 text-[1.55rem] leading-[1.02] text-ink">
+                Pick your box. Tap your flavours in.
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink/70">
+                Choose 4, 6 or 12. Mix and match, or go all in on one.
+              </p>
+            </article>
+
+            {/* 02 */}
+            <article className="flex min-h-[340px] min-w-[82%] snap-start flex-col rounded-[28px] border border-ink/10 bg-paper p-7 sm:min-w-[350px] lg:min-w-0">
+              <span className="micro text-ink/50">02</span>
+              <div className="mt-5 w-fit rounded-2xl bg-cream p-3.5 shadow-sm ring-1 ring-ink/5">
+                <div className="flex items-center justify-between gap-6">
+                  <span className="wordmark text-lg lowercase text-ink">ruby</span>
+                  <span className="text-[10px] font-bold tracking-[0.1em] text-raspberry-ink">
+                    PC-1488
+                  </span>
+                </div>
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <Image
+                    src={puddingById("lotus").image}
+                    alt=""
+                    width={800}
+                    height={800}
+                    className="h-6 w-6 rounded-full"
+                  />
+                  <Image
+                    src={puddingById("classic").image}
+                    alt=""
+                    width={800}
+                    height={800}
+                    className="h-6 w-6 rounded-full"
+                  />
+                  <Image
+                    src={puddingById("oreo").image}
+                    alt=""
+                    width={800}
+                    height={800}
+                    className="h-6 w-6 rounded-full"
+                  />
+                  <span className="rounded-full bg-butter px-2 py-1 text-[10px] font-bold text-ink">
+                    New
+                  </span>
+                </div>
+              </div>
+              <h3 className="display mt-auto pt-8 text-[1.55rem] leading-[1.02] text-ink">
+                It lands on our kitchen board.
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink/70">
+                No account, no card. One tap sends your box straight to the
+                kitchen.
+              </p>
+            </article>
+
+            {/* 03 */}
+            <article className="flex min-h-[340px] min-w-[82%] snap-start flex-col rounded-[28px] bg-[#f6d3e4] p-7 sm:min-w-[350px] lg:min-w-0">
+              <span className="micro text-ink/50">03</span>
+              <div className="mt-5 flex w-fit flex-col gap-2">
+                <span className="rounded-full bg-brown px-4 py-2 text-xs font-bold text-cream shadow-sm">
+                  Friday · 12pm – 2pm
+                </span>
+                <span className="w-fit rounded-full bg-cream/70 px-3 py-1.5 text-[11px] font-bold text-ink/65">
+                  into the oven that morning
+                </span>
+              </div>
+              <h3 className="display mt-auto pt-8 text-[1.55rem] leading-[1.02] text-ink">
+                Baked the day you pick.
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink/70">
+                We bake fresh the morning of your window. Nothing sits around.
+              </p>
+            </article>
+
+            {/* 04 */}
+            <article className="relative flex min-h-[340px] min-w-[82%] snap-start flex-col overflow-hidden rounded-[28px] bg-brown p-7 text-cream sm:min-w-[350px] lg:min-w-0">
+              <Image
+                src={puddingById("almond").image}
+                alt=""
+                width={800}
+                height={800}
+                className="pointer-events-none absolute -right-6 -top-6 h-32 w-32 rotate-12 rounded-full opacity-90 shadow-xl"
+              />
+              <span className="micro text-pink/60">04</span>
+              <h3 className="display mt-auto max-w-[220px] pt-8 text-[1.55rem] leading-[1.02]">
+                Boxed by hand. Out the door.
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-cream/70">
+                Sealed and ready. Collect at the counter or we bring it to your
+                door.
+              </p>
+              <Link href="/shop" className="btn btn-raspberry btn-sm mt-5 w-fit">
+                Build your box →
+              </Link>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ */}
+      {/* FLAVOURS — scroll spotlight                                  */}
+      {/* ------------------------------------------------------------ */}
+      <FlavourSpotlight />
+
+      {/* ------------------------------------------------------------ */}
+      {/* INSTAGRAM                                                     */}
+      {/* ------------------------------------------------------------ */}
+      <section className="bg-cream py-20 sm:py-24">
+        <div className="wrap">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="micro text-raspberry-ink">Instagram</p>
+              <h2 className="display mt-3 text-[clamp(2.2rem,4.6vw,3.8rem)] text-ink">
+                The cult, in pictures.
+              </h2>
+            </div>
+            <a
+              href="https://www.instagram.com/thepuddingcult"
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-outline"
+            >
+              @thepuddingcult ↗
+            </a>
+          </div>
+
+          <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {INSTAGRAM_TILES.map((tile, index) => (
+              <a
+                key={`${tile.pudding}-${index}`}
+                href="https://www.instagram.com/thepuddingcult"
+                target="_blank"
+                rel="noreferrer"
+                className="group relative aspect-square overflow-hidden rounded-[24px] sm:rounded-[28px]"
+                style={{ backgroundColor: tile.tint }}
+                aria-label={`${puddingById(tile.pudding).name} on Instagram`}
+              >
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Image
+                    src={puddingById(tile.pudding).image}
+                    alt=""
+                    width={800}
+                    height={800}
+                    className="h-auto w-[68%] rounded-full shadow-[0_18px_36px_rgba(61,35,29,0.2)] transition-transform duration-500 group-hover:scale-105"
+                    style={{ rotate: tile.rotate }}
+                  />
+                </div>
+                <span className="micro absolute left-3 top-3 rounded-full bg-cream/75 px-2.5 py-1 text-[9px] text-ink/70 sm:left-4 sm:top-4">
+                  {puddingById(tile.pudding).name}
+                </span>
+                <span className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-ink text-xs text-cream opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:right-4 sm:top-4">
+                  ↗
+                </span>
+                <span className="absolute bottom-3 left-3 rounded-full bg-cream/80 px-3 py-1.5 text-xs font-bold text-ink sm:bottom-4 sm:left-4">
+                  {tile.caption}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ */}
+      {/* CONTACT                                                       */}
+      {/* ------------------------------------------------------------ */}
+      <section id="contact" className="bg-pink py-20 sm:py-24">
+        <div className="wrap grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
+          <div>
+            <p className="micro text-raspberry-ink">Contact</p>
+            <h2 className="display mt-3 text-[clamp(2.5rem,5.2vw,4.4rem)] text-ink">
+              Come say hi.
+              <br />
+              Or just DM us.
+            </h2>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
+              We&apos;re a tiny kitchen on Maple Street. Boxes go out Tuesday to
+              Sunday — message us if you want something special or have an
+              allergy question.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a
+                href="https://www.instagram.com/thepuddingcult"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-dark"
+              >
+                Message @thepuddingcult ↗
+              </a>
+              <Link href="/shop" className="btn btn-outline">
+                Build a box
+              </Link>
+            </div>
+
+            <dl className="mt-10 grid gap-6 sm:grid-cols-2">
+              <div>
+                <dt className="micro text-ink/50">The shop</dt>
+                <dd className="mt-2 text-[15px] font-semibold leading-relaxed text-ink">
+                  {BAKERY.address}
+                </dd>
+              </div>
+              <div>
+                <dt className="micro text-ink/50">Hours</dt>
+                <dd className="mt-2 space-y-1 text-sm leading-relaxed text-ink/80">
+                  {BAKERY.hours.map((entry) => (
+                    <p key={entry.days}>
+                      <span className="font-semibold text-ink">{entry.days}:</span>{" "}
+                      {entry.hours}
+                    </p>
+                  ))}
+                </dd>
+              </div>
+              <div>
+                <dt className="micro text-ink/50">Call</dt>
+                <dd className="mt-2 text-[15px] font-semibold text-ink">
+                  <a
+                    href={`tel:${BAKERY.phone.replace(/[^0-9+]/g, "")}`}
+                    className="hover:text-raspberry-ink"
+                  >
+                    {BAKERY.phone}
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="micro text-ink/50">Email</dt>
+                <dd className="mt-2 text-[15px] font-semibold text-ink">
+                  <a
+                    href={`mailto:${BAKERY.email}`}
+                    className="break-all hover:text-raspberry-ink"
+                  >
+                    {BAKERY.email}
+                  </a>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="relative">
+            <div className="rounded-[32px] bg-cream p-7 shadow-[0_30px_70px_rgba(61,35,29,0.16)] sm:p-9">
+              <div className="flex items-center gap-4">
+                <Image
+                  src="/logo.png"
+                  alt="The Pudding Cult badge"
+                  width={72}
+                  height={72}
+                  className="h-[72px] w-[72px] rounded-full"
+                />
+                <div>
+                  <p className="micro text-ink/45">Say hello</p>
+                  <p className="wordmark mt-1 text-[28px] lowercase text-ink">
+                    pudding cult
+                  </p>
+                </div>
+              </div>
+              <p className="mt-5 text-sm leading-relaxed text-ink/70">
+                Ordering stays in the DMs — no accounts, no card forms. Send a
+                message and we&apos;ll sort your box, allergens and all.
+              </p>
+              <div className="mt-6 rounded-[22px] bg-pink/70 p-5">
+                <p className="micro text-raspberry-ink">Rather DM?</p>
+                <a
+                  href="https://www.instagram.com/thepuddingcult"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="display mt-1.5 block text-2xl text-ink hover:text-raspberry-ink"
+                >
+                  @thepuddingcult ↗
+                </a>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {["Pick-up", "Portland delivery", "Allergen chats"].map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full border border-ink/15 px-3 py-1.5 text-xs font-semibold text-ink/65"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="absolute -top-4 right-2 rotate-6 rounded-full bg-brown px-5 py-3 text-xs font-bold text-cream shadow-lg sm:-right-4">
+              Baked fresh, never frozen
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ */}
+      {/* HUNGRY YET?                                                   */}
+      {/* ------------------------------------------------------------ */}
+      <section className="bg-brown pb-6 pt-20 sm:pt-24">
+        <div className="wrap text-center">
+          <p className="micro text-pink/60">One question</p>
+          <h2 className="display mt-4 text-[clamp(4rem,15vw,12rem)] leading-[0.82] tracking-[-0.05em]">
+            <span className="block text-raspberry">HUNGRY</span>
+            <span className="block text-cream/40">YET?</span>
+          </h2>
+          <Link href="/shop" className="btn btn-raspberry btn-lg mt-8">
+            Build your box →
+          </Link>
         </div>
       </section>
     </>

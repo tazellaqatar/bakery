@@ -1,23 +1,51 @@
-import { Image } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
+import { Colors, Fonts } from "@/constants/theme";
 
-const LOGO = require("../../assets/images/logo.png");
+const LOGO_BADGE = require("../../assets/images/logo-badge.png");
 
-/** Brand wordmark: "gotta love dough" with the heart and swirl. */
+/** Badge mark + rounded "pudding cult" wordmark, matching the website header. */
 export function Logo({
+  color = Colors.ink,
   scale = 1,
-  align = "flex-start",
+  showBadge = true,
 }: {
   color?: string;
   scale?: number;
-  align?: "flex-start" | "center";
+  showBadge?: boolean;
 }) {
-  const width = 120 * scale;
   return (
-    <Image
-      source={LOGO}
-      style={{ width, height: width * (480 / 527), alignSelf: align === "center" ? "center" : undefined }}
-      resizeMode="contain"
-      accessibilityLabel="gotta love dough"
-    />
+    <View style={styles.row}>
+      {showBadge ? (
+        <Image
+          source={LOGO_BADGE}
+          style={{
+            width: 38 * scale,
+            height: 38 * scale,
+            borderRadius: 999,
+            marginRight: 8 * scale,
+          }}
+          resizeMode="contain"
+        />
+      ) : null}
+      <Text
+        style={[
+          styles.wordmark,
+          {
+            fontSize: 26 * scale,
+            lineHeight: 30 * scale,
+            color,
+            letterSpacing: -0.8 * scale,
+          },
+        ]}
+        numberOfLines={1}
+      >
+        pudding cult
+      </Text>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center" },
+  wordmark: { fontFamily: Fonts.logo },
+});

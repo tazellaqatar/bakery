@@ -1,173 +1,214 @@
-import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BAKERY, CATEGORIES, currentDrop, formatDropDate, type CategoryId } from "@bakery/shared";
-import { Colors, Fonts, Radius, Shell } from "@/constants/theme";
 import {
-  daysToOrderClose,
-  dropRangeLabel,
-  isOrderingOpen,
-  lastOrderDayLabel,
-} from "@/lib/drop";
-import { useSession } from "@/context/session";
+  BAKERY,
+  BOX_SIZES,
+  PUDDINGS,
+  formatBoxPrice,
+  type BoxSize,
+  type PuddingId,
+} from "@bakery/shared";
+import { Colors, Fonts, Shadow } from "@/constants/theme";
+import { useBox } from "@/context/box";
 import { AppHeader } from "@/components/app-header";
 import { Eyebrow } from "@/components/eyebrow";
 import { PillButton } from "@/components/cta";
 import { ProductCard } from "@/components/product-card";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
-import { categoryImage, productImage } from "@/lib/product-images";
+import { productImage } from "@/lib/product-images";
+
+const STEPS = [
+  {
+    n: "01",
+    title: "Build your box",
+    body: "Pick 4, 6 or 12 and fill it with any mix of flavours and formats.",
+  },
+  {
+    n: "02",
+    title: "Send it to the kitchen",
+    body: "Choose pickup or delivery, a day and a time window. Pay securely at checkout.",
+  },
+  {
+    n: "03",
+    title: "Confirm in the DMs",
+    body: "Pay securely with MyFatoorah and your box goes straight to the kitchen.",
+  },
+];
+
+const HERO_IDS: PuddingId[] = ["lotus", "classic", "oreo", "almond"];
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { customer } = useSession();
-  const [activeCategory, setActiveCategory] = useState<CategoryId>("classics");
+  const { setSize } = useBox();
 
-  const drop = currentDrop();
-  const orderingOpen = isOrderingOpen(drop);
-  const daysLeft = daysToOrderClose(drop);
-  const orderBy = lastOrderDayLabel(drop);
-  const firstName = customer?.name.split(" ")[0] ?? "there";
-  const featured = [...drop.flavors]
-    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
-    .slice(0, 4);
-  const bannerImage = productImage("butterscotch");
+  const startBox = (size: BoxSize) => {
+    setSize(size);
+    router.push({ pathname: "/shop", params: { size: String(size) } });
+  };
 
   return (
     <Screen>
-      <AppHeader variant="home" />
+      <View style={styles.headerWrap}>
+        <AppHeader />
+      </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Greeting + drop status */}
+        {/* Hero */}
         <Reveal>
-          <View style={styles.greetingBlock}>
-            <Text style={styles.greeting}>Hi, {firstName}</Text>
-            <View style={styles.dropLineRow}>
-              <View style={styles.dropDot} />
-              <Text style={styles.dropLine}>
-                {orderingOpen
-                  ? `Drop #${drop.number} · order by ${orderBy} · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
-                  : `Drop #${drop.number} · ordering closed`}
-              </Text>
+          <View style={styles.hero}>
+            <View style={styles.heroBlob} />
+            <Eyebrow style={{ backgroundColor: Colors.cream }}>
+              Portland, Oregon Â· Baked to order
+            </Eyebrow>
+            <Text style={styles.heroTitle}>Burnt top. Molten middle. Join the cult.</Text>
+            <Text style={styles.heroBody}>
+              Small-batch puddings, cookies and cinnamon rolls - same four flavours, boxed fresh. Pick your size, pick your treats, send it to the kitchen.
+            </Text>
+            <View style={styles.heroButtons}>
+              <PillButton label="Build your box" onPress={() => router.push("/shop")} />
+              <PillButton
+                label="The four"
+                variant="outline"
+                onPress={() => router.push("/shop")}
+              />
+            </View>
+
+            <View style={styles.collage}>
+              {HERO_IDS.map((id, index) => (
+                <View
+                  key={id}
+                  style={[
+                    styles.collageItem,
+                    {
+                      marginLeft: index === 0 ? 0 : -14,
+                      transform: [{ rotate: `${[-7, 5, -4, 8][index]}deg` }],
+                    },
+                  ]}
+                >
+                  <Image source={productImage(id)} style={styles.collageImage} resizeMode="contain" />
+                </View>
+              ))}
             </View>
           </View>
         </Reveal>
 
-        {/* Compact category navigation */}
-        <Reveal delay={70}>
+        {/* Deal card */}
+        <Reveal delay={80}>
+          <View style={styles.deal}>
+            <View style={styles.dealText}>
+              <Eyebrow tone="light">The everyday box</Eyebrow>
+              <Text style={styles.dealTitle}>Six for 36 QAR, every day.</Text>
+              <Text style={styles.dealBody}>
+                Mix and match all four flavours across puddings, cookies and cinnamon rolls.
+              </Text>
+              <PillButton
+                label="Start a 6-box"
+                variant="pink"
+                small
+                onPress={() => startBox(6)}
+                style={styles.dealButton}
+              />
+            </View>
+            <Image source={productImage("lotus")} style={styles.dealImage} resizeMode="contain" />
+          </View>
+        </Reveal>
+
+        {/* Box sizes */}
+        <Reveal delay={120}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Flavors</Text>
-            <Pressable onPress={() => router.push("/menu")} hitSlop={8}>
-              <Text style={styles.sectionLink}>See all</Text>
+            <Text style={styles.sectionTitle}>Pick your box</Text>
+            <Pressable onPress={() => router.push("/shop")} hitSlop={8}>
+              <Text style={styles.sectionLink}>Build one â†’</Text>
             </Pressable>
           </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.cats}
+            contentContainerStyle={styles.sizeRow}
           >
-            {CATEGORIES.map((category) => {
-              const active = activeCategory === category.id;
-              const image = categoryImage(category.id);
+            {BOX_SIZES.map((entry) => {
+              const hero = entry.size === 6;
               return (
                 <Pressable
-                  key={category.id}
-                  onPress={() => {
-                    setActiveCategory(category.id);
-                    router.push({ pathname: "/menu", params: { category: category.id } });
-                  }}
-                  style={styles.catItem}
+                  key={entry.size}
+                  onPress={() => startBox(entry.size)}
+                  style={({ pressed }) => [
+                    styles.sizeCard,
+                    hero && styles.sizeCardHero,
+                    pressed && { transform: [{ scale: 0.97 }] },
+                  ]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${category.name} menu`}
+                  accessibilityLabel={`${entry.name}, ${entry.size} puddings for ${formatBoxPrice(entry.price)}`}
                 >
-                  <View style={[styles.catCircle, active && styles.catCircleActive]}>
-                    {image ? (
-                      <Image source={image} style={styles.catImage} resizeMode="cover" />
-                    ) : (
-                      <Text style={styles.catEmoji}>{category.emoji}</Text>
-                    )}
-                  </View>
-                  <Text style={[styles.catLabel, active && styles.catLabelActive]}>
-                    {category.name}
+                  <Text style={[styles.sizeName, hero && styles.darkMuted]}>{entry.name}</Text>
+                  <Text style={styles.sizePrice}>{formatBoxPrice(entry.price)}</Text>
+                  <Text style={[styles.sizeBlurb, hero && styles.darkMuted]}>
+                    {entry.blurb} Â· {entry.size === 4 ? "6.50 QAR each" : entry.size === 6 ? "6 QAR each" : "5.50 QAR each"}
                   </Text>
-                  <View style={[styles.catUnderline, active && styles.catUnderlineActive]} />
+                  <View style={[styles.sizeArrow, hero && styles.sizeArrowHero]}>
+                    <Text style={[styles.sizeArrowText, hero && { color: Colors.ink }]}>â†’</Text>
+                  </View>
                 </Pressable>
               );
             })}
           </ScrollView>
         </Reveal>
 
-        {/* Featured drop banner */}
-        <Reveal delay={120}>
+        {/* The four */}
+        <Reveal delay={160}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Popular this drop</Text>
-            <Pressable onPress={() => router.push("/menu")} hitSlop={8}>
-              <Text style={styles.sectionLink}>See all</Text>
-            </Pressable>
+            <Text style={styles.sectionTitle}>Four flavours. Three treats.</Text>
+            <Text style={styles.sectionNote}>Pick a format, tap + to add to your box</Text>
           </View>
-
-          <View style={styles.bannerShell}>
-            <View style={styles.bannerCore}>
-              {bannerImage ? (
-                <Image source={bannerImage} style={styles.bannerImage} resizeMode="contain" />
-              ) : null}
-              <Eyebrow tone="light">Drop #{drop.number}</Eyebrow>
-              <Text style={styles.bannerTitle}>Something sweet is{"\n"}always brewin&apos; here.</Text>
-              <PillButton
-                variant="paper"
-                small
-                label="Order now"
-                onPress={() => router.push("/menu")}
-                style={styles.bannerButton}
-              />
-            </View>
-          </View>
-
-          <View style={styles.venueRow}>
-            <Text style={styles.venueName}>The Pudding Cult</Text>
-            <View style={styles.venueStat}>
-              <Text style={styles.star}>★</Text>
-              <Text style={styles.venueText}>4.9</Text>
-            </View>
-            <View style={styles.venueDot} />
-            <Text style={styles.venueText}>30–45 min</Text>
+          <View style={styles.grid}>
+            {PUDDINGS.map((pudding, index) => (
+              <Reveal key={pudding.id} delay={180 + index * 45} style={styles.gridItem}>
+                <ProductCard product={pudding} />
+              </Reveal>
+            ))}
           </View>
         </Reveal>
 
-        {/* Popular products */}
-        <View style={styles.grid}>
-          {featured.map((product, index) => (
-            <Reveal key={product.id} delay={160 + index * 55} style={styles.gridItem}>
-              <ProductCard product={product} />
-            </Reveal>
-          ))}
-        </View>
-
-        {/* Up next */}
-        <Reveal delay={200} style={styles.upcomingWrap}>
-          <View style={styles.upcomingShell}>
-            <View style={styles.upcomingCore}>
-              <Eyebrow>Up next · Drop #{drop.number + 1}</Eyebrow>
-              <Text style={styles.upcomingTitle}>Coming {formatDropDate(drop.endsAt)}</Text>
-              <Text style={styles.upcomingBody}>
-                Drop #{drop.number} runs {dropRangeLabel(drop)}. Then a fresh lineup takes over.
-              </Text>
-              <View style={styles.upcomingPills}>
-                {drop.nextFlavors.slice(0, 3).map((product) => (
-                  <View key={product.id} style={styles.upcomingPill}>
-                    <Text style={styles.upcomingPillText}>{product.name}</Text>
-                  </View>
-                ))}
+        {/* How it works */}
+        <Reveal delay={200}>
+          <View style={styles.howCard}>
+            <Eyebrow>How it works</Eyebrow>
+            <Text style={styles.howTitle}>From oven to your hands.</Text>
+            {STEPS.map((step) => (
+              <View key={step.n} style={styles.step}>
+                <Text style={styles.stepNumber}>{step.n}</Text>
+                <View style={styles.stepText}>
+                  <Text style={styles.stepTitle}>{step.title}</Text>
+                  <Text style={styles.stepBody}>{step.body}</Text>
+                </View>
               </View>
+            ))}
+          </View>
+        </Reveal>
+
+        {/* Visit */}
+        <Reveal delay={220}>
+          <View style={styles.visit}>
+            <Eyebrow tone="light">Find the cult</Eyebrow>
+            <Text style={styles.visitTitle}>Come say hi on Maple Street.</Text>
+            <Text style={styles.visitLine}>{BAKERY.address}</Text>
+            <Text style={styles.visitLine}>
+              {BAKERY.phone} Â· {BAKERY.instagram}
+            </Text>
+            <View style={styles.hours}>
+              {BAKERY.hours.map((entry) => (
+                <View key={entry.days} style={styles.hoursRow}>
+                  <Text style={styles.hoursDays}>{entry.days}</Text>
+                  <Text style={styles.hoursTime}>{entry.hours}</Text>
+                </View>
+              ))}
             </View>
           </View>
         </Reveal>
 
         <View style={styles.footer}>
-          <Text style={styles.footerBrand}>The Pudding Cult</Text>
+          <Text style={styles.footerBrand}>pudding cult</Text>
           <Text style={styles.footerText}>{BAKERY.address}</Text>
-          <Text style={styles.footerText}>
-            {BAKERY.hours[0].days} · {BAKERY.hours[0].hours}
-          </Text>
         </View>
       </ScrollView>
     </Screen>
@@ -175,174 +216,222 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerWrap: { backgroundColor: Colors.paper },
   content: { paddingBottom: 132 },
 
-  greetingBlock: { paddingHorizontal: 20, paddingTop: 8 },
-  greeting: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 23,
-    color: Colors.cocoa,
-    letterSpacing: -0.3,
+  hero: {
+    marginHorizontal: 16,
+    marginTop: 2,
+    backgroundColor: Colors.pink,
+    borderRadius: 34,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 20,
+    overflow: "hidden",
   },
-  dropLineRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 7 },
-  dropDot: { width: 6, height: 6, borderRadius: Radius.pill, backgroundColor: Colors.berry },
-  dropLine: { fontFamily: Fonts.sansMedium, fontSize: 11.5, color: Colors.cocoaSoft },
+  heroBlob: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    top: -100,
+    right: -70,
+  },
+  heroTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 37,
+    lineHeight: 37,
+    letterSpacing: -1.4,
+    color: Colors.ink,
+    marginTop: 14,
+  },
+  heroBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 21,
+    color: "rgba(61,35,29,0.78)",
+    marginTop: 12,
+    maxWidth: 300,
+  },
+  heroButtons: { flexDirection: "row", flexWrap: "wrap", gap: 9, marginTop: 18 },
+  collage: { flexDirection: "row", alignItems: "center", marginTop: 20 },
+  collageItem: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: Colors.cream,
+    borderWidth: 3,
+    borderColor: Colors.cream,
+    overflow: "hidden",
+    ...Shadow,
+  },
+  collageImage: { width: "100%", height: "100%" },
+
+  deal: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    backgroundColor: Colors.brown,
+    borderRadius: 30,
+    padding: 20,
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  dealText: { flex: 1, paddingRight: 8 },
+  dealTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 27,
+    lineHeight: 29,
+    letterSpacing: -0.9,
+    color: Colors.cream,
+    marginTop: 10,
+    maxWidth: 210,
+  },
+  dealBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 12.5,
+    lineHeight: 18.5,
+    color: "rgba(253,248,245,0.72)",
+    marginTop: 7,
+    maxWidth: 215,
+  },
+  dealButton: { alignSelf: "flex-start", marginTop: 14 },
+  dealImage: { width: 96, height: 96, marginRight: -20 },
 
   sectionHead: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    marginTop: 26,
+    marginTop: 30,
     marginBottom: 12,
+    gap: 10,
   },
   sectionTitle: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 16,
-    color: Colors.cocoa,
-    letterSpacing: -0.2,
+    fontFamily: Fonts.display,
+    fontSize: 23,
+    letterSpacing: -0.7,
+    color: Colors.ink,
   },
-  sectionLink: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.berry },
+  sectionLink: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.raspberryInk },
+  sectionNote: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft, flexShrink: 1 },
 
-  cats: { paddingHorizontal: 20, gap: 16, paddingBottom: 2 },
-  catItem: { alignItems: "center", width: 62 },
-  catCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: Radius.pill,
+  sizeRow: { paddingHorizontal: 20, gap: 11 },
+  sizeCard: {
+    width: 148,
     backgroundColor: Colors.white,
-    borderWidth: 1.5,
+    borderRadius: 24,
+    padding: 15,
+    borderWidth: 1,
     borderColor: Colors.line,
+    ...Shadow,
+  },
+  sizeCardHero: { backgroundColor: Colors.pink, borderColor: Colors.pink },
+  sizeName: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.inkSoft },
+  darkMuted: { color: "rgba(61,35,29,0.68)" },
+  sizePrice: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    letterSpacing: -1.2,
+    color: Colors.ink,
+    marginTop: 4,
+  },
+  sizeBlurb: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: Colors.raspberryInk,
+    marginTop: 3,
+    minHeight: 30,
+  },
+  sizeArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
+    marginTop: 10,
   },
-  catCircleActive: { backgroundColor: Colors.blush, borderColor: Colors.berrySoft },
-  catImage: { width: "100%", height: "100%", backgroundColor: Colors.paper },
-  catEmoji: { fontSize: 22 },
-  catLabel: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 11,
-    color: Colors.cocoaSoft,
-    marginTop: 7,
-  },
-  catLabelActive: { fontFamily: Fonts.sansSemi, color: Colors.caramel },
-  catUnderline: {
-    width: 18,
-    height: 2,
-    borderRadius: Radius.pill,
-    backgroundColor: "transparent",
-    marginTop: 5,
-  },
-  catUnderlineActive: { backgroundColor: Colors.berry },
-
-  bannerShell: {
-    ...Shell,
-    marginHorizontal: 20,
-    marginTop: 30,
-    borderRadius: 30,
-    backgroundColor: Colors.blushSoft,
-  },
-  bannerCore: {
-    backgroundColor: Colors.berry,
-    borderRadius: 26,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 16,
-    minHeight: 142,
-  },
-  bannerImage: {
-    position: "absolute",
-    right: -6,
-    top: -34,
-    width: 152,
-    height: 152,
-  },
-  bannerTitle: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 15.5,
-    lineHeight: 21,
-    color: Colors.paper,
-    marginTop: 9,
-    maxWidth: 195,
-    letterSpacing: -0.1,
-  },
-  bannerButton: { alignSelf: "flex-start", marginTop: 12 },
-  venueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 24,
-    marginTop: 12,
-  },
-  venueName: { fontFamily: Fonts.sansSemi, fontSize: 12.5, color: Colors.cocoa },
-  venueStat: { flexDirection: "row", alignItems: "center", gap: 3 },
-  star: { fontSize: 11.5, color: Colors.star },
-  venueText: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.cocoaSoft },
-  venueDot: {
-    width: 3.5,
-    height: 3.5,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.cocoaFaint,
-  },
+  sizeArrowHero: { backgroundColor: Colors.cream },
+  sizeArrowText: { fontFamily: Fonts.sansBold, fontSize: 14, lineHeight: 16, color: Colors.pink },
 
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 14,
-    rowGap: 18,
+    gap: 12,
+    rowGap: 14,
     paddingHorizontal: 20,
-    marginTop: 16,
   },
-  gridItem: { flexBasis: "45%", flexGrow: 1 },
+  gridItem: { flexBasis: "46%", flexGrow: 1, maxWidth: "49%" },
 
-  upcomingWrap: { paddingHorizontal: 20, marginTop: 28 },
-  upcomingShell: {
-    ...Shell,
-    borderRadius: 30,
-  },
-  upcomingCore: {
+  howCard: {
+    marginHorizontal: 20,
+    marginTop: 30,
     backgroundColor: Colors.white,
-    borderRadius: 26,
-    padding: 16,
-    shadowColor: "#a62b5b",
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  upcomingTitle: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 16,
-    color: Colors.cocoa,
-    marginTop: 9,
-    letterSpacing: -0.2,
-  },
-  upcomingBody: {
-    fontFamily: Fonts.sans,
-    fontSize: 11.5,
-    lineHeight: 17,
-    color: Colors.cocoaSoft,
-    marginTop: 4,
-  },
-  upcomingPills: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 11 },
-  upcomingPill: {
-    backgroundColor: Colors.paper,
-    borderRadius: Radius.pill,
+    borderRadius: 28,
     borderWidth: 1,
     borderColor: Colors.line,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    padding: 20,
+    ...Shadow,
   },
-  upcomingPillText: { fontFamily: Fonts.sansMedium, fontSize: 10.5, color: Colors.cocoa },
+  howTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    letterSpacing: -0.7,
+    color: Colors.ink,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  step: { flexDirection: "row", gap: 12, marginTop: 14 },
+  stepNumber: {
+    fontFamily: Fonts.displayBlack,
+    fontSize: 18,
+    color: Colors.raspberry,
+    width: 28,
+    letterSpacing: -0.4,
+  },
+  stepText: { flex: 1 },
+  stepTitle: { fontFamily: Fonts.sansBold, fontSize: 13.5, color: Colors.ink },
+  stepBody: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18.5, color: Colors.inkSoft, marginTop: 2 },
 
-  footer: {
-    marginTop: 28,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 6,
-    borderTopWidth: 1,
-    borderTopColor: Colors.line,
+  visit: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    backgroundColor: Colors.brown,
+    borderRadius: 30,
+    padding: 20,
   },
-  footerBrand: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.cocoa },
-  footerText: { fontFamily: Fonts.sans, fontSize: 10.5, color: Colors.cocoaSoft, marginTop: 3 },
+  visitTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 26,
+    letterSpacing: -0.7,
+    color: Colors.cream,
+    marginTop: 10,
+    maxWidth: 260,
+  },
+  visitLine: { fontFamily: Fonts.sans, fontSize: 12.5, color: "rgba(253,248,245,0.75)", marginTop: 6 },
+  hours: {
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(253,248,245,0.14)",
+    paddingTop: 10,
+    gap: 6,
+  },
+  hoursRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  hoursDays: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: "rgba(253,248,245,0.65)" },
+  hoursTime: { fontFamily: Fonts.sansMedium, fontSize: 11.5, color: Colors.pink },
+
+  footer: { alignItems: "center", marginTop: 28 },
+  footerBrand: {
+    fontFamily: Fonts.logo,
+    fontSize: 58,
+    lineHeight: 64,
+    letterSpacing: -2,
+    color: Colors.pink,
+  },
+  footerText: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft, marginTop: 2 },
 });
+

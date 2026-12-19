@@ -1,49 +1,122 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { BAKERY } from "@bakery/shared";
 
+const EXPLORE = [
+  { href: "/shop", label: "Build a box" },
+  { href: "/#flavours", label: "The four flavours" },
+  { href: "/#how", label: "How it works" },
+  { href: "/account", label: "The Cult Card" },
+  { href: "/kitchen", label: "Kitchen board" },
+] as const;
+
 export function SiteFooter() {
+  const pathname = usePathname();
+  if (pathname?.startsWith("/kitchen")) return null;
+
   return (
-    <footer className="mt-16 bg-cocoa text-cream">
-      <div className="stripe-band border-b border-cream/10">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6">
-          <p className="font-script text-5xl leading-none text-cream">Pudding</p>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-cream/60">
-            The Pudding Cult ✦ Small-batch dessert
+    <footer className="overflow-hidden bg-brown text-cream">
+      <div className="wrap pt-14 pb-10 sm:pt-16">
+        <div className="grid gap-10 lg:grid-cols-[1.25fr_0.8fr_1fr]">
+          <div>
+            <Link href="/" className="inline-flex items-center gap-3">
+              <Image
+                src="/logo.png"
+                alt=""
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded-full"
+              />
+              <span className="flex flex-col">
+                <span className="micro text-[9px] text-pink/60">the</span>
+                <span className="wordmark text-2xl lowercase text-pink">
+                  pudding cult
+                </span>
+              </span>
+            </Link>
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/65">
+              Burnt-top Basque pudding, baked to order in Portland, Oregon.
+              Boxes of 4, 6 or 12 — pick up at the shop or we bring it to your door.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <a
+                href="https://www.instagram.com/thepuddingcult"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm btn-outline-light"
+              >
+                Instagram ↗
+              </a>
+              <Link href="/shop" className="btn btn-sm btn-raspberry">
+                Build a box
+              </Link>
+            </div>
+          </div>
+
+          <div>
+            <p className="micro text-pink/70">Explore</p>
+            <ul className="mt-4 space-y-2.5 text-sm font-medium text-cream/80">
+              {EXPLORE.map((link) => (
+                <li key={link.href + link.label}>
+                  <Link
+                    href={link.href}
+                    className="transition-colors hover:text-pink"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <p className="micro text-pink/70">Find us</p>
+            <address className="mt-4 space-y-2.5 text-sm not-italic leading-relaxed text-cream/80">
+              <p>{BAKERY.address}</p>
+              <p>
+                <a
+                  href={`tel:${BAKERY.phone.replace(/[^0-9+]/g, "")}`}
+                  className="transition-colors hover:text-pink"
+                >
+                  {BAKERY.phone}
+                </a>
+                <br />
+                <a
+                  href={`mailto:${BAKERY.email}`}
+                  className="transition-colors hover:text-pink"
+                >
+                  {BAKERY.email}
+                </a>
+              </p>
+            </address>
+            <dl className="mt-4 space-y-1.5 text-xs text-cream/60">
+              {BAKERY.hours.map((entry) => (
+                <div key={entry.days} className="flex justify-between gap-4">
+                  <dt>{entry.days}</dt>
+                  <dd className="text-cream/85">{entry.hours}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+
+        <div className="mt-12 flex flex-col gap-3 border-t border-cream/10 pt-6 text-xs leading-relaxed text-cream/45 sm:flex-row sm:items-start sm:justify-between">
+          <p>© 2026 The Pudding Cult · Portland, Oregon</p>
+          <p className="max-w-xl sm:text-right">
+            Demo site. No payment is taken online — boxes are confirmed over
+            Instagram DM. Allergens: please tell us about any allergies when
+            you order.
           </p>
         </div>
       </div>
 
-      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
-        <div>
-          <p className="font-display text-2xl font-semibold">{BAKERY.name}</p>
-          <p className="mt-2 text-sm text-cream/70">{BAKERY.tagline}</p>
-          <p className="mt-4 text-sm text-cream/70">{BAKERY.instagram}</p>
-        </div>
-
-        <div className="text-sm">
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-cream/50">
-            Hours
-          </p>
-          <ul className="space-y-1.5">
-            {BAKERY.hours.map((entry) => (
-              <li key={entry.days} className="flex justify-between gap-4 text-cream/80">
-                <span>{entry.days}</span>
-                <span>{entry.hours}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="text-sm">
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-cream/50">
-            Visit
-          </p>
-          <p className="text-cream/80">{BAKERY.address}</p>
-          <p className="mt-2 text-cream/80">{BAKERY.phone}</p>
-          <p className="mt-2 text-cream/80">{BAKERY.email}</p>
-        </div>
-      </div>
-      <div className="border-t border-cream/10 py-4 text-center text-xs text-cream/50">
-        © {BAKERY.name} · Made with butter.
+      <div aria-hidden="true" className="pointer-events-none select-none px-2">
+        <p className="wordmark -mb-[1.5vw] whitespace-nowrap text-center text-[15.5vw] leading-[0.78] tracking-[-0.045em] text-pink">
+          pudding cult
+        </p>
       </div>
     </footer>
   );

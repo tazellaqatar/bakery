@@ -1,42 +1,50 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { CartProvider } from "@/context/cart";
+import { BoxProvider } from "@/context/box";
 import { OrdersProvider } from "@/context/orders";
 import { SessionProvider } from "@/context/session";
 import { SplashOverlay } from "@/components/splash";
+import { BoxToast } from "@/components/toast";
 import { Colors } from "@/constants/theme";
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    PlusJakartaSans_400: require("../../assets/fonts/plus-400.ttf"),
-    PlusJakartaSans_500: require("../../assets/fonts/plus-500.ttf"),
-    PlusJakartaSans_600: require("../../assets/fonts/plus-600.ttf"),
-    PlusJakartaSans_700: require("../../assets/fonts/plus-700.ttf"),
-    PlusJakartaSans_800: require("../../assets/fonts/plus-800.ttf"),
-    BagelFatOne_400: require("../../assets/fonts/bagel.ttf"),
+    Archivo_600SemiBold: require("../../assets/fonts/archivo-600.ttf"),
+    Archivo_700Bold: require("../../assets/fonts/archivo-700.ttf"),
+    Archivo_800ExtraBold: require("../../assets/fonts/archivo-800.ttf"),
+    Archivo_900Black: require("../../assets/fonts/archivo-900.ttf"),
+    Inter_400Regular: require("../../assets/fonts/inter-400.ttf"),
+    Inter_500Medium: require("../../assets/fonts/inter-500.ttf"),
+    Inter_600SemiBold: require("../../assets/fonts/inter-600.ttf"),
+    Inter_700Bold: require("../../assets/fonts/inter-700.ttf"),
+    Baloo2_800ExtraBold: require("../../assets/fonts/baloo2-800.ttf"),
   });
 
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <CartProvider>
+        <BoxProvider>
           <OrdersProvider>
             <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: Colors.paper },
-              }}
-            >
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="product/[id]" />
-              <Stack.Screen name="bag" />
-            </Stack>
+            <View style={{ flex: 1, backgroundColor: Colors.paper }}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: Colors.paper },
+                }}
+              >
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="product/[id]" />
+                <Stack.Screen name="box" />
+              </Stack>
+              <BoxToast />
+            </View>
             <SplashOverlay ready={fontsLoaded || Boolean(fontError)} />
           </OrdersProvider>
-        </CartProvider>
+        </BoxProvider>
       </SessionProvider>
     </SafeAreaProvider>
   );

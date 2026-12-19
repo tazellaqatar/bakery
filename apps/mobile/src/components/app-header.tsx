@@ -1,13 +1,19 @@
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
+import { useBox } from "@/context/box";
 import { useSession } from "@/context/session";
-import { SearchIcon, UserIcon } from "@/components/icons";
+import { UserIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 
-/** Floating, quiet header. Home: menu + search pill + avatar. Elsewhere: wordmark + avatar. */
+/**
+ * Sticky brand header shared by the customer tabs:
+ * wordmark left, dark box pill + avatar right (like the website header).
+ */
 export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" }) {
+  void variant;
   const router = useRouter();
+  const { count } = useBox();
   const { customer } = useSession();
   const initials = customer
     ? customer.name
@@ -18,55 +24,45 @@ export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" })
         .toUpperCase()
     : "";
 
-  const avatar = (
-    <Pressable
-      onPress={() => router.push("/account")}
-      style={({ pressed }) => [
-        styles.avatar,
-        customer && styles.avatarActive,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel="Open account"
-    >
-      {customer ? (
-        <Text style={styles.avatarText}>{initials}</Text>
-      ) : (
-        <UserIcon color={Colors.cocoa} size={18} />
-      )}
-    </Pressable>
-  );
-
-  if (variant === "home") {
-    return (
-      <View style={styles.row}>
-        <View style={styles.homeLogo}>
-          <Logo color={Colors.cocoa} scale={0.4} />
-        </View>
-
-        <Pressable
-          onPress={() => router.push("/menu")}
-          style={({ pressed }) => [styles.searchPill, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Search the menu"
-        >
-          <SearchIcon color={Colors.cocoaSoft} size={15} />
-          <Text style={styles.searchText} numberOfLines={1}>
-            Maple Street, Portland
-          </Text>
-        </Pressable>
-
-        {avatar}
-      </View>
-    );
-  }
-
   return (
     <View style={styles.row}>
-      <View style={styles.brandRow}>
-        <Logo color={Colors.cocoa} scale={0.52} />
-      </View>
-      {avatar}
+      <Pressable
+        onPress={() => router.navigate("/")}
+        style={styles.brand}
+        accessibilityRole="button"
+        accessibilityLabel="The Pudding Cult home"
+      >
+        <Logo scale={0.92} />
+      </Pressable>
+
+      <Pressable
+        onPress={() => router.push("/box")}
+        style={({ pressed }) => [styles.boxPill, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={`Open your box, ${count} pudding${count === 1 ? "" : "s"}`}
+      >
+        <Text style={styles.boxLabel}>Box</Text>
+        <View style={styles.boxCount}>
+          <Text style={styles.boxCountText}>{count}</Text>
+        </View>
+      </Pressable>
+
+      <Pressable
+        onPress={() => router.navigate("/account")}
+        style={({ pressed }) => [
+          styles.avatar,
+          customer && styles.avatarActive,
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Open the Cult Card"
+      >
+        {customer ? (
+          <Text style={styles.avatarText}>{initials}</Text>
+        ) : (
+          <UserIcon color={Colors.ink} size={18} />
+        )}
+      </Pressable>
     </View>
   );
 }
@@ -75,38 +71,37 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 9,
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 10,
   },
-  homeLogo: {
-    height: 42,
-    justifyContent: "center",
-    marginRight: 2,
-  },
-  searchPill: {
-    flex: 1,
-    height: 42,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    paddingHorizontal: 14,
+  brand: { flex: 1, minWidth: 0 },
+  boxPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 7,
+    backgroundColor: Colors.ink,
+    borderRadius: Radius.pill,
+    paddingLeft: 14,
+    paddingRight: 5,
+    height: 40,
     ...Shadow,
   },
-  searchText: {
-    flex: 1,
-    fontFamily: Fonts.sansMedium,
-    fontSize: 12.5,
-    color: Colors.cocoaSoft,
+  boxLabel: { fontFamily: Fonts.sansSemi, fontSize: 13, color: Colors.cream },
+  boxCount: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.pink,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
   },
+  boxCountText: { fontFamily: Fonts.sansBold, fontSize: 12, color: Colors.ink },
   avatar: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: Radius.pill,
     backgroundColor: Colors.white,
     borderWidth: 1,
@@ -115,8 +110,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     ...Shadow,
   },
-  avatarActive: { backgroundColor: Colors.berry, borderColor: Colors.berry },
-  avatarText: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.white },
-  brandRow: { flex: 1, justifyContent: "center" },
-  pressed: { transform: [{ scale: 0.96 }], opacity: 0.92 },
+  avatarActive: { backgroundColor: Colors.raspberry, borderColor: Colors.raspberry },
+  avatarText: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
+  pressed: { transform: [{ scale: 0.95 }], opacity: 0.92 },
 });

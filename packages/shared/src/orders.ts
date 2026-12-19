@@ -171,8 +171,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "delivery",
       deliveryAddress: HOME_ADDRESS,
       items: [
-        { productId: "chocolate-silk", quantity: 1 },
-        { productId: "vanilla-bean", quantity: 2 },
+        { productId: "lotus", quantity: 1 },
+        { productId: "classic", quantity: 2 },
       ],
       fulfillmentOffsetHours: 1,
       createdOffsetHours: -2,
@@ -184,8 +184,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "delivery",
       deliveryAddress: HOME_ADDRESS,
       items: [
-        { productId: "strawberry-cream", quantity: 1 },
-        { productId: "lemon-meringue", quantity: 1 },
+        { productId: "oreo", quantity: 1 },
+        { productId: "almond", quantity: 1 },
       ],
       fulfillmentOffsetHours: 2,
       createdOffsetHours: -1,
@@ -197,8 +197,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "delivery",
       deliveryAddress: { street: "89 Alder St", city: "Portland", zip: "97204" },
       items: [
-        { productId: "salted-caramel", quantity: 2 },
-        { productId: "gingerbread", quantity: 1 },
+        { productId: "lotus", quantity: 2 },
+        { productId: "almond", quantity: 1 },
       ],
       fulfillmentOffsetHours: -22,
       createdOffsetHours: -26,
@@ -209,8 +209,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       customer: { name: "Sam Patel", email: "sam@example.com", phone: "(503) 555-0177" },
       fulfillment: "pickup",
       items: [
-        { productId: "mango-sticky-rice", quantity: 1 },
-        { productId: "coconut-chia", quantity: 1 },
+        { productId: "oreo", quantity: 1 },
+        { productId: "classic", quantity: 1 },
       ],
       fulfillmentOffsetHours: 3,
       createdOffsetHours: -0.25,

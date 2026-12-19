@@ -1,51 +1,64 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter, Pacifico } from "next/font/google";
+import { Archivo, Baloo_2, Inter } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { PageTransition } from "@/components/page-transition";
 import { StoreInitializer } from "@/components/store-initializer";
 import { BAKERY } from "@bakery/shared";
 
-const fraunces = Fraunces({
+const archivo = Archivo({
   subsets: ["latin"],
-  variable: "--font-fraunces",
-  axes: ["SOFT", "WONK"],
+  variable: "--font-archivo",
+  display: "swap",
 });
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
 });
 
-const pacifico = Pacifico({
+const baloo = Baloo_2({
   subsets: ["latin"],
-  weight: "400",
-  variable: "--font-pacifico",
+  variable: "--font-baloo",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: `${BAKERY.name} · ${BAKERY.tagline}`,
+    default: `${BAKERY.name} — Burnt-top pudding, boxed in Portland`,
     template: `%s · ${BAKERY.name}`,
   },
   description:
-    "The Pudding Cult makes small-batch puddings in Portland, Oregon with a brand-new lineup every 10 days. Order delivery or pickup.",
+    "The Pudding Cult bakes burnt-top Basque pudding to order in Portland, Oregon. Build a box of 4, 6 or 12 — Lotus Biscoff, Classic Basque, Oreo or Toasted Almond — and send it straight to the kitchen.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${inter.variable} ${pacifico.variable} h-full antialiased`}
+      className={`${archivo.variable} ${inter.variable} ${baloo.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="flex min-h-full flex-col">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(sessionStorage.getItem('pc-intro-seen')==='1')document.documentElement.classList.add('intro-skip')}catch(e){}",
+          }}
+        />
         <StoreInitializer />
-        <Suspense fallback={<div className="h-24 border-b border-line/70" />}>
+        <Suspense fallback={<div className="h-16 border-b border-ink/10 bg-cream lg:h-[72px]" />}>
           <SiteHeader />
         </Suspense>
         <main className="flex-1">{children}</main>
-        <SiteFooter />
+        <Suspense fallback={<div className="h-48 bg-brown" />}>
+          <SiteFooter />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PageTransition />
+        </Suspense>
       </body>
     </html>
   );

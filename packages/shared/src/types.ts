@@ -1,4 +1,4 @@
-export type CategoryId = "classics" | "chocolate" | "fruit" | "seasonal" | "vegan";
+﻿export type CategoryId = "classics" | "chocolate" | "fruit" | "seasonal" | "vegan";
 
 export interface Category {
   id: CategoryId;
@@ -38,6 +38,9 @@ export interface DeliveryAddress {
   city: string;
   zip: string;
   instructions?: string;
+  /** Pinned map location for delivery. */
+  lat?: number;
+  lng?: number;
 }
 
 export type OrderStatus =
@@ -119,4 +122,72 @@ export interface ShopInfo {
   email: string;
   instagram: string;
   hours: { days: string; hours: string }[];
+}
+
+/* --------------------------- Box builder ---------------------------- */
+
+export type FlavorId = "lotus" | "classic" | "oreo" | "almond";
+/** Back-compat alias: a flavor id. */
+export type PuddingId = FlavorId;
+
+export type ProductFormat = "pudding" | "cookie" | "cinnamon-roll";
+
+export interface Flavor {
+  id: FlavorId;
+  name: string;
+  tagline: string;
+  description: string;
+  allergens: string[];
+  /** Pastel section colour for this flavour. */
+  tint: string;
+  /** Public path to the cut-out pudding photo. */
+  image: string;
+}
+
+/** Back-compat alias. */
+export type Pudding = Flavor;
+
+export interface BoxItem {
+  flavor: FlavorId;
+  format: ProductFormat;
+}
+
+export type BoxSize = 4 | 6 | 12;
+
+export interface BoxSizeInfo {
+  size: BoxSize;
+  name: string;
+  price: number;
+  blurb: string;
+}
+
+export type KitchenStatus = "new" | "baking" | "ready" | "handed_over";
+
+export type PaymentStatus = "unpaid" | "pending" | "paid" | "failed";
+
+export interface BoxOrder {
+  id: string;
+  /** Customer-facing code, e.g. PC-1488. */
+  code: string;
+  createdAt: string;
+  name: string;
+  /** Instagram handle or phone number. */
+  contact: string;
+  note?: string;
+  fulfillment: FulfillmentType;
+  /** e.g. "Tomorrow" or "Sat 20 Dec". */
+  day: string;
+  /** e.g. "12pm - 2pm". */
+  window: string;
+  suburb?: string;
+  size: BoxSize;
+  price: number;
+  /** Items in the box. Old orders may contain bare flavor ids. */
+  slots: Array<BoxItem | FlavorId>;
+  status: KitchenStatus;
+  /** Where the order came from - seed, customer checkout, or the simulate button. */
+  origin?: "seed" | "customer" | "simulated";
+  paymentStatus?: PaymentStatus;
+  paymentId?: string;
+  paymentUrl?: string;
 }

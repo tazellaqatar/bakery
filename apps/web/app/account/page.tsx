@@ -2,14 +2,11 @@ import type { Metadata } from "next";
 import { AccountView } from "@/components/account-view";
 
 export const metadata: Metadata = {
-  title: "Account",
-  description: "Loyalty points and order history.",
+  title: "Cult Card",
+  description:
+    "The Pudding Cult loyalty card — earn a point for every dollar, redeem free pudding, and see your box history.",
 };
 
 export default function AccountPage() {
-  return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
-      <AccountView />
-    </section>
-  );
+  return <AccountView />;
 }

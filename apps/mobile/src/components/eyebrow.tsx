@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Colors, Fonts, Radius } from "@/constants/theme";
 
-/** Microscopic pill tag that sits above headings. */
+/** Microscopic uppercase label that sits above headings. */
 export function Eyebrow({
   children,
   tone = "dark",
@@ -22,18 +22,18 @@ export function Eyebrow({
 const styles = StyleSheet.create({
   pill: {
     alignSelf: "flex-start",
-    backgroundColor: Colors.blush,
+    backgroundColor: Colors.pink,
     borderRadius: Radius.pill,
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  pillLight: { backgroundColor: "rgba(255, 248, 244, 0.18)" },
+  pillLight: { backgroundColor: "rgba(253, 248, 245, 0.12)" },
   text: {
-    fontFamily: Fonts.sansSemi,
+    fontFamily: Fonts.sansBold,
     fontSize: 9.5,
-    letterSpacing: 1.5,
+    letterSpacing: 1.6,
     textTransform: "uppercase",
-    color: Colors.caramel,
+    color: Colors.raspberryInk,
   },
-  textLight: { color: Colors.paper },
+  textLight: { color: Colors.pink },
 });

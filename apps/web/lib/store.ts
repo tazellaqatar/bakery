@@ -3,12 +3,18 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import {
+  nextKitchenStatus,
+  seedKitchenOrders,
   seedOrders,
+  type BoxOrder,
+  type BoxSize,
   type CartLine,
   type Customer,
+  type KitchenStatus,
   type Order,
   type OrderStatus,
   type Product,
+  type PuddingId,
   type StaffMember,
 } from "@bakery/shared";
 
@@ -66,7 +72,7 @@ const DEMO_CUSTOMER: Customer = {
 
 const DEMO_STAFF: StaffMember = {
   name: "Ava Ortiz",
-  email: "staff@crumb.co",
+  email: "staff@puddingcult.example",
   role: "owner",
 };
 
@@ -178,3 +184,131 @@ export function mergeProducts(
     return override ? { ...product, ...override } : product;
   });
 }
+
+/* ----------------------------- Box builder --------------------------- */
+
+function slotsFor(
+  size: BoxSize,
+  existing: (PuddingId | null)[] = []
+): (PuddingId | null)[] {
+  const next = existing.slice(0, size);
+  while (next.length < size) next.push(null);
+  return next;
+}
+
+interface BoxState {
+  size: BoxSize;
+  slots: (PuddingId | null)[];
+  setSize: (size: BoxSize) => void;
+  /** Drops a pudding into the next empty slot. Returns false when the box is full. */
+  fillNext: (id: PuddingId) => boolean;
+  removeAt: (index: number) => void;
+  clear: () => void;
+}
+
+export const useBoxStore = create<BoxState>()(
+  persist(
+    (set, get) => ({
+      size: 6,
+      slots: slotsFor(6),
+      setSize: (size) =>
+        set((state) => ({ size, slots: slotsFor(size, state.slots) })),
+      fillNext: (id) => {
+        const state = get();
+        const index = state.slots.findIndex((slot) => slot === null);
+        if (index === -1) return false;
+        const slots = [...state.slots];
+        slots[index] = id;
+        set({ slots });
+        return true;
+      },
+      removeAt: (index) =>
+        set((state) => {
+          const slots = [...state.slots];
+          slots[index] = null;
+          return { slots };
+        }),
+      clear: () => set((state) => ({ slots: slotsFor(state.size) })),
+    }),
+    { name: "pudding-cult-box" }
+  )
+);
+
+export function filledSlots(slots: (PuddingId | null)[]): number {
+  return slots.filter(Boolean).length;
+}
+
+/* ---------------------------- Kitchen board -------------------------- */
+
+interface KitchenState {
+  orders: BoxOrder[];
+  takingOrders: boolean;
+  seed: () => void;
+  addOrder: (order: BoxOrder) => void;
+  advance: (id: string) => void;
+  setStatus: (id: string, status: KitchenStatus) => void;
+  setTakingOrders: (value: boolean) => void;
+  updateOrder: (id: string, patch: Partial<BoxOrder>) => void;
+}
+
+export const useKitchenStore = create<KitchenState>()(
+  persist(
+    (set) => ({
+      orders: [],
+      takingOrders: true,
+      setTakingOrders: (value) => set({ takingOrders: value }),
+      seed: () =>
+        set((state) => (state.orders.length ? state : { orders: seedKitchenOrders() })),
+      addOrder: (order) => set((state) => ({ orders: [order, ...state.orders] })),
+      advance: (id) =>
+        set((state) => ({
+          orders: state.orders.map((order) =>
+            order.id === id
+              ? { ...order, status: nextKitchenStatus(order.status) }
+              : order
+          ),
+        })),
+      setStatus: (id, status) =>
+        set((state) => ({
+          orders: state.orders.map((order) =>
+            order.id === id ? { ...order, status } : order
+          ),
+        })),
+      updateOrder: (id, patch) =>
+        set((state) => ({
+          orders: state.orders.map((order) =>
+            order.id === id || order.code === id ? { ...order, ...patch } : order
+          ),
+        })),
+    }),
+    { name: "pudding-cult-kitchen" }
+  )
+);
+
+/* ------------------------ Payment settings -------------------------- */
+
+export interface PaymentSettings {
+  myfatoorahApiKey: string;
+  mode: "test" | "live";
+  currencyIso: string;
+}
+
+interface PaymentSettingsState extends PaymentSettings {
+  setMyfatoorahApiKey: (value: string) => void;
+  setMode: (value: "test" | "live") => void;
+  setCurrencyIso: (value: string) => void;
+}
+
+export const usePaymentSettingsStore = create<PaymentSettingsState>()(
+  persist(
+    (set) => ({
+      myfatoorahApiKey: "",
+      mode: "test",
+      currencyIso: "QAR",
+      setMyfatoorahApiKey: (value) => set({ myfatoorahApiKey: value }),
+      setMode: (value) => set({ mode: value }),
+      setCurrencyIso: (value) => set({ currencyIso: value.toUpperCase() }),
+    }),
+    { name: "pudding-cult-payment-settings" }
+  )
+);

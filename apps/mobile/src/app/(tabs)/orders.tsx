@@ -1,296 +1,323 @@
-import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { ACTIVE_STATUSES, formatPrice, type Order } from "@bakery/shared";
-import { Colors, Fonts, Radius, Shadow, Shell } from "@/constants/theme";
-import { formatOrderDate } from "@/lib/drop";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  KITCHEN_META,
+  KITCHEN_STATUSES,
+  formatBoxPrice,
+  formatLabel,
+  normalizeBoxSlots,
+  puddingById,
+  type BoxOrder,
+  type KitchenStatus,
+} from "@bakery/shared";
+import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
+import { useBox } from "@/context/box";
 import { useOrders } from "@/context/orders";
-import { useSession } from "@/context/session";
 import { AppHeader } from "@/components/app-header";
+import { Eyebrow } from "@/components/eyebrow";
 import { PillButton } from "@/components/cta";
-import { OrderStatusLabel } from "@/components/order-status";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
-import { ArrowIcon } from "@/components/icons";
 
-type Tab = "upcoming" | "past";
+const BADGE: Record<KitchenStatus, { bg: string; fg: string }> = {
+  new: { bg: Colors.butter, fg: Colors.ink },
+  baking: { bg: Colors.pink, fg: Colors.ink },
+  ready: { bg: Colors.leafSoft, fg: Colors.leaf },
+  handed_over: { bg: Colors.blush, fg: Colors.inkSoft },
+};
 
-function isUpcoming(order: Order): boolean {
-  return ACTIVE_STATUSES.includes(order.status);
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function OrderCard({ order }: { order: BoxOrder }) {
+  const router = useRouter();
+  const { reorder, showToast } = useBox();
+  const badge = BADGE[order.status];
+  const currentIndex = KITCHEN_STATUSES.indexOf(order.status);
+  const slots = normalizeBoxSlots(order.slots);
+  const counts = Array.from(new Map(slots.map((s) => [`{s.format}:{s.flavor}`, s])).values()).map((item) => ({
+    item,
+    pudding: puddingById(item.flavor),
+    qty: slots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
+  }));
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.code}>{order.code}</Text>
+          <Text style={styles.cardTitle}>
+            {order.size}-box · {formatBoxPrice(order.price)}
+          </Text>
+        </View>
+        <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+          <Text style={[styles.badgeText, { color: badge.fg }]}>
+            {KITCHEN_META[order.status].label}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.cardMeta}>
+        {order.fulfillment === "delivery" ? "Delivery" : "Pick up"}
+        {order.suburb ? ` · ${order.suburb}` : ""} · {order.day}, {order.window}
+      </Text>
+      <Text style={styles.cardWhen}>Sent {formatWhen(order.createdAt)}</Text>
+
+      <View style={styles.chips}>
+        {counts.map(({ pudding, qty }) =>
+          pudding ? (
+            <View key={pudding.id} style={styles.chip}>
+              <Image source={productImage(pudding.id)} style={styles.chipImage} />
+              <Text style={styles.chipText}>
+                {qty}× {pudding.name}
+              </Text>
+            </View>
+          ) : null
+        )}
+      </View>
+
+      <View style={styles.tracker}>
+        {KITCHEN_STATUSES.map((status, index) => {
+          const done = index <= currentIndex;
+          const current = index === currentIndex;
+          return (
+            <View key={status} style={styles.trackStep}>
+              <View
+                style={[
+                  styles.trackDot,
+                  done && styles.trackDotDone,
+                  current && styles.trackDotCurrent,
+                ]}
+              />
+              <Text style={[styles.trackLabel, done && styles.trackLabelDone]}>
+                {KITCHEN_META[status].label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      <PillButton
+        label="Order this box again"
+        variant="outline"
+        small
+        onPress={() => {
+          reorder(order.size, normalizeBoxSlots(order.slots));
+          showToast("Box rebuilt — review it and send when ready.");
+          router.push("/box");
+        }}
+        style={styles.reorder}
+      />
+    </View>
+  );
 }
 
 export default function OrdersScreen() {
   const router = useRouter();
-  const { orders } = useOrders();
-  const { customer } = useSession();
-  const [tab, setTab] = useState<Tab>("upcoming");
-
-  const upcoming = orders
-    .filter(isUpcoming)
-    .sort((a, b) => a.fulfillmentAt.localeCompare(b.fulfillmentAt));
-  const past = orders
-    .filter((order) => !isUpcoming(order))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const list = tab === "upcoming" ? upcoming : past;
-  const orderCount = orders.length;
+  const { orders, myOrders } = useOrders();
+  const openCount = orders.filter((order) => order.status !== "handed_over").length;
 
   return (
     <Screen>
-      <AppHeader variant="brand" />
+      <View style={styles.headerWrap}>
+        <AppHeader />
+      </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Your orders</Text>
-        <Text style={styles.subtitle}>Preorders and past pickups, all in one place.</Text>
+        <Reveal>
+          <Eyebrow>Your boxes</Eyebrow>
+          <Text style={styles.title}>Boxes from this phone.</Text>
+          <Text style={styles.sub}>
+            Every box you send to the kitchen shows up here with its live status. No account
+            needed for that, either.
+          </Text>
 
-        {!customer && orderCount > 0 && (
-          <View style={styles.signInRow}>
-            <Text style={styles.signInText}>Sign in to collect points on every order.</Text>
-            <Pressable onPress={() => router.push("/account")} hitSlop={8}>
-              <Text style={styles.link}>Sign in</Text>
-            </Pressable>
+          <View style={styles.liveStrip}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveText}>
+              {openCount} box{openCount === 1 ? "" : "es"} on the board right now
+            </Text>
           </View>
-        )}
+        </Reveal>
 
-        {/* Upcoming / Past */}
-        <View style={styles.segment}>
-          <Pressable
-            onPress={() => setTab("upcoming")}
-            style={[styles.segmentItem, tab === "upcoming" && styles.segmentItemActive]}
-            accessibilityRole="button"
-            accessibilityLabel={`Upcoming orders, ${upcoming.length}`}
-          >
-            <Text style={[styles.segmentText, tab === "upcoming" && styles.segmentTextActive]}>
-              Upcoming{upcoming.length > 0 ? ` (${upcoming.length})` : ""}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setTab("past")}
-            style={[styles.segmentItem, tab === "past" && styles.segmentItemActive]}
-            accessibilityRole="button"
-            accessibilityLabel={`Past orders, ${past.length}`}
-          >
-            <Text style={[styles.segmentText, tab === "past" && styles.segmentTextActive]}>
-              Past{past.length > 0 ? ` (${past.length})` : ""}
-            </Text>
-          </Pressable>
-        </View>
-
-        {orderCount === 0 ? (
-          <View style={styles.emptyShell}>
-            <View style={styles.emptyCore}>
-              <Text style={styles.emptyTitle}>No orders yet.</Text>
+        {myOrders.length === 0 ? (
+          <Reveal delay={80}>
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>No boxes yet.</Text>
               <Text style={styles.emptyBody}>
-                Preorder from the current drop and pick a time that suits you.
+                Pick a size, fill it with the four, and send it to the kitchen. Your first box
+                will appear here.
               </Text>
               <PillButton
-                small
-                label="Browse the menu"
-                onPress={() => router.push("/menu")}
-                style={{ marginTop: 14 }}
+                label="Build your first box"
+                onPress={() => router.push("/shop")}
+                style={{ marginTop: 16 }}
               />
             </View>
-          </View>
-        ) : list.length === 0 ? (
-          <View style={styles.emptyShell}>
-            <View style={styles.emptyCore}>
-              <Text style={styles.emptyTitle}>
-                {tab === "upcoming" ? "No upcoming orders." : "No past orders yet."}
-              </Text>
-              <Text style={styles.emptyBody}>
-                {tab === "upcoming"
-                  ? "Everything you order ahead of time shows up here."
-                  : "Completed and cancelled orders will collect here."}
-              </Text>
-              {tab === "upcoming" && (
-                <PillButton
-                  small
-                  label="Browse the menu"
-                  onPress={() => router.push("/menu")}
-                  style={{ marginTop: 14 }}
-                />
-              )}
-            </View>
-          </View>
+          </Reveal>
         ) : (
-          list.map((order, index) => {
-            const itemCount = order.items.reduce((sum, entry) => sum + entry.quantity, 0);
-            const thumbs = order.items.slice(0, 3);
-            return (
-              <Reveal key={order.id} delay={index * 55} style={{ marginTop: 14 }}>
-                <View style={styles.cardShell}>
-                  <View style={styles.cardCore}>
-                    <View style={styles.orderTop}>
-                      <OrderStatusLabel status={order.status} />
-                      <Text style={styles.orderDate}>{formatOrderDate(order.createdAt)}</Text>
-                    </View>
-
-                    <View style={styles.orderBody}>
-                      <View style={styles.thumbs}>
-                        {thumbs.map((entry) => {
-                          const image = productImage(entry.productId);
-                          return (
-                            <View key={entry.productId} style={styles.thumb}>
-                              {image ? (
-                                <Image
-                                  source={image}
-                                  style={styles.thumbImage}
-                                  resizeMode="contain"
-                                />
-                              ) : (
-                                <Text style={{ fontSize: 15 }}>🍮</Text>
-                              )}
-                            </View>
-                          );
-                        })}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.orderItems} numberOfLines={2}>
-                          {order.items.map((entry) => `${entry.quantity}× ${entry.name}`).join(" · ")}
-                        </Text>
-                        <Text style={styles.orderMeta} numberOfLines={2}>
-                          {order.id} · {order.fulfillment === "delivery" ? "Delivery" : "Pickup"} ·{" "}
-                          {order.fulfillmentLabel} · {itemCount} item{itemCount === 1 ? "" : "s"}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.orderBottom}>
-                      <Text style={styles.orderTotal}>{formatPrice(order.total)}</Text>
-                      <Pressable
-                        onPress={() =>
-                          router.push({ pathname: "/order/[id]", params: { id: order.id } })
-                        }
-                        hitSlop={6}
-                        style={({ pressed }) => [
-                          styles.viewButton,
-                          pressed && { transform: [{ scale: 0.96 }] },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View order ${order.id}`}
-                      >
-                        <Text style={styles.viewText}>View order</Text>
-                        <ArrowIcon color={Colors.berry} size={11} />
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
+          <View style={styles.list}>
+            {myOrders.map((order, index) => (
+              <Reveal key={order.id} delay={80 + index * 50}>
+                <OrderCard order={order} />
               </Reveal>
-            );
-          })
+            ))}
+          </View>
         )}
+
+        <View style={styles.noteCard}>
+          <Text style={styles.noteTitle}>Payment is handled securely.</Text>
+          <Text style={styles.noteBody}>
+            Pay at checkout with MyFatoorah. Once paid, your box goes straight to the kitchen board.
+          </Text>
+        </View>
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 132 },
+  headerWrap: { backgroundColor: Colors.paper },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 132 },
   title: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 26,
-    color: Colors.cocoa,
-    letterSpacing: -0.4,
-  },
-  subtitle: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.cocoaSoft, marginTop: 4 },
-  signInRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: -1,
+    color: Colors.ink,
     marginTop: 10,
   },
-  signInText: { fontFamily: Fonts.sans, fontSize: 11.5, color: Colors.cocoaSoft },
-  link: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.berry },
-
-  segment: {
+  sub: {
+    fontFamily: Fonts.sans,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: Colors.inkSoft,
+    marginTop: 8,
+  },
+  liveStrip: {
     flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    alignSelf: "flex-start",
+    marginTop: 14,
     backgroundColor: Colors.white,
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Colors.line,
-    padding: 4,
-    gap: 4,
-    marginTop: 16,
-    ...Shadow,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
   },
-  segmentItem: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 9,
-    borderRadius: Radius.pill,
-  },
-  segmentItemActive: { backgroundColor: Colors.berry },
-  segmentText: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.cocoaSoft },
-  segmentTextActive: { fontFamily: Fonts.sansSemi, color: Colors.white },
+  liveDot: { width: 7, height: 7, borderRadius: 999, backgroundColor: Colors.leaf },
+  liveText: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.ink },
 
-  cardShell: {
-    backgroundColor: Colors.blushSoft,
+  emptyCard: {
+    marginTop: 22,
+    backgroundColor: Colors.white,
     borderRadius: 28,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: "rgba(194, 56, 95, 0.07)",
-  },
-  cardCore: { backgroundColor: Colors.white, borderRadius: 24, padding: 13, ...Shadow },
-  orderTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  orderDate: { fontFamily: Fonts.sans, fontSize: 10.5, color: Colors.cocoaFaint },
-  orderBody: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 10 },
-  thumbs: { flexDirection: "row", gap: 5 },
-  thumb: {
-    width: 44,
-    height: 44,
-    backgroundColor: Colors.paper,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  thumbImage: { width: "100%", height: "100%" },
-  orderItems: {
-    fontFamily: Fonts.sansSemi,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.cocoa,
-  },
-  orderMeta: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.cocoaSoft, marginTop: 3 },
-  orderBottom: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 11,
-  },
-  orderTotal: { fontFamily: Fonts.sansHeavy, fontSize: 16, color: Colors.cocoa },
-  viewButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: Colors.paper,
     borderWidth: 1,
     borderColor: Colors.line,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    padding: 20,
+    ...Shadow,
   },
-  viewText: { fontFamily: Fonts.sansSemi, fontSize: 10.5, color: Colors.berry },
-  viewArrow: { fontSize: 11, color: Colors.berry },
-
-  emptyShell: {
-    ...Shell,
-    borderRadius: 30,
-    backgroundColor: Colors.blushSoft,
-    marginTop: 14,
-  },
-  emptyCore: { backgroundColor: Colors.white, borderRadius: 26, padding: 20, alignItems: "center" },
-  emptyTitle: { fontFamily: Fonts.sansBold, fontSize: 16.5, color: Colors.cocoa },
+  emptyTitle: { fontFamily: Fonts.display, fontSize: 22, letterSpacing: -0.6, color: Colors.ink },
   emptyBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.inkSoft,
+    marginTop: 6,
+  },
+
+  list: { gap: 12, marginTop: 20 },
+  card: {
+    backgroundColor: Colors.white,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    padding: 16,
+    ...Shadow,
+  },
+  cardHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+  code: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.5,
+    color: Colors.raspberryInk,
+  },
+  cardTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: -0.5,
+    color: Colors.ink,
+    marginTop: 3,
+  },
+  badge: { borderRadius: Radius.pill, paddingHorizontal: 11, paddingVertical: 5 },
+  badgeText: { fontFamily: Fonts.sansBold, fontSize: 11 },
+  cardMeta: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 12.5,
+    color: Colors.ink,
+    marginTop: 8,
+  },
+  cardWhen: { fontFamily: Fonts.sans, fontSize: 11, color: Colors.inkFaint, marginTop: 2 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.blush,
+    borderRadius: Radius.pill,
+    paddingVertical: 3,
+    paddingLeft: 3,
+    paddingRight: 10,
+  },
+  chipImage: { width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.cream },
+  chipText: { fontFamily: Fonts.sansSemi, fontSize: 10.5, color: Colors.ink },
+  tracker: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 16,
+    paddingTop: 13,
+    borderTopWidth: 1,
+    borderTopColor: Colors.line,
+  },
+  trackStep: { flex: 1, alignItems: "center", gap: 5 },
+  trackDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.blush,
+    borderWidth: 1.5,
+    borderColor: Colors.line,
+  },
+  trackDotDone: { backgroundColor: Colors.pink, borderColor: Colors.pink },
+  trackDotCurrent: { backgroundColor: Colors.raspberry, borderColor: Colors.ink },
+  trackLabel: { fontFamily: Fonts.sansMedium, fontSize: 9, color: Colors.inkFaint },
+  trackLabelDone: { fontFamily: Fonts.sansSemi, color: Colors.ink },
+  reorder: { alignSelf: "flex-start", marginTop: 14 },
+
+  noteCard: {
+    marginTop: 18,
+    backgroundColor: Colors.blush,
+    borderRadius: 24,
+    padding: 16,
+  },
+  noteTitle: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
+  noteBody: {
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 18,
-    color: Colors.cocoaSoft,
-    textAlign: "center",
-    marginTop: 5,
+    color: Colors.inkSoft,
+    marginTop: 4,
   },
 });
+

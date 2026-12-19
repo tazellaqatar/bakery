@@ -1,0 +1,431 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  BOX_SIZES,
+  PUDDINGS,
+  boxPrice,
+  formatBoxPrice,
+  puddingById,
+  type BoxSize,
+  type Pudding,
+  type PuddingId,
+} from "@bakery/shared";
+import { filledSlots, useBoxStore } from "@/lib/store";
+import { useHydrated } from "@/lib/use-hydrated";
+import { CheckoutModal } from "@/components/shop/checkout-modal";
+
+interface RectSnapshot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface FlyState {
+  id: number;
+  src: string;
+  from: RectSnapshot;
+  to: RectSnapshot;
+}
+
+function snapshot(rect: DOMRect): RectSnapshot {
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
+export function BoxBuilder() {
+  const hydrated = useHydrated();
+  const size = useBoxStore((state) => state.size);
+  const slots = useBoxStore((state) => state.slots);
+  const setSize = useBoxStore((state) => state.setSize);
+  const fillNext = useBoxStore((state) => state.fillNext);
+  const removeAt = useBoxStore((state) => state.removeAt);
+
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [fly, setFly] = useState<FlyState | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const flyCounter = useRef(0);
+  const flyRef = useRef<HTMLImageElement | null>(null);
+  const slotRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  // Apply ?size=4|6|12 (e.g. from the home SHOP cards).
+  useEffect(() => {
+    const raw = Number(new URLSearchParams(window.location.search).get("size"));
+    if (raw === 4 || raw === 6 || raw === 12) setSize(raw);
+  }, [setSize]);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    },
+    []
+  );
+
+  // Fly the tapped pudding across the page into its slot.
+  useEffect(() => {
+    if (!fly) return;
+    const element = flyRef.current;
+    if (!element || typeof element.animate !== "function") {
+      setFly(null);
+      return;
+    }
+    const dx = fly.to.left - fly.from.left;
+    const dy = fly.to.top - fly.from.top;
+    const scale = fly.to.width / fly.from.width;
+    const animation = element.animate(
+      [
+        { transform: "translate(0px, 0px) scale(1)" },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+      ],
+      {
+        duration: 540,
+        easing: "cubic-bezier(0.2, 0.75, 0.25, 1)",
+        fill: "forwards",
+      }
+    );
+    let cancelled = false;
+    animation.onfinish = () => {
+      if (!cancelled) setFly(null);
+    };
+    return () => {
+      cancelled = true;
+      animation.cancel();
+    };
+  }, [fly]);
+
+  const openCheckout = useCallback(() => setCheckoutOpen(true), []);
+  const closeCheckout = useCallback(() => setCheckoutOpen(false), []);
+
+  if (!hydrated) {
+    return (
+      <div aria-busy="true">
+        <section className="bg-pink">
+          <div className="wrap pb-12 pt-14">
+            <div className="h-4 w-28 animate-pulse rounded-full bg-ink/10" />
+            <div className="mt-5 h-16 w-80 max-w-full animate-pulse rounded-2xl bg-ink/10" />
+            <div className="mt-4 h-5 w-full max-w-md animate-pulse rounded-full bg-ink/10" />
+          </div>
+        </section>
+        <section className="bg-cream py-12">
+          <div className="wrap grid gap-8 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <div className="h-[380px] animate-pulse rounded-[28px] bg-brown/15" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="aspect-[5/4] animate-pulse rounded-[28px] bg-ink/10" />
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  const filled = filledSlots(slots);
+  const remaining = size - filled;
+  const price = boxPrice(size);
+
+  const showToast = (message: string) => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+  };
+
+  const handleSize = (next: BoxSize) => {
+    if (next === size) return;
+    const removed = slots.slice(next).filter(Boolean).length;
+    setSize(next);
+    if (removed > 0) {
+      showToast(
+        `Switched to the ${next}-box — ${removed} pudding${removed === 1 ? "" : "s"} came back out.`
+      );
+    } else if (next > size) {
+      showToast(`Room for ${next - filled} more — keep tapping.`);
+    }
+  };
+
+  const addPudding = (pudding: Pudding, event: React.MouseEvent<HTMLButtonElement>) => {
+    const emptyIndex = slots.findIndex((slot) => slot === null);
+    if (emptyIndex === -1) {
+      showToast(`Your ${size}-box is full — tap a filled slot to swap one out, or size up.`);
+      return;
+    }
+
+    const target = slotRefs.current[emptyIndex];
+    const image = event.currentTarget.querySelector("img");
+    if (target && image) {
+      flyCounter.current += 1;
+      setFly({
+        id: flyCounter.current,
+        src: pudding.image,
+        from: snapshot(image.getBoundingClientRect()),
+        to: snapshot(target.getBoundingClientRect()),
+      });
+    }
+
+    fillNext(pudding.id);
+    showToast(`${pudding.name} flew into slot ${emptyIndex + 1}.`);
+  };
+
+  const removeSlot = (index: number, puddingId: PuddingId | null) => {
+    if (!puddingId) return;
+    removeAt(index);
+    showToast(`${puddingById(puddingId).name} taken back out of slot ${index + 1}.`);
+  };
+
+  return (
+    <>
+      {/* Hero */}
+      <section className="bg-pink">
+        <div className="wrap grid gap-8 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.25fr_0.75fr] lg:items-end lg:pb-12 lg:pt-16">
+          <div>
+            <p className="micro text-raspberry-ink">Build your box</p>
+            <h1 className="display mt-3 text-[clamp(2.35rem,6.8vw,6rem)] text-ink">
+              Build your box.
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/75 sm:text-lg">
+              Pick a size, then tap the flavours in. Mix and match, or all of one — we bake it for
+              the day you choose.
+            </p>
+          </div>
+
+          <div className="rounded-[26px] bg-cream/75 p-5 backdrop-blur-sm sm:p-6">
+            <p className="micro text-ink/45">Three sizes, one flat price</p>
+            <dl className="mt-3 divide-y divide-ink/10">
+              {BOX_SIZES.map((box) => (
+                <div key={box.size} className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt>
+                    <span className="block text-sm font-bold text-ink">{box.name}</span>
+                    <span className="text-xs text-ink-soft">{box.size} puddings</span>
+                  </dt>
+                  <dd className="display text-xl text-ink">
+                    {box.size} for {formatBoxPrice(box.price)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      {/* Builder */}
+      <section className="bg-cream pb-24 pt-8 sm:pt-10 lg:pb-28 lg:pt-14">
+        <div className="wrap grid gap-6 lg:grid-cols-[350px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[380px_minmax(0,1fr)]">
+          {/* Box card — fixed side panel on desktop, sticky follower on mobile */}
+          <aside className="sticky top-[68px] z-30 self-start lg:top-24">
+            <div className="rounded-[28px] bg-brown p-4 text-cream shadow-[0_24px_55px_rgba(68,39,33,0.26)] sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="micro text-pink/65">Choose your box</p>
+                <span className="rounded-full bg-cream/10 px-2.5 py-1 text-[11px] font-bold text-cream/70">
+                  {formatBoxPrice(price)} · {size} puddings
+                </span>
+              </div>
+              <h2 className="display mt-1.5 text-2xl sm:text-[2rem]">Your box</h2>
+
+              {/* Size toggles */}
+              <div className="mt-3.5 grid grid-cols-3 gap-2 sm:mt-4">
+                {BOX_SIZES.map((box) => {
+                  const active = box.size === size;
+                  return (
+                    <button
+                      key={box.size}
+                      type="button"
+                      onClick={() => handleSize(box.size)}
+                      aria-pressed={active}
+                      className={`flex items-center justify-center gap-2 rounded-2xl px-2 py-2.5 transition-all duration-200 sm:flex-col sm:gap-0.5 sm:py-3 ${
+                        active
+                          ? "bg-pink text-ink shadow-[0_8px_20px_rgba(0,0,0,0.22)]"
+                          : "bg-cream/[0.07] text-cream/75 hover:bg-cream/[0.13]"
+                      }`}
+                    >
+                      <span className="display text-xl leading-none sm:text-2xl">{box.size}</span>
+                      <span
+                        className={`text-xs font-bold ${
+                          active ? "text-raspberry-ink" : "text-cream/55"
+                        }`}
+                      >
+                        {formatBoxPrice(box.price)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex items-center justify-between sm:mt-5">
+                <span className="text-sm font-semibold text-cream/75">Fill it</span>
+                <span className="text-sm font-semibold text-cream/75">
+                  <span className="display text-xl text-pink">{filled}</span> of {size}
+                </span>
+              </div>
+
+              {/* Slots: scrolling strip on mobile, grid on desktop */}
+              <div
+                className="no-scrollbar -mx-1 mt-2.5 flex gap-2 overflow-x-auto px-1 pb-1 sm:mt-3 lg:mx-0 lg:grid lg:gap-2.5 lg:overflow-visible lg:px-0 lg:pb-0"
+                style={{
+                  gridTemplateColumns: `repeat(${size === 6 ? 3 : 4}, minmax(0, 1fr))`,
+                }}
+              >
+                {slots.map((slot, index) => {
+                  const pudding = slot ? puddingById(slot) : null;
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      ref={(element) => {
+                        slotRefs.current[index] = element;
+                      }}
+                      onClick={() => removeSlot(index, slot)}
+                      aria-label={
+                        pudding
+                          ? `Remove ${pudding.name} from slot ${index + 1}`
+                          : `Empty slot ${index + 1}`
+                      }
+                      className={`relative aspect-square w-12 shrink-0 overflow-hidden rounded-[14px] transition-all duration-200 lg:w-auto lg:rounded-2xl ${
+                        pudding
+                          ? "slot-pop bg-pink shadow-[0_8px_18px_rgba(0,0,0,0.28)] hover:scale-[1.04]"
+                          : "border-2 border-dashed border-cream/25 text-cream/35 hover:border-pink/60"
+                      }`}
+                    >
+                      {pudding ? (
+                        <>
+                          <Image
+                            src={pudding.image}
+                            alt=""
+                            fill
+                            sizes="96px"
+                            className="object-cover"
+                          />
+                          <span className="absolute left-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-ink/80 text-[9px] font-bold text-cream">
+                            {index + 1}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="grid h-full w-full place-items-center text-sm font-bold">
+                          {index + 1}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="mt-2.5 hidden text-xs leading-relaxed text-cream/45 sm:block">
+                {remaining === 0
+                  ? "Box full — ready when you are. Tap a filled slot to take it out."
+                  : `${remaining} slot${remaining === 1 ? "" : "s"} to go. Tap a filled slot to take it out.`}
+              </p>
+
+              <button
+                type="button"
+                disabled={remaining !== 0}
+                onClick={openCheckout}
+                className="btn btn-raspberry mt-3.5 w-full sm:mt-5"
+              >
+                {remaining === 0
+                  ? "Send to the kitchen →"
+                  : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
+              </button>
+              <p className="mt-2.5 hidden text-center text-[11px] leading-relaxed text-cream/40 sm:block">
+                No account, no card. Payment stays in DMs.
+              </p>
+            </div>
+          </aside>
+
+          {/* Flavour grid */}
+          <div>
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="micro text-raspberry-ink">Pick your flavours</p>
+                <h2 className="display mt-2 text-[clamp(1.8rem,3.2vw,2.5rem)] text-ink">
+                  Tap one. It flies in.
+                </h2>
+              </div>
+              <p className="max-w-[230px] text-xs leading-relaxed text-ink-soft">
+                Each tap drops into the next empty slot. Mix all four, or fill it with just one.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              {PUDDINGS.map((pudding, index) => (
+                <button
+                  key={pudding.id}
+                  type="button"
+                  onClick={(event) => addPudding(pudding, event)}
+                  className="group relative overflow-hidden rounded-[26px] p-4 text-left transition-transform duration-300 hover:-translate-y-1 active:scale-[0.985] sm:rounded-[28px] sm:p-6 xl:col-span-2"
+                  style={{ backgroundColor: pudding.tint }}
+                >
+                  <span className="micro absolute left-4 top-4 text-ink/45 sm:left-6 sm:top-6">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-cream/75 px-3 py-1.5 text-xs font-bold text-ink transition-colors group-hover:bg-ink group-hover:text-cream sm:right-6 sm:top-6">
+                    + Add
+                  </span>
+
+                  <div className="pointer-events-none mx-auto mt-3 aspect-square w-[78%] max-w-[220px] sm:mt-4 xl:max-w-[200px]">
+                    <Image
+                      src={pudding.image}
+                      alt={`${pudding.name} pudding, seen from above`}
+                      width={800}
+                      height={800}
+                      className="h-full w-full rounded-full object-cover shadow-[0_22px_44px_rgba(61,35,29,0.24)] transition-transform duration-500 group-hover:rotate-3 group-hover:scale-105"
+                    />
+                  </div>
+
+                  <div className="mt-3 sm:mt-4">
+                    <h3 className="display text-[1.45rem] leading-none text-ink sm:text-[1.75rem] xl:text-[1.9rem]">
+                      {pudding.name}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-ink/65">{pudding.tagline}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-5 text-xs leading-relaxed text-ink-soft">
+              Allergens: Lotus — milk, egg, wheat, soy · Classic Basque — milk, egg · Oreo — milk,
+              egg, wheat, soy · Toasted Almond — milk, egg, nuts. Tell us about allergies in your
+              note and we&apos;ll take care of it.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Flying pudding clone */}
+      {fly ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={fly.id}
+          ref={flyRef}
+          src={fly.src}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none fixed z-[70] rounded-full object-cover shadow-[0_22px_40px_rgba(61,35,29,0.35)]"
+          style={{
+            left: `${fly.from.left}px`,
+            top: `${fly.from.top}px`,
+            width: `${fly.from.width}px`,
+            height: `${fly.from.height}px`,
+          }}
+        />
+      ) : null}
+
+      {/* Toast */}
+      <div
+        role="status"
+        aria-live="polite"
+        className={`pointer-events-none fixed inset-x-0 bottom-6 z-[85] flex justify-center px-4 transition-all duration-300 ${
+          toast ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+        }`}
+      >
+        {toast ? (
+          <div className="rounded-full bg-ink px-5 py-3 text-center text-sm font-semibold text-cream shadow-[0_18px_40px_rgba(61,35,29,0.35)]">
+            {toast}
+          </div>
+        ) : null}
+      </div>
+
+      <CheckoutModal open={checkoutOpen} onClose={closeCheckout} />
+    </>
+  );
+}

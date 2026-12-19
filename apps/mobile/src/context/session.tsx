@@ -1,7 +1,9 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -14,6 +16,8 @@ export interface SignUpInput {
   phone: string;
   address: DeliveryAddress;
 }
+
+const SESSION_STORAGE_KEY = "pudding-cult/mobile-session";
 
 const DEMO_CUSTOMER: Customer = {
   name: "Maya Chen",
@@ -33,6 +37,7 @@ const DEMO_CUSTOMER: Customer = {
 };
 
 interface SessionContextValue {
+  ready: boolean;
   customer: Customer | null;
   signIn: (email: string, name?: string) => void;
   signUp: (input: SignUpInput) => string | null;
@@ -48,6 +53,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [DEMO_CUSTOMER.email]: DEMO_CUSTOMER,
   });
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const [ready, setReady] = useState(false);
+
+  // Restore the Cult Card once on startup.
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(SESSION_STORAGE_KEY)
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        try {
+          const parsed = JSON.parse(raw) as {
+            accounts?: Record<string, Customer>;
+            customer?: Customer | null;
+          };
+          if (parsed.accounts && typeof parsed.accounts === "object") {
+            setAccounts((current) => ({ ...current, ...parsed.accounts, [DEMO_CUSTOMER.email]: parsed.accounts?.[DEMO_CUSTOMER.email] ?? DEMO_CUSTOMER }));
+          }
+          if (parsed.customer) setCustomer(parsed.customer);
+        } catch {
+          // Corrupt data: start signed out.
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ accounts, customer })).catch(() => {});
+  }, [accounts, customer, ready]);
 
   const signIn = useCallback(
     (email: string, name?: string) => {
@@ -98,7 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const addPoints = useCallback(
     (points: number) => {
       if (!customer) return;
-      const next = { ...customer, points: customer.points + points };
+      const next = { ...customer, points: Math.max(0, customer.points + points) };
       setCustomer(next);
       setAccounts((current) => ({ ...current, [next.email]: next }));
     },
@@ -116,8 +154,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ customer, signIn, signUp, signOut, addPoints, addAddress }),
-    [customer, signIn, signUp, signOut, addPoints, addAddress]
+    () => ({ ready, customer, signIn, signUp, signOut, addPoints, addAddress }),
+    [ready, customer, signIn, signUp, signOut, addPoints, addAddress]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

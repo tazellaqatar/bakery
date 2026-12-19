@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
 import { HERO_IMAGE } from "@/lib/product-images";
 
-const LOGO = require("../../assets/images/logo.png");
+const LOGO_BADGE = require("../../assets/images/logo-badge.png");
 
-/** Brand splash: berry field, round mark, bowl resting on a cream table. */
+/** Brand splash: pink field, round badge + wordmark, pudding resting on a brown table. */
 export function SplashOverlay({ ready = true }: { ready?: boolean }) {
-  const opacity = useRef(new Animated.Value(1)).current;
+  const [opacity] = useState(() => new Animated.Value(1));
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -19,7 +19,7 @@ export function SplashOverlay({ ready = true }: { ready?: boolean }) {
         easing: Easing.bezier(0.32, 0.72, 0, 1),
         useNativeDriver: true,
       }).start(() => setVisible(false));
-    }, 1100);
+    }, 1000);
     return () => clearTimeout(timer);
   }, [ready, opacity]);
 
@@ -31,10 +31,9 @@ export function SplashOverlay({ ready = true }: { ready?: boolean }) {
       <View style={styles.glowTwo} />
 
       <View style={styles.brandWrap}>
-        <View style={styles.logoTile}>
-          <Image source={LOGO} style={styles.logo} resizeMode="contain" />
-        </View>
-        <Text style={styles.tagline}>Small batch · Portland, Oregon</Text>
+        <Image source={LOGO_BADGE} style={styles.badge} resizeMode="contain" />
+        <Text style={styles.wordmark}>pudding cult</Text>
+        <Text style={styles.tagline}>Burnt top · Molten middle · Portland, OR</Text>
       </View>
 
       <View style={styles.table} />
@@ -50,7 +49,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: Colors.berry,
+    backgroundColor: Colors.pink,
     overflow: "hidden",
     zIndex: 100,
   },
@@ -59,7 +58,7 @@ const styles = StyleSheet.create({
     width: 320,
     height: 320,
     borderRadius: 160,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    backgroundColor: "rgba(255,255,255,0.28)",
     top: -120,
     right: -110,
   },
@@ -68,51 +67,48 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: 120,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: "rgba(236,129,187,0.35)",
     top: 120,
     left: -130,
   },
   brandWrap: {
     position: "absolute",
-    top: "31%",
+    top: "22%",
     left: 0,
     right: 0,
     alignItems: "center",
   },
-  logoTile: {
-    backgroundColor: "#fbf0e2",
-    borderRadius: 30,
-    paddingHorizontal: 22,
-    paddingVertical: 18,
-    marginBottom: 14,
-  },
-  logo: {
-    width: 164,
-    height: 149,
+  badge: { width: 128, height: 128, marginBottom: 4 },
+  wordmark: {
+    fontFamily: Fonts.logo,
+    fontSize: 42,
+    lineHeight: 46,
+    letterSpacing: -1.4,
+    color: Colors.ink,
   },
   tagline: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 10.5,
-    letterSpacing: 1.6,
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.8,
     textTransform: "uppercase",
-    color: "rgba(255,248,244,0.82)",
-    marginTop: 7,
+    color: Colors.raspberryInk,
+    marginTop: 10,
   },
   table: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    height: 104,
-    backgroundColor: Colors.cream,
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    height: 150,
+    backgroundColor: Colors.brown,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
   },
   hero: {
     position: "absolute",
-    bottom: 42,
+    bottom: 62,
     alignSelf: "center",
-    width: 330,
-    height: 330,
+    width: 250,
+    height: 250,
   },
 });

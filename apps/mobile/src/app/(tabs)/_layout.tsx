@@ -2,38 +2,39 @@ import { Tabs, usePathname, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, Fonts, Radius, Shadow, ShadowStrong } from "@/constants/theme";
-import { useCart } from "@/context/cart";
+import { useBox } from "@/context/box";
 import { CartIcon, GridIcon, HomeIcon, OrdersIcon, UserIcon } from "@/components/icons";
 
-type IconName = "home" | "menu" | "orders" | "account";
+type IconName = "home" | "shop" | "orders" | "account";
+type TabHref = "/" | "/shop" | "/orders" | "/account";
 
-const LEFT_TABS: { href: "/" | "/menu"; label: string; icon: IconName }[] = [
+const LEFT_TABS: { href: TabHref; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
-  { href: "/menu", label: "Menu", icon: "menu" },
+  { href: "/shop", label: "Shop", icon: "shop" },
 ];
 
-const RIGHT_TABS: { href: "/orders" | "/account"; label: string; icon: IconName }[] = [
-  { href: "/orders", label: "Orders", icon: "orders" },
-  { href: "/account", label: "Account", icon: "account" },
+const RIGHT_TABS: { href: TabHref; label: string; icon: IconName }[] = [
+  { href: "/orders", label: "Boxes", icon: "orders" },
+  { href: "/account", label: "Card", icon: "account" },
 ];
 
 function TabIcon({ name, color }: { name: IconName; color: string }) {
-  if (name === "home") return <HomeIcon color={color} size={22} />;
-  if (name === "menu") return <GridIcon color={color} size={22} />;
-  if (name === "orders") return <OrdersIcon color={color} size={22} />;
-  return <UserIcon color={color} size={22} />;
+  if (name === "home") return <HomeIcon color={color} size={21} />;
+  if (name === "shop") return <GridIcon color={color} size={21} />;
+  if (name === "orders") return <OrdersIcon color={color} size={21} />;
+  return <UserIcon color={color} size={21} />;
 }
 
 function TabBar() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
-  const { count } = useCart();
+  const { count } = useBox();
 
-  const isActive = (href: string) =>
+  const isActive = (href: TabHref) =>
     href === "/" ? pathname === "/" || pathname === "/index" : pathname.startsWith(href);
 
-  const renderTab = (tab: { href: "/" | "/menu" | "/orders" | "/account"; label: string; icon: IconName }) => {
+  const renderTab = (tab: { href: TabHref; label: string; icon: IconName }) => {
     const active = isActive(tab.href);
     return (
       <Pressable
@@ -44,29 +45,29 @@ function TabBar() {
         accessibilityLabel={tab.label}
         accessibilityState={{ selected: active }}
       >
-        <TabIcon name={tab.icon} color={active ? Colors.berry : Colors.cocoaSoft} />
-        <View style={[styles.dot, active && styles.dotActive]} />
+        <TabIcon name={tab.icon} color={active ? Colors.ink : Colors.inkFaint} />
+        <Text style={[styles.itemLabel, active && styles.itemLabelActive]}>{tab.label}</Text>
       </Pressable>
     );
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom, height: 66 + insets.bottom }]}>
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8), height: 70 + insets.bottom }]}>
       {LEFT_TABS.map(renderTab)}
 
       <View style={styles.fabSlot}>
         <Pressable
-          onPress={() => router.push("/bag")}
+          onPress={() => router.push("/box")}
           style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
           accessibilityRole="button"
-          accessibilityLabel={`Open bag, ${count} item${count === 1 ? "" : "s"}`}
+          accessibilityLabel={`Open your box, ${count} pudding${count === 1 ? "" : "s"}`}
         >
-          <CartIcon color={Colors.white} size={21} />
-          {count > 0 && (
+          <CartIcon color={Colors.pink} size={22} />
+          {count > 0 ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{count}</Text>
             </View>
-          )}
+          ) : null}
         </Pressable>
       </View>
 
@@ -82,9 +83,9 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: Colors.paper } }}
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu" }} />
-      <Tabs.Screen name="orders" options={{ title: "Orders" }} />
-      <Tabs.Screen name="account" options={{ title: "Account" }} />
+      <Tabs.Screen name="shop" options={{ title: "Shop" }} />
+      <Tabs.Screen name="orders" options={{ title: "Boxes" }} />
+      <Tabs.Screen name="account" options={{ title: "Cult Card" }} />
     </Tabs>
   );
 }
@@ -96,32 +97,30 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    paddingHorizontal: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.line,
+    paddingHorizontal: 8,
+    paddingTop: 8,
     ...Shadow,
   },
   item: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    paddingVertical: 6,
+    gap: 4,
+    paddingVertical: 4,
   },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: Radius.pill,
-    backgroundColor: "transparent",
-  },
-  dotActive: { backgroundColor: Colors.berry },
+  itemLabel: { fontFamily: Fonts.sansSemi, fontSize: 10, color: Colors.inkFaint },
+  itemLabelActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
   fabSlot: { flex: 1, alignItems: "center", justifyContent: "center" },
   fab: {
     width: 58,
     height: 58,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.berry,
+    backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -34,
+    marginTop: -36,
     borderWidth: 4,
     borderColor: Colors.white,
     ...ShadowStrong,
@@ -129,17 +128,17 @@ const styles = StyleSheet.create({
   fabPressed: { transform: [{ scale: 0.94 }] },
   badge: {
     position: "absolute",
-    top: -4,
-    right: -4,
-    minWidth: 19,
-    height: 19,
+    top: -3,
+    right: -3,
+    minWidth: 20,
+    height: 20,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.paper,
+    backgroundColor: Colors.raspberry,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 5,
-    borderWidth: 1,
-    borderColor: Colors.blush,
+    borderWidth: 2,
+    borderColor: Colors.white,
   },
-  badgeText: { fontFamily: Fonts.sansBold, fontSize: 9.5, color: Colors.caramelDark },
+  badgeText: { fontFamily: Fonts.sansBold, fontSize: 9.5, color: Colors.ink },
 });

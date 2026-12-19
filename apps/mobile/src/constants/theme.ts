@@ -1,32 +1,30 @@
 import { Platform } from "react-native";
 
-/** Brand palette shared with the website. */
+/** Brand palette shared with the website (pink / cream / brown). */
 export const Colors = {
   // Page + surfaces
-  paper: "#fff8f4",
-  cream: "#fbece7",
-  blush: "#fbdcd9",
-  blushSoft: "#fdeeeb",
-  line: "#f1d9d3",
-  // Ink + brand
-  cocoa: "#3f1029",
-  cocoaSoft: "#7c4a62",
-  cocoaFaint: "#a4808f",
-  caramel: "#a62b5b",
-  caramelDark: "#7e1c46",
-  berry: "#c2385f",
-  berrySoft: "#d96683",
-  pistachio: "#7a8450",
-  gold: "#e8b04a",
-  star: "#f2a33a",
+  paper: "#fdf8f5",
+  cream: "#fdf8f5",
   white: "#ffffff",
+  pink: "#eeb7d6",
+  pinkDeep: "#e39bc6",
+  pinkSoft: "#f8dcea",
+  blush: "#f6e4ec",
+  line: "#ecdcd5",
+  // Ink + brand
+  brown: "#442721",
+  ink: "#3d231d",
+  inkSoft: "#7a5a50",
+  inkFaint: "#a99288",
+  raspberry: "#ec81bb",
+  raspberryDeep: "#a2436c",
+  raspberryInk: "#7d2c50",
+  leaf: "#2f9e44",
+  leafSoft: "#dff3e3",
+  butter: "#f5e0b5",
   // Status
-  success: "#2f7d4f",
   danger: "#b3261e",
   amber: "#b45309",
-  violet: "#6d28d9",
-  sky: "#0369a1",
-  neutral: "#57534e",
 } as const;
 
 export const Spacing = {
@@ -49,45 +47,44 @@ export const Radius = {
 /**
  * Loaded in app/_layout.tsx. Each weight is its own family so Android and iOS
  * pick the exact file (custom fonts ignore fontWeight).
- * Plus Jakarta Sans: geometric, warm and highly readable.
+ * Archivo = tight grotesque display, Inter = body, Baloo 2 = rounded wordmark.
  */
 export const Fonts = {
-  display: "PlusJakartaSans_700",
-  displayMedium: "PlusJakartaSans_600",
-  displayBold: "PlusJakartaSans_800",
-  displayItalic: "PlusJakartaSans_700",
-  sans: "PlusJakartaSans_400",
-  sansMedium: "PlusJakartaSans_500",
-  sansSemi: "PlusJakartaSans_600",
-  sansBold: "PlusJakartaSans_700",
-  sansHeavy: "PlusJakartaSans_800",
-  /** Official wordmark face (Bagel Fat One). */
-  logo: "BagelFatOne_400",
+  display: "Archivo_800ExtraBold",
+  displayBlack: "Archivo_900Black",
+  displayBold: "Archivo_700Bold",
+  displaySemi: "Archivo_600SemiBold",
+  sans: "Inter_400Regular",
+  sansMedium: "Inter_500Medium",
+  sansSemi: "Inter_600SemiBold",
+  sansBold: "Inter_700Bold",
+  /** Rounded wordmark face (Baloo 2 ExtraBold). */
+  logo: "Baloo2_800ExtraBold",
 } as const;
 
-/** Very soft, berry-tinted ambient shadows. Never harsh or dark. */
+/** Soft, brown-tinted ambient shadows. */
 export const Shadow = Platform.select({
   ios: {
-    shadowColor: "#a62b5b",
+    shadowColor: "#3d231d",
     shadowOpacity: 0.1,
-    shadowRadius: 18,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
   },
   android: { elevation: 3 },
   default: {
-    boxShadow: "0 14px 34px rgba(166, 43, 91, 0.10), 0 2px 6px rgba(166, 43, 91, 0.04)",
+    boxShadow: "0 14px 34px rgba(61, 35, 29, 0.10), 0 2px 6px rgba(61, 35, 29, 0.04)",
   } as object,
 }) as object;
 
 export const ShadowStrong = Platform.select({
   ios: {
-    shadowColor: "#a62b5b",
-    shadowOpacity: 0.2,
+    shadowColor: "#3d231d",
+    shadowOpacity: 0.22,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
   },
   android: { elevation: 6 },
-  default: { boxShadow: "0 12px 26px rgba(166, 43, 91, 0.24)" } as object,
+  default: { boxShadow: "0 12px 26px rgba(61, 35, 29, 0.24)" } as object,
 }) as object;
 
 /** Shared white card style. */
@@ -99,15 +96,28 @@ export const Card = {
 
 /** Outer shell for double-bezel cards (content sits inside a white core). */
 export const Shell = {
-  backgroundColor: Colors.blushSoft,
+  backgroundColor: Colors.pinkSoft,
   borderRadius: Radius.xl,
   padding: 4,
   borderWidth: 1,
-  borderColor: "rgba(194, 56, 95, 0.07)",
+  borderColor: "rgba(61, 35, 29, 0.05)",
 } as const;
 
 export const Core = {
   backgroundColor: Colors.white,
   borderRadius: Radius.xl - 6,
   ...Shadow,
+} as const;
+
+/** Shared input look. */
+export const InputStyle = {
+  height: 48,
+  borderRadius: 16,
+  backgroundColor: Colors.white,
+  borderWidth: 1,
+  borderColor: Colors.line,
+  paddingHorizontal: 14,
+  fontFamily: Fonts.sansMedium,
+  fontSize: 14,
+  color: Colors.ink,
 } as const;

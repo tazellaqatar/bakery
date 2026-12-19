@@ -13,30 +13,9 @@ const DAY_MS = 86_400_000;
  * cycling through the list. Product ids come from the catalog.
  */
 export const FLAVOR_DROPS: string[][] = [
-  [
-    "vanilla-bean",
-    "chocolate-silk",
-    "strawberry-cream",
-    "salted-caramel",
-    "lemon-meringue",
-    "gingerbread",
-  ],
-  [
-    "butterscotch",
-    "choc-hazelnut",
-    "mango-sticky-rice",
-    "coconut-chia",
-    "blueberry-cheesecake",
-    "peppermint-bark",
-  ],
-  [
-    "rice-pudding",
-    "smore",
-    "matcha-oat",
-    "pumpkin-spice",
-    "hot-cocoa",
-    "tapioca",
-  ],
+  ["lotus", "classic", "oreo", "almond"],
+  ["classic", "oreo", "almond", "lotus"],
+  ["oreo", "almond", "lotus", "classic"],
 ];
 
 export interface FlavorDrop {

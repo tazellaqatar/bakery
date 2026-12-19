@@ -33,6 +33,12 @@
           "imageWidth": 230,
           "resizeMode": "contain"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow The Pudding Cult to use your location to pin your delivery address."
+        }
       ]
     ],
     "experiments": {

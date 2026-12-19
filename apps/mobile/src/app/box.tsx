@@ -1,0 +1,849 @@
+import { useState } from "react";
+import { useRouter } from "expo-router";
+import {
+  Image,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  BOX_SIZES,
+  PUDDINGS,
+  formatBoxPrice,
+  formatLabel,
+  makeOrderCode,
+  normalizeBoxSlots,
+  pointsFor,
+  puddingById,
+  type BoxItem,
+  type BoxOrder,
+  type FulfillmentType,
+} from "@bakery/shared";
+import { Colors, Fonts, InputStyle, Radius, Shadow } from "@/constants/theme";
+import { useBox } from "@/context/box";
+import { useOrders } from "@/context/orders";
+import { useSession } from "@/context/session";
+import { PillButton } from "@/components/cta";
+import { Eyebrow } from "@/components/eyebrow";
+import { BackIcon } from "@/components/icons";
+import { Logo } from "@/components/logo";
+import { Screen } from "@/components/screen";
+import { productImage } from "@/lib/product-images";
+import { WEB_API_BASE } from "@/lib/config";
+
+const WINDOWS = ["10am â€“ 12pm", "12pm â€“ 2pm", "2pm â€“ 4pm", "4pm â€“ 6pm"];
+const DAYS = ["Today", "Tomorrow"] as const;
+
+function CheckoutHeader({ onBack }: { onBack: () => void }) {
+  return (
+    <View style={styles.headerRow}>
+      <Pressable
+        onPress={onBack}
+        style={({ pressed }) => [styles.backButton, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+      >
+        <BackIcon color={Colors.ink} size={18} />
+      </Pressable>
+      <View style={styles.headerBrand}>
+        <Logo scale={0.8} />
+      </View>
+      <View style={styles.headerSpacer} />
+    </View>
+  );
+}
+
+export default function BoxCheckoutScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const {
+    ready,
+    size,
+    slots,
+    count,
+    price,
+    full,
+    setSize,
+    removeAt,
+    clear,
+    showToast,
+  } = useBox();
+  const { placeOrder } = useOrders();
+  const { customer, addPoints } = useSession();
+
+  const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
+  const [day, setDay] = useState<(typeof DAYS)[number]>("Today");
+  const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
+  const savedAddress = customer?.addresses?.[0];
+  const [suburb, setSuburb] = useState(savedAddress?.city || "");
+  const [street, setStreet] = useState(savedAddress?.street || "");
+  const [name, setName] = useState(customer?.name ?? "");
+  const [contact, setContact] = useState(customer?.phone ?? "");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<BoxOrder | null>(null);
+  const [earned, setEarned] = useState(0);
+  const [paying, setPaying] = useState(false);
+
+  const firstName = customer?.name.split(" ")[0];
+
+  if (!ready) {
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <View style={styles.blank} />
+      </Screen>
+    );
+  }
+
+  if (sent) {
+    const sentSlots = normalizeBoxSlots(sent.slots);
+    const counts = Array.from(new Map(sentSlots.map((s) => [s.format + ':' + s.flavor, s])).values()).map((item) => ({
+      item,
+      pudding: puddingById(item.flavor),
+      qty: sentSlots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
+    }));
+
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}>
+          <CheckoutHeader onBack={() => router.replace("/shop")} />
+          <View style={styles.sentCard}>
+            <View style={styles.sentTick}>
+              <Text style={styles.sentTickText}>âœ“</Text>
+            </View>
+            <Eyebrow tone="light" style={{ backgroundColor: "rgba(253,248,245,0.14)" }}>
+              Sent to the kitchen
+            </Eyebrow>
+            <Text style={styles.sentTitle}>Your box is in.</Text>
+            <Text style={styles.sentBody}>
+              Complete payment in MyFatoorah to confirm your box. Keep this code handy.
+            </Text>
+            <View style={styles.codeBox}>
+              <Text style={styles.codeLabel}>Your order code</Text>
+              <Text style={styles.codeValue}>{sent.code}</Text>
+            </View>
+            <View style={styles.sentRows}>
+              <View style={styles.sentRow}>
+                <Text style={styles.sentRowLabel}>Box</Text>
+                <Text style={styles.sentRowValue}>
+                  {sent.size}-box Â· {formatBoxPrice(sent.price)}
+                </Text>
+              </View>
+              <View style={styles.sentRow}>
+                <Text style={styles.sentRowLabel}>When</Text>
+                <Text style={styles.sentRowValue}>
+                  {sent.day}, {sent.window}
+                </Text>
+              </View>
+              <View style={styles.sentRow}>
+                <Text style={styles.sentRowLabel}>How</Text>
+                <Text style={styles.sentRowValue}>
+                  {sent.fulfillment === "pickup" ? "Pick up Â· Maple Street" : `Delivery Â· ${sent.suburb}`}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.sentPuddings}>
+              {counts.map(({ pudding, qty }) =>
+                pudding ? (
+                  <View key={pudding.id} style={styles.sentPudding}>
+                    <Image source={productImage(pudding.id)} style={styles.sentPuddingImage} />
+                    <Text style={styles.sentPuddingText}>
+                      {qty}Ã— {pudding.name}
+                    </Text>
+                  </View>
+                ) : null
+              )}
+            </View>
+            {earned > 0 && firstName ? (
+              <Text style={styles.pointsNote}>
+                +{earned} Cult Card points added for {firstName}.
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={{ gap: 10, marginTop: 16 }}>
+            <PillButton label="See my boxes" onPress={() => router.replace("/orders")} />
+            <PillButton
+              label="Back to the shop"
+              variant="outline"
+              onPress={() => router.replace("/shop")}
+            />
+          </View>
+        </ScrollView>
+      </Screen>
+    );
+  }
+
+  if (count === 0) {
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <CheckoutHeader onBack={() => router.back()} />
+        <View style={styles.emptyWrap}>
+          <Text style={styles.emptyTitle}>Your box is empty.</Text>
+          <Text style={styles.emptyBody}>
+            Pick a size and fill it with any of the four puddings. We&apos;ll take it from there.
+          </Text>
+          <PillButton
+            label="Build your box"
+            onPress={() => router.replace("/shop")}
+            style={{ marginTop: 18 }}
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  const handleSend = async () => {
+    if (!full) {
+      setError("Fill every slot before sending your box to the kitchen.");
+      return;
+    }
+    if (!name.trim()) {
+      setError("Tell us who the box is for.");
+      return;
+    }
+    if (!contact.trim()) {
+      setError("Add an Instagram handle or phone number so we can confirm.");
+      return;
+    }
+    if (fulfillment === "delivery" && (!street.trim() || !suburb.trim())) {
+      setError("Add your delivery address so we know where to go.");
+      return;
+    }
+
+    const filled = slots.filter((slot): slot is BoxItem => slot !== null);
+    const order: BoxOrder = {
+      id: `box-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
+      code: makeOrderCode(),
+      createdAt: new Date().toISOString(),
+      name: name.trim(),
+      contact: contact.trim(),
+      note: note.trim() || undefined,
+      fulfillment,
+      suburb: fulfillment === "delivery" ? `${street.trim()}, ${suburb.trim()}` : undefined,
+      day,
+      window: timeWindow,
+      size,
+      price,
+      slots: filled,
+      status: "new",
+      origin: "customer",
+      paymentStatus: "pending",
+    };
+
+    setError(null);
+    setPaying(true);
+    try {
+      const callbackUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
+      const errorUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
+      const res = await fetch(`${WEB_API_BASE}/api/myfatoorah/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: price / 100,
+          customerName: name.trim(),
+          reference: order.code,
+          callbackUrl,
+          errorUrl,
+          description: `${size}-box order ${order.code}`,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; paymentUrl?: string; invoiceId?: string };
+      if (!res.ok || !data.ok || !data.paymentUrl) {
+        throw new Error(data.error || "Could not start payment.");
+      }
+
+      const pendingOrder: BoxOrder = {
+        ...order,
+        paymentStatus: "pending",
+        paymentId: data.invoiceId,
+        paymentUrl: data.paymentUrl,
+      };
+
+      const points = customer ? pointsFor(price) : 0;
+      if (points > 0) addPoints(points);
+      placeOrder(pendingOrder);
+      clear();
+      setEarned(points);
+      setSent(pendingOrder);
+      await Linking.openURL(data.paymentUrl);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start payment. Please try again.");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return (
+    <Screen edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <CheckoutHeader onBack={() => router.back()} />
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Eyebrow>Checkout</Eyebrow>
+          <Text style={styles.title}>One last look.</Text>
+          <Text style={styles.sub}>
+            Pay securely with MyFatoorah. Once payment is confirmed, your box goes to the kitchen.
+          </Text>
+
+          {/* Box summary */}
+          <View style={styles.panel}>
+            <View style={styles.panelHead}>
+              <Text style={styles.panelLabel}>Your box</Text>
+              <Text style={styles.panelPrice}>{formatBoxPrice(price)}</Text>
+            </View>
+            <View style={styles.sizeTabs}>
+              {BOX_SIZES.map((entry) => {
+                const active = entry.size === size;
+                return (
+                  <Pressable
+                    key={entry.size}
+                    onPress={() => setSize(entry.size)}
+                    style={[styles.sizeTab, active && styles.sizeTabActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${entry.size} puddings for ${formatBoxPrice(entry.price)}`}
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.sizeTabText, active && styles.sizeTabTextActive]}>
+                      {entry.size} Â· {formatBoxPrice(entry.price)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.slots}>
+              {slots.map((slot, index) => {
+                if (!slot) {
+                  return (
+                    <View key={`empty-${index}`} style={styles.emptySlot}>
+                      <Text style={styles.emptySlotText}>{index + 1}</Text>
+                    </View>
+                  );
+                }
+                const pudding = puddingById(slot.flavor);
+                return (
+                  <Pressable
+                    key={`filled-${index}`}
+                    onPress={() => {
+                      removeAt(index);
+                      showToast(`${pudding.name} ${formatLabel(slot.format).toLowerCase()} removed.`);
+                    }}
+                    style={({ pressed }) => [styles.filledSlot, pressed && { opacity: 0.8 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${pudding.name} ${slot.format} from slot ${index + 1}`}
+                  >
+                    <Image source={productImage(slot.flavor)} style={styles.filledSlotImage} />
+                    <View style={styles.slotFormatDot}>
+                      <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.panelFoot}>
+              <Text style={styles.panelCount}>
+                {count} of {size} in your box - tap a treat to remove
+              </Text>
+              {count < size ? (
+                <Pressable onPress={() => router.push("/shop")} hitSlop={8}>
+                  <Text style={styles.panelLink}>Add more</Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={clear} hitSlop={8}>
+                  <Text style={styles.panelLink}>Clear</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+
+          {/* Fulfilment */}
+          <Text style={styles.sectionTitle}>Pick up or delivery?</Text>
+          <View style={styles.twoCol}>
+            <Pressable
+              onPress={() => setFulfillment("pickup")}
+              style={[styles.choiceCard, fulfillment === "pickup" && styles.choiceCardActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: fulfillment === "pickup" }}
+            >
+              <Text style={styles.choiceTitle}>Pick up</Text>
+              <Text style={styles.choiceSub}>At the shop Â· free</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setFulfillment("delivery")}
+              style={[styles.choiceCard, fulfillment === "delivery" && styles.choiceCardActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: fulfillment === "delivery" }}
+            >
+              <Text style={styles.choiceTitle}>Delivery</Text>
+              <Text style={styles.choiceSub}>Portland metro</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.fieldLabel}>Which day?</Text>
+          <View style={styles.twoCol}>
+            {DAYS.map((option) => {
+              const active = day === option;
+              return (
+                <Pressable
+                  key={option}
+                  onPress={() => setDay(option)}
+                  style={[styles.pillChoice, active && styles.pillChoiceActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.pillChoiceText, active && styles.pillChoiceTextActive]}>
+                    {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Time window</Text>
+          <View style={styles.windowGrid}>
+            {WINDOWS.map((option) => {
+              const active = timeWindow === option;
+              return (
+                <Pressable
+                  key={option}
+                  onPress={() => setTimeWindow(option)}
+                  style={[styles.windowChip, active && styles.windowChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.windowText, active && styles.windowTextActive]}>
+                    {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {fulfillment === "delivery" ? (
+            <View>
+              {savedAddress ? (
+                <View style={styles.savedAddrCard}>
+                  <Text style={styles.savedAddrLabel}>Saved delivery address</Text>
+                  <Text style={styles.savedAddrText}>{savedAddress.street}</Text>
+                  <Text style={styles.savedAddrText}>{savedAddress.city}{savedAddress.zip ? `, ${savedAddress.zip}` : ""}</Text>
+                  {savedAddress.lat && savedAddress.lng ? (
+                    <Text style={styles.savedAddrPin}>📍 Pin: {savedAddress.lat.toFixed(5)}, {savedAddress.lng.toFixed(5)}</Text>
+                  ) : (
+                    <Text style={styles.savedAddrPin}>No map pin saved — add one in Account for precise delivery.</Text>
+                  )}
+                </View>
+              ) : null}
+              <Text style={styles.fieldLabel}>Street / building</Text>
+              <TextInput value={street} onChangeText={setStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
+              <Text style={styles.fieldLabel}>City / area</Text>
+              <TextInput value={suburb} onChangeText={setSuburb} placeholder="e.g. Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" accessibilityLabel="Delivery city" />
+            </View>
+          ) : null}
+
+          {/* Contact */}
+          <Text style={styles.sectionTitle}>Who&apos;s it for?</Text>
+          <Text style={styles.fieldLabel}>Name</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder="Your name"
+            placeholderTextColor={Colors.inkFaint}
+            style={styles.input}
+            autoCapitalize="words"
+            accessibilityLabel="Name"
+          />
+          <Text style={styles.fieldLabel}>Instagram handle or phone number</Text>
+          <TextInput
+            value={contact}
+            onChangeText={setContact}
+            placeholder="@yourhandle or (503) 555-0100"
+            placeholderTextColor={Colors.inkFaint}
+            style={styles.input}
+            autoCapitalize="none"
+            accessibilityLabel="Instagram handle or phone number"
+          />
+          <Text style={styles.fieldLabel}>Note for the kitchen (optional)</Text>
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Allergies, gate codes, a birthday noteâ€¦"
+            placeholderTextColor={Colors.inkFaint}
+            style={[styles.input, styles.textArea]}
+            multiline
+            textAlignVertical="top"
+            accessibilityLabel="Note for the kitchen"
+          />
+
+          <View style={styles.totalCard}>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>{size}-box Â· {formatBoxPrice(price)}</Text>
+              <Text style={styles.totalValue}>{formatBoxPrice(price)}</Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalSub}>
+                {fulfillment === "pickup" ? "Pick up" : `Delivery Â· ${suburb.trim() || "Portland"}`}{" "}
+                Â· {day}, {timeWindow}
+              </Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalSub}>Payment</Text>
+              <Text style={styles.totalPay}>Sorted in the DMs</Text>
+            </View>
+            {customer ? (
+              <Text style={styles.earnNote}>
+                You&apos;ll earn +{pointsFor(price)} Cult Card points with this box.
+              </Text>
+            ) : null}
+          </View>
+
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+          <PillButton
+            label={paying ? "Redirecting to payment..." : full ? "Pay & place order" : `Fill ${size - count} more slot${size - count === 1 ? "" : "s"}`}
+            variant="pink"
+            disabled={!full || paying}
+            onPress={handleSend}
+            style={{ marginTop: 14 }}
+          />
+          <Text style={styles.finePrint}>
+            Demo checkout â€” nothing is charged. Your box is saved to this device and added to the
+            kitchen clipboard.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  blank: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 4 },
+
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    ...Shadow,
+  },
+  headerBrand: { flex: 1, alignItems: "center" },
+  headerSpacer: { width: 40 },
+
+  title: {
+    fontFamily: Fonts.display,
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: -1.1,
+    color: Colors.ink,
+    marginTop: 10,
+  },
+  sub: {
+    fontFamily: Fonts.sans,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: Colors.inkSoft,
+    marginTop: 7,
+    maxWidth: 330,
+  },
+
+  panel: {
+    marginTop: 16,
+    backgroundColor: Colors.brown,
+    borderRadius: 30,
+    padding: 16,
+    ...Shadow,
+  },
+  panelHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+  panelLabel: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: "uppercase",
+    color: Colors.pink,
+  },
+  panelPrice: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.8,
+    color: Colors.cream,
+  },
+  sizeTabs: { flexDirection: "row", gap: 6, marginTop: 10 },
+  sizeTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 8,
+    borderRadius: Radius.pill,
+    backgroundColor: "rgba(253,248,245,0.08)",
+  },
+  sizeTabActive: { backgroundColor: Colors.pink },
+  sizeTabText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: "rgba(253,248,245,0.78)" },
+  sizeTabTextActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
+  slots: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 14 },
+  emptySlot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "rgba(253,248,245,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(253,248,245,0.05)",
+  },
+  emptySlotText: { fontFamily: Fonts.sansSemi, fontSize: 10.5, color: "rgba(253,248,245,0.4)" },
+  filledSlot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: "hidden",
+    backgroundColor: Colors.cream,
+    borderWidth: 2,
+    borderColor: Colors.pink,
+  },
+  filledSlotImage: { width: "100%", height: "100%" },
+  slotFormatDot: { position: "absolute", right: -2, bottom: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: Colors.pink },
+  slotFormatText: { fontFamily: Fonts.sansBold, fontSize: 7, color: Colors.pink },
+  panelFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginTop: 12,
+  },
+  panelCount: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 11,
+    color: "rgba(253,248,245,0.65)",
+    flexShrink: 1,
+  },
+  panelLink: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.pink },
+
+  sectionTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 21,
+    letterSpacing: -0.5,
+    color: Colors.ink,
+    marginTop: 26,
+    marginBottom: 10,
+  },
+  fieldLabel: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+    color: Colors.inkSoft,
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  twoCol: { flexDirection: "row", gap: 9 },
+  choiceCard: {
+    flex: 1,
+    backgroundColor: Colors.white,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    padding: 13,
+  },
+  choiceCardActive: { backgroundColor: Colors.pink, borderColor: Colors.pink },
+  choiceTitle: { fontFamily: Fonts.sansBold, fontSize: 13.5, color: Colors.ink },
+  choiceSub: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft, marginTop: 2 },
+  pillChoice: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 11,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.line,
+  },
+  pillChoiceActive: { backgroundColor: Colors.ink, borderColor: Colors.ink },
+  pillChoiceText: { fontFamily: Fonts.sansSemi, fontSize: 13, color: Colors.ink },
+  pillChoiceTextActive: { color: Colors.cream },
+  windowGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  windowChip: {
+    width: "48%",
+    alignItems: "center",
+    paddingVertical: 11,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.line,
+  },
+  windowChipActive: { backgroundColor: Colors.pink, borderColor: Colors.pink },
+  windowText: { fontFamily: Fonts.sansSemi, fontSize: 12.5, color: Colors.inkSoft },
+  windowTextActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
+
+  input: { ...InputStyle },
+  textArea: { height: 88, paddingTop: 12 },
+
+  totalCard: {
+    marginTop: 22,
+    backgroundColor: Colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    padding: 16,
+    gap: 6,
+    ...Shadow,
+  },
+  totalRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 },
+  totalLabel: { fontFamily: Fonts.sansBold, fontSize: 15, color: Colors.ink },
+  totalValue: { fontFamily: Fonts.display, fontSize: 22, color: Colors.ink, letterSpacing: -0.6 },
+  totalSub: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.inkSoft, flex: 1 },
+  totalPay: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.raspberryInk },
+  earnNote: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 11.5,
+    color: Colors.raspberryInk,
+    marginTop: 4,
+  },
+  savedAddrCard: { marginTop: 12, backgroundColor: '#f6e4ec', borderRadius: 18, padding: 14 },
+  savedAddrLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: '#7d2c50' },
+  savedAddrText: { fontFamily: 'Inter_400Regular', fontSize: 12.5, lineHeight: 18, color: '#3d231d', marginTop: 4 },
+  savedAddrPin: { fontFamily: 'Inter_600SemiBold', fontSize: 11.5, color: '#7a5a50', marginTop: 6 },
+  errorText: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 12.5,
+    color: Colors.danger,
+    marginTop: 12,
+    lineHeight: 18,
+  },
+  finePrint: {
+    fontFamily: Fonts.sans,
+    fontSize: 10.5,
+    lineHeight: 15.5,
+    color: Colors.inkFaint,
+    textAlign: "center",
+    marginTop: 10,
+  },
+
+  emptyWrap: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 32 },
+  emptyTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.7,
+    color: Colors.ink,
+    textAlign: "center",
+  },
+  emptyBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: Colors.inkSoft,
+    textAlign: "center",
+    marginTop: 8,
+  },
+
+  sentCard: {
+    backgroundColor: Colors.brown,
+    borderRadius: 32,
+    padding: 20,
+    alignItems: "flex-start",
+    ...Shadow,
+  },
+  sentTick: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.pink,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  sentTickText: { fontFamily: Fonts.sansBold, fontSize: 22, color: Colors.ink },
+  sentTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 32,
+    letterSpacing: -1.1,
+    color: Colors.cream,
+    marginTop: 12,
+  },
+  sentBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: "rgba(253,248,245,0.75)",
+    marginTop: 8,
+  },
+  codeBox: {
+    alignSelf: "stretch",
+    backgroundColor: Colors.pink,
+    borderRadius: 22,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginTop: 18,
+    alignItems: "center",
+  },
+  codeLabel: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    color: Colors.raspberryInk,
+  },
+  codeValue: {
+    fontFamily: Fonts.display,
+    fontSize: 36,
+    letterSpacing: -1,
+    color: Colors.ink,
+    marginTop: 2,
+  },
+  sentRows: { alignSelf: "stretch", marginTop: 16, gap: 8 },
+  sentRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  sentRowLabel: { fontFamily: Fonts.sansMedium, fontSize: 12, color: "rgba(253,248,245,0.55)" },
+  sentRowValue: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 12.5,
+    color: Colors.cream,
+    flexShrink: 1,
+    textAlign: "right",
+  },
+  sentPuddings: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 16 },
+  sentPudding: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(253,248,245,0.08)",
+    borderRadius: Radius.pill,
+    paddingVertical: 4,
+    paddingLeft: 4,
+    paddingRight: 10,
+  },
+  sentPuddingImage: { width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.cream },
+  sentPuddingText: { fontFamily: Fonts.sansSemi, fontSize: 11, color: Colors.cream },
+  pointsNote: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.pink,
+    marginTop: 16,
+  },
+});
+
+
+
