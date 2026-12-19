@@ -26,7 +26,7 @@ export function PillButton({
   const circleBg =
     variant === "berry" ? "rgba(255,255,255,0.22)" : variant === "paper" ? Colors.berry : Colors.white;
   const circleFg = variant === "berry" ? Colors.white : Colors.white;
-  const circleSize = small ? 22 : 28;
+  const circleSize = small ? 24 : 30;
 
   return (
     <Pressable
@@ -75,6 +75,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   label: { fontFamily: Fonts.sansSemi, fontSize: 13.5, letterSpacing: 0.1 },
   labelSmall: { fontSize: 11.5 },
-  circle: { alignItems: "center", justifyContent: "center" },
+  circle: { alignItems: "center", justifyContent: "center", borderRadius: Radius.pill },
   arrow: { fontFamily: Fonts.sansSemi, fontSize: 13, lineHeight: 16 },
 });

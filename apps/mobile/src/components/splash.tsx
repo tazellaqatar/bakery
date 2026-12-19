@@ -3,7 +3,7 @@ import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
 import { HERO_IMAGE } from "@/lib/product-images";
 
-const LOGO_BADGE = require("../../assets/images/logo-badge.png");
+const LOGO = require("../../assets/images/logo.png");
 
 /** Brand splash: berry field, round mark, bowl resting on a cream table. */
 export function SplashOverlay({ ready = true }: { ready?: boolean }) {
@@ -31,7 +31,9 @@ export function SplashOverlay({ ready = true }: { ready?: boolean }) {
       <View style={styles.glowTwo} />
 
       <View style={styles.brandWrap}>
-        <Image source={LOGO_BADGE} style={styles.badge} resizeMode="contain" />
+        <View style={styles.logoTile}>
+          <Image source={LOGO} style={styles.logo} resizeMode="contain" />
+        </View>
         <Text style={styles.tagline}>Small batch · Portland, Oregon</Text>
       </View>
 
@@ -77,10 +79,16 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: "center",
   },
-  badge: {
-    width: 168,
-    height: 168,
+  logoTile: {
+    backgroundColor: "#fbf0e2",
+    borderRadius: 30,
+    paddingHorizontal: 22,
+    paddingVertical: 18,
     marginBottom: 14,
+  },
+  logo: {
+    width: 164,
+    height: 149,
   },
   tagline: {
     fontFamily: Fonts.sansMedium,

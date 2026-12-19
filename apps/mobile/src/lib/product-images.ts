@@ -26,4 +26,17 @@ export function productImage(id: string): ImageSourcePropType | null {
   return PRODUCT_IMAGES[id] ?? null;
 }
 
+/** One representative photo per flavor category, used on the home category circles. */
+const CATEGORY_IMAGES: Record<string, ImageSourcePropType> = {
+  classics: require("../../assets/products/butterscotch.png"),
+  chocolate: require("../../assets/products/chocolate-silk.png"),
+  fruit: require("../../assets/products/strawberry-cream.png"),
+  seasonal: require("../../assets/products/pumpkin-spice.png"),
+  vegan: require("../../assets/products/matcha-oat.png"),
+};
+
+export function categoryImage(id: string): ImageSourcePropType | null {
+  return CATEGORY_IMAGES[id] ?? null;
+}
+
 export const HERO_IMAGE: ImageSourcePropType = require("../../assets/products/hero.png");

@@ -1,9 +1,9 @@
-import { StyleSheet, Text, View } from "react-native";
-import { Colors, Fonts } from "@/constants/theme";
+import { Image } from "react-native";
 
-/** Official stacked wordmark: THE / PUDDING / CULT. */
+const LOGO = require("../../assets/images/logo.png");
+
+/** Brand wordmark: "gotta love dough" with the heart and swirl. */
 export function Logo({
-  color = Colors.cocoa,
   scale = 1,
   align = "flex-start",
 }: {
@@ -11,48 +11,13 @@ export function Logo({
   scale?: number;
   align?: "flex-start" | "center";
 }) {
+  const width = 120 * scale;
   return (
-    <View style={{ alignItems: align }}>
-      <Text
-        style={[
-          styles.line,
-          { fontSize: 12 * scale, lineHeight: 13 * scale, color, letterSpacing: 0.6 * scale },
-        ]}
-      >
-        THE
-      </Text>
-      <Text
-        style={[
-          styles.line,
-          {
-            fontSize: 36 * scale,
-            lineHeight: 35 * scale,
-            color,
-            letterSpacing: -0.6 * scale,
-            marginTop: 1 * scale,
-          },
-        ]}
-      >
-        PUDDING
-      </Text>
-      <Text
-        style={[
-          styles.line,
-          {
-            fontSize: 25 * scale,
-            lineHeight: 25 * scale,
-            color,
-            letterSpacing: 0.2 * scale,
-            marginTop: 1 * scale,
-          },
-        ]}
-      >
-        CULT
-      </Text>
-    </View>
+    <Image
+      source={LOGO}
+      style={{ width, height: width * (480 / 527), alignSelf: align === "center" ? "center" : undefined }}
+      resizeMode="contain"
+      accessibilityLabel="gotta love dough"
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  line: { fontFamily: Fonts.logo },
-});

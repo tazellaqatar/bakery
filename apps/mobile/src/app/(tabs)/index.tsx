@@ -16,7 +16,7 @@ import { PillButton } from "@/components/cta";
 import { ProductCard } from "@/components/product-card";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
-import { productImage } from "@/lib/product-images";
+import { categoryImage, productImage } from "@/lib/product-images";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -67,6 +67,7 @@ export default function HomeScreen() {
           >
             {CATEGORIES.map((category) => {
               const active = activeCategory === category.id;
+              const image = categoryImage(category.id);
               return (
                 <Pressable
                   key={category.id}
@@ -79,7 +80,11 @@ export default function HomeScreen() {
                   accessibilityLabel={`${category.name} menu`}
                 >
                   <View style={[styles.catCircle, active && styles.catCircleActive]}>
-                    <Text style={styles.catEmoji}>{category.emoji}</Text>
+                    {image ? (
+                      <Image source={image} style={styles.catImage} resizeMode="cover" />
+                    ) : (
+                      <Text style={styles.catEmoji}>{category.emoji}</Text>
+                    )}
                   </View>
                   <Text style={[styles.catLabel, active && styles.catLabelActive]}>
                     {category.name}
@@ -210,8 +215,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.line,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   catCircleActive: { backgroundColor: Colors.blush, borderColor: Colors.berrySoft },
+  catImage: { width: "100%", height: "100%", backgroundColor: Colors.paper },
   catEmoji: { fontSize: 22 },
   catLabel: {
     fontFamily: Fonts.sansMedium,

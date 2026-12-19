@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useSession } from "@/context/session";
-import { MenuIcon, SearchIcon, UserIcon } from "@/components/icons";
+import { SearchIcon, UserIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 
 /** Floating, quiet header. Home: menu + search pill + avatar. Elsewhere: wordmark + avatar. */
@@ -40,14 +40,9 @@ export function AppHeader({ variant = "brand" }: { variant?: "home" | "brand" })
   if (variant === "home") {
     return (
       <View style={styles.row}>
-        <Pressable
-          onPress={() => router.push("/menu")}
-          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Open menu"
-        >
-          <MenuIcon color={Colors.cocoa} size={19} />
-        </Pressable>
+        <View style={styles.homeLogo}>
+          <Logo color={Colors.cocoa} scale={0.4} />
+        </View>
 
         <Pressable
           onPress={() => router.push("/menu")}
@@ -85,16 +80,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 10,
   },
-  iconButton: {
-    width: 42,
+  homeLogo: {
     height: 42,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.white,
-    alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.line,
-    ...Shadow,
+    marginRight: 2,
   },
   searchPill: {
     flex: 1,
