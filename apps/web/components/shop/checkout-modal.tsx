@@ -8,11 +8,13 @@ import {
   boxPrice,
   formatBoxPrice,
   makeOrderCode,
+  normalizeBoxItem,
+  normalizeBoxSlots,
   pointsFor,
   puddingById,
+  type BoxItem,
   type BoxOrder,
   type FulfillmentType,
-  type PuddingId,
 } from "@bakery/shared";
 import { useBoxStore, useKitchenStore, usePaymentSettingsStore, useSessionStore } from "@/lib/store";
 import { MapPinPicker } from "@/components/map-pin-picker";
@@ -86,10 +88,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     };
   }, [onClose]);
 
-  const chosen = slots.filter((slot): slot is PuddingId => Boolean(slot));
+  const chosen = slots
+    .map((slot) => normalizeBoxItem(slot))
+    .filter((item): item is BoxItem => item !== null);
   const counts = PUDDINGS.map((pudding) => ({
     pudding,
-    count: slots.filter((slot) => slot === pudding.id).length,
+    count: chosen.filter((item) => item.flavor === pudding.id).length,
   })).filter((entry) => entry.count > 0);
   const price = boxPrice(size);
 
@@ -532,7 +536,7 @@ function Confirmation({
 }) {
   const counts = PUDDINGS.map((pudding) => ({
     pudding,
-    count: order.slots.filter((slot) => slot === pudding.id).length,
+    count: normalizeBoxSlots(order.slots).filter((item) => item.flavor === pudding.id).length,
   })).filter((entry) => entry.count > 0);
 
   return (

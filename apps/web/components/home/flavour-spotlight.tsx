@@ -69,7 +69,7 @@ export function FlavourSpotlight() {
   );
 
   const addFlavour = (pudding: Pudding) => {
-    const added = fillNext(pudding.id);
+    const added = fillNext({ flavor: pudding.id, format: "pudding" });
     if (timer.current) window.clearTimeout(timer.current);
     if (added) {
       setToast({ message: `${pudding.name} dropped in  -  ${filled + 1} of ${size}`, full: false });

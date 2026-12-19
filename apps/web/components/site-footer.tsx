@@ -9,7 +9,7 @@ const EXPLORE = [
   { href: "/shop", label: "Build a box" },
   { href: "/#flavours", label: "The four flavours" },
   { href: "/#how", label: "How it works" },
-  { href: "/account", label: "The Cult Card" },
+  { href: "/account", label: "Profile" },
   { href: "/kitchen", label: "Kitchen board" },
 ] as const;
 

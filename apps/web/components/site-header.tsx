@@ -19,7 +19,7 @@ const MOBILE_NAV = [
   { href: "/#flavours", label: "The flavours" },
   { href: "/#how", label: "How it works" },
   { href: "/#contact", label: "Visit & contact" },
-  { href: "/account", label: "Cult card" },
+  { href: "/account", label: "Profile" },
   { href: "/kitchen", label: "Kitchen board" },
 ] as const;
 
@@ -67,7 +67,7 @@ export function SiteHeader() {
               href="/account"
               className="rounded-full px-3 py-2 text-sm font-semibold text-ink/75 transition-colors hover:bg-pink/55 hover:text-ink"
             >
-              Cult card
+              Profile
             </Link>
             <Link
               href="/kitchen"

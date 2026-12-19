@@ -24,3 +24,5 @@ next-env.d.ts
 # Local payment settings (contains secrets)
 apps/web/.data/
 .data/
+.vercel/
+expo.log

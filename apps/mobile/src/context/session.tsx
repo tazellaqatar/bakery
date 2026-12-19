@@ -173,7 +173,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const addAddress = useCallback(
     (address: DeliveryAddress) => {
       if (!customer) return;
-      const next = { ...customer, addresses: [...(customer.addresses ?? []), address] };
+      const addresses = [...(customer.addresses ?? [])];
+      if (addresses.length) addresses[0] = address;
+      else addresses.push(address);
+      const next = { ...customer, addresses };
       setCustomer(next);
       setAccounts((current) => ({ ...current, [next.email]: next }));
       if (next.id) syncAddress(next.id, address);

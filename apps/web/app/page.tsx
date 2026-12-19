@@ -10,6 +10,7 @@ import {
 } from "@bakery/shared";
 import { IntroLoader } from "@/components/intro-loader";
 import { FlavourSpotlight } from "@/components/home/flavour-spotlight";
+import { HomeGreeting } from "@/components/home/home-greeting";
 
 const SHOP_VISUALS: Record<
   BoxSize,
@@ -61,6 +62,7 @@ export default function HomePage() {
   return (
     <>
       <IntroLoader />
+      <HomeGreeting />
 
       {/* ------------------------------------------------------------ */}
       {/* HERO + DEAL CARD                                              */}

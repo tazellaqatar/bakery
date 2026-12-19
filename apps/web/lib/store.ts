@@ -4,20 +4,22 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import {
   nextKitchenStatus,
+  normalizeBoxItem,
   seedKitchenOrders,
   seedOrders,
+  type BoxItem,
   type BoxOrder,
   type BoxSize,
   type CartLine,
   type Customer,
+  type DeliveryAddress,
   type KitchenStatus,
   type Order,
   type OrderStatus,
   type Product,
-  type PuddingId,
   type StaffMember,
 } from "@bakery/shared";
-import { pushCustomer, pushOrder, pushOrderPatch, pushPoints } from "@/lib/supabase/sync";
+import { pushAddress, pushCustomer, pushOrder, pushOrderPatch, pushPoints } from "@/lib/supabase/sync";
 
 /* ------------------------------- Cart ------------------------------- */
 
@@ -84,6 +86,7 @@ interface SessionState {
   signOut: () => void;
   addPoints: (points: number) => void;
   hydrateCustomer: (customer: Customer) => void;
+  saveAddress: (address: DeliveryAddress) => void;
   signInStaff: () => void;
   signOutStaff: () => void;
 }
@@ -120,6 +123,15 @@ export const useSessionStore = create<SessionState>()(
         const next = { ...customer, points: Math.max(0, customer.points + points) };
         set({ customer: next });
         if (next.id) pushPoints(next.id, next.points);
+      },
+      saveAddress: (address) => {
+        const customer = get().customer;
+        if (!customer) return;
+        const addresses = [...(customer.addresses ?? [])];
+        if (addresses.length) addresses[0] = address;
+        else addresses.push(address);
+        set({ customer: { ...customer, addresses } });
+        if (customer.id) pushAddress(customer.id, address);
       },
       signInStaff: () => set({ staff: DEMO_STAFF }),
       signOutStaff: () => set({ staff: null }),
@@ -194,21 +206,21 @@ export function mergeProducts(
 
 /* ----------------------------- Box builder --------------------------- */
 
-function slotsFor(
-  size: BoxSize,
-  existing: (PuddingId | null)[] = []
-): (PuddingId | null)[] {
-  const next = existing.slice(0, size);
-  while (next.length < size) next.push(null);
-  return next;
+type BoxSlot = BoxItem | null;
+
+function slotsFor(size: BoxSize, existing: unknown[] = []): BoxSlot[] {
+  return Array.from(
+    { length: size },
+    (_, index) => normalizeBoxItem(existing[index]) ?? null
+  );
 }
 
 interface BoxState {
   size: BoxSize;
-  slots: (PuddingId | null)[];
+  slots: BoxSlot[];
   setSize: (size: BoxSize) => void;
-  /** Drops a pudding into the next empty slot. Returns false when the box is full. */
-  fillNext: (id: PuddingId) => boolean;
+  /** Drops a treat (flavor + format) into the next empty slot. Returns false when full. */
+  fillNext: (item: BoxItem) => boolean;
   removeAt: (index: number) => void;
   clear: () => void;
 }
@@ -220,12 +232,12 @@ export const useBoxStore = create<BoxState>()(
       slots: slotsFor(6),
       setSize: (size) =>
         set((state) => ({ size, slots: slotsFor(size, state.slots) })),
-      fillNext: (id) => {
+      fillNext: (item) => {
         const state = get();
         const index = state.slots.findIndex((slot) => slot === null);
         if (index === -1) return false;
         const slots = [...state.slots];
-        slots[index] = id;
+        slots[index] = item;
         set({ slots });
         return true;
       },
@@ -237,11 +249,21 @@ export const useBoxStore = create<BoxState>()(
         }),
       clear: () => set((state) => ({ slots: slotsFor(state.size) })),
     }),
-    { name: "gotta-love-dough-box" }
+    {
+      name: "gotta-love-dough-box",
+      version: 2,
+      // v1 stored bare flavor ids; normalize them to { flavor, format: "pudding" }.
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as { size?: BoxSize; slots?: unknown[] };
+        const size =
+          state.size === 4 || state.size === 6 || state.size === 12 ? state.size : 6;
+        return { ...state, size, slots: slotsFor(size, state.slots ?? []) };
+      },
+    }
   )
 );
 
-export function filledSlots(slots: (PuddingId | null)[]): number {
+export function filledSlots(slots: unknown[]): number {
   return slots.filter(Boolean).length;
 }
 

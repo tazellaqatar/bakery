@@ -4,13 +4,17 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BOX_SIZES,
+  FORMATS,
   PUDDINGS,
   boxPrice,
   formatBoxPrice,
+  formatLabel,
+  normalizeBoxItem,
   puddingById,
+  type BoxItem,
   type BoxSize,
+  type ProductFormat,
   type Pudding,
-  type PuddingId,
 } from "@bakery/shared";
 import { filledSlots, useBoxStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -34,6 +38,84 @@ function snapshot(rect: DOMRect): RectSnapshot {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
+function FlavourCard({
+  pudding,
+  index,
+  onAdd,
+}: {
+  pudding: Pudding;
+  index: number;
+  onAdd: (
+    pudding: Pudding,
+    format: ProductFormat,
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => void;
+}) {
+  const [format, setFormat] = useState<ProductFormat>("pudding");
+
+  return (
+    <div
+      className="group relative overflow-hidden rounded-[26px] p-4 text-left transition-transform duration-300 hover:-translate-y-1 sm:rounded-[28px] sm:p-6 xl:col-span-2"
+      style={{ backgroundColor: pudding.tint }}
+    >
+      <span className="micro absolute left-4 top-4 text-ink/45 sm:left-6 sm:top-6">
+        {String(index + 1).padStart(2, "0")}
+      </span>
+
+      <button
+        type="button"
+        onClick={(event) => onAdd(pudding, format, event)}
+        className="block w-full text-left"
+        aria-label={`Add ${pudding.name} ${formatLabel(format)} to your box`}
+      >
+        <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-cream/75 px-3 py-1.5 text-xs font-bold text-ink transition-colors group-hover:bg-ink group-hover:text-cream sm:right-6 sm:top-6">
+          + Add
+        </span>
+
+        <span className="pointer-events-none mx-auto mt-3 block aspect-square w-[78%] max-w-[220px] sm:mt-4 xl:max-w-[200px]">
+          <Image
+            src={pudding.image}
+            alt={`${pudding.name}, seen from above`}
+            width={800}
+            height={800}
+            className="h-full w-full rounded-full object-cover shadow-[0_22px_44px_rgba(61,35,29,0.24)] transition-transform duration-500 group-hover:rotate-3 group-hover:scale-105"
+          />
+        </span>
+
+        <span className="mt-3 block sm:mt-4">
+          <span className="display block text-[1.45rem] leading-none text-ink sm:text-[1.75rem] xl:text-[1.9rem]">
+            {pudding.name}
+          </span>
+          <span className="mt-1.5 block text-sm text-ink/65">{pudding.tagline}</span>
+        </span>
+      </button>
+
+      <div
+        className="mt-3 flex flex-wrap gap-1.5"
+        role="group"
+        aria-label={`Choose a format for ${pudding.name}`}
+      >
+        {FORMATS.map((entry) => {
+          const active = format === entry.id;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setFormat(entry.id)}
+              aria-pressed={active}
+              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                active ? "bg-ink text-pink" : "bg-cream/70 text-ink/65 hover:bg-cream"
+              }`}
+            >
+              {entry.short}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function BoxBuilder() {
   const hydrated = useHydrated();
   const size = useBoxStore((state) => state.size);
@@ -42,6 +124,7 @@ export function BoxBuilder() {
   const fillNext = useBoxStore((state) => state.fillNext);
   const removeAt = useBoxStore((state) => state.removeAt);
 
+  const [query, setQuery] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fly, setFly] = useState<FlyState | null>(null);
@@ -50,10 +133,17 @@ export function BoxBuilder() {
   const flyRef = useRef<HTMLImageElement | null>(null);
   const slotRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
-  // Apply ?size=4|6|12 (e.g. from the home SHOP cards).
+  // Apply ?size=4|6|12 (e.g. from the home SHOP cards) and ?q= from the home search.
   useEffect(() => {
-    const raw = Number(new URLSearchParams(window.location.search).get("size"));
+    const params = new URLSearchParams(window.location.search);
+    const raw = Number(params.get("size"));
     if (raw === 4 || raw === 6 || raw === 12) setSize(raw);
+    const q = params.get("q");
+    if (q) {
+      const value = q.trim().toLowerCase();
+      // Deferred so the effect only schedules the update (avoids cascading renders).
+      window.setTimeout(() => setQuery(value), 0);
+    }
   }, [setSize]);
 
   useEffect(
@@ -145,7 +235,11 @@ export function BoxBuilder() {
     }
   };
 
-  const addPudding = (pudding: Pudding, event: React.MouseEvent<HTMLButtonElement>) => {
+  const addPudding = (
+    pudding: Pudding,
+    format: ProductFormat,
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => {
     const emptyIndex = slots.findIndex((slot) => slot === null);
     if (emptyIndex === -1) {
       showToast(`Your ${size}-box is full  -  tap a filled slot to swap one out, or size up.`);
@@ -164,14 +258,18 @@ export function BoxBuilder() {
       });
     }
 
-    fillNext(pudding.id);
-    showToast(`${pudding.name} flew into slot ${emptyIndex + 1}.`);
+    fillNext({ flavor: pudding.id, format });
+    showToast(
+      `${pudding.name} ${formatLabel(format).toLowerCase()} flew into slot ${emptyIndex + 1}.`
+    );
   };
 
-  const removeSlot = (index: number, puddingId: PuddingId | null) => {
-    if (!puddingId) return;
+  const removeSlot = (index: number, item: BoxItem | null) => {
+    if (!item) return;
     removeAt(index);
-    showToast(`${puddingById(puddingId).name} taken back out of slot ${index + 1}.`);
+    showToast(
+      `${puddingById(item.flavor).name} ${formatLabel(item.format).toLowerCase()} taken back out of slot ${index + 1}.`
+    );
   };
 
   return (
@@ -267,7 +365,8 @@ export function BoxBuilder() {
                 }}
               >
                 {slots.map((slot, index) => {
-                  const pudding = slot ? puddingById(slot) : null;
+                  const item = slot ? normalizeBoxItem(slot) : null;
+                  const pudding = item ? puddingById(item.flavor) : null;
                   return (
                     <button
                       key={index}
@@ -275,7 +374,7 @@ export function BoxBuilder() {
                       ref={(element) => {
                         slotRefs.current[index] = element;
                       }}
-                      onClick={() => removeSlot(index, slot)}
+                      onClick={() => removeSlot(index, item)}
                       aria-label={
                         pudding
                           ? `Remove ${pudding.name} from slot ${index + 1}`
@@ -287,7 +386,7 @@ export function BoxBuilder() {
                           : "border-2 border-dashed border-cream/25 text-cream/35 hover:border-pink/60"
                       }`}
                     >
-                      {pudding ? (
+                      {pudding && item ? (
                         <>
                           <Image
                             src={pudding.image}
@@ -298,6 +397,9 @@ export function BoxBuilder() {
                           />
                           <span className="absolute left-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-ink/80 text-[9px] font-bold text-cream">
                             {index + 1}
+                          </span>
+                          <span className="absolute bottom-1 right-1 grid h-4 w-4 place-items-center rounded-full bg-ink text-[9px] font-bold text-pink">
+                            {item.format === "pudding" ? "P" : item.format === "cookie" ? "C" : "R"}
                           </span>
                         </>
                       ) : (
@@ -346,39 +448,37 @@ export function BoxBuilder() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              {PUDDINGS.map((pudding, index) => (
+            {query ? (
+              <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+                <span>
+                  Showing matches for <span className="font-bold text-ink">“{query}”</span>
+                </span>
                 <button
-                  key={pudding.id}
                   type="button"
-                  onClick={(event) => addPudding(pudding, event)}
-                  className="group relative overflow-hidden rounded-[26px] p-4 text-left transition-transform duration-300 hover:-translate-y-1 active:scale-[0.985] sm:rounded-[28px] sm:p-6 xl:col-span-2"
-                  style={{ backgroundColor: pudding.tint }}
+                  onClick={() => setQuery("")}
+                  className="rounded-full bg-ink/5 px-3 py-1 text-xs font-bold text-ink transition-colors hover:bg-ink/10"
                 >
-                  <span className="micro absolute left-4 top-4 text-ink/45 sm:left-6 sm:top-6">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-cream/75 px-3 py-1.5 text-xs font-bold text-ink transition-colors group-hover:bg-ink group-hover:text-cream sm:right-6 sm:top-6">
-                    + Add
-                  </span>
-
-                  <div className="pointer-events-none mx-auto mt-3 aspect-square w-[78%] max-w-[220px] sm:mt-4 xl:max-w-[200px]">
-                    <Image
-                      src={pudding.image}
-                      alt={`${pudding.name} pudding, seen from above`}
-                      width={800}
-                      height={800}
-                      className="h-full w-full rounded-full object-cover shadow-[0_22px_44px_rgba(61,35,29,0.24)] transition-transform duration-500 group-hover:rotate-3 group-hover:scale-105"
-                    />
-                  </div>
-
-                  <div className="mt-3 sm:mt-4">
-                    <h3 className="display text-[1.45rem] leading-none text-ink sm:text-[1.75rem] xl:text-[1.9rem]">
-                      {pudding.name}
-                    </h3>
-                    <p className="mt-1.5 text-sm text-ink/65">{pudding.tagline}</p>
-                  </div>
+                  Clear
                 </button>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              {(query
+                ? PUDDINGS.filter((pudding) =>
+                    [pudding.name, pudding.tagline, pudding.description]
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(query)
+                  )
+                : PUDDINGS
+              ).map((pudding, index) => (
+                <FlavourCard
+                  key={pudding.id}
+                  pudding={pudding}
+                  index={index}
+                  onAdd={addPudding}
+                />
               ))}
             </div>
 

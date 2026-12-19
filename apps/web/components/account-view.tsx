@@ -11,10 +11,12 @@ import {
   loyaltyTier,
   normalizeBoxSlots,
   puddingById,
+  type DeliveryAddress,
   type KitchenStatus,
 } from "@bakery/shared";
 import { useKitchenStore, useSessionStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
+import { MapPinPicker } from "@/components/map-pin-picker";
 
 const KITCHEN_BADGE: Record<KitchenStatus, string> = {
   new: "bg-butter text-ink",
@@ -29,11 +31,52 @@ export function AccountView() {
   const signIn = useSessionStore((state) => state.signIn);
   const signOut = useSessionStore((state) => state.signOut);
   const addPoints = useSessionStore((state) => state.addPoints);
+  const saveAddress = useSessionStore((state) => state.saveAddress);
   const boxOrders = useKitchenStore((state) => state.orders);
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [redeemed, setRedeemed] = useState<string | null>(null);
+  const [addrEditing, setAddrEditing] = useState(false);
+  const [addrStreet, setAddrStreet] = useState("");
+  const [addrCity, setAddrCity] = useState("Doha");
+  const [addrZip, setAddrZip] = useState("");
+  const [addrNote, setAddrNote] = useState("");
+  const [addrPin, setAddrPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [addrError, setAddrError] = useState<string | null>(null);
+
+  const startAddressEdit = (address?: DeliveryAddress) => {
+    setAddrStreet(address?.street ?? "");
+    setAddrCity(address?.city ?? "Doha");
+    setAddrZip(address?.zip ?? "");
+    setAddrNote(address?.instructions ?? "");
+    setAddrPin(
+      address?.lat && address?.lng ? { lat: address.lat, lng: address.lng } : null
+    );
+    setAddrError(null);
+    setAddrEditing(true);
+  };
+
+  const submitAddress = () => {
+    if (!addrStreet.trim() || !addrCity.trim()) {
+      setAddrError("Add your street and city.");
+      return;
+    }
+    if (!addrPin) {
+      setAddrError("Please pin your delivery location on the map.");
+      return;
+    }
+    saveAddress({
+      label: "Home",
+      street: addrStreet.trim(),
+      city: addrCity.trim(),
+      zip: addrZip.trim(),
+      instructions: addrNote.trim() || undefined,
+      lat: addrPin.lat,
+      lng: addrPin.lng,
+    });
+    setAddrEditing(false);
+  };
 
   if (!hydrated) {
     return (
@@ -275,6 +318,125 @@ export function AccountView() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-cream pt-10 sm:pt-12">
+        <div className="wrap">
+          <div className="rounded-[28px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="micro text-raspberry-ink">My addresses</p>
+                <h2 className="display mt-1 text-2xl text-ink">Saved delivery address</h2>
+                <p className="mt-1 text-xs text-ink-soft">
+                  This address and map pin are used at checkout.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (addrEditing) {
+                    setAddrEditing(false);
+                  } else {
+                    startAddressEdit(customer.addresses?.[0]);
+                  }
+                }}
+                className="btn btn-sm btn-outline"
+              >
+                {addrEditing ? "Cancel" : customer.addresses?.[0] ? "Edit" : "Add"}
+              </button>
+            </div>
+
+            {!addrEditing && customer.addresses?.[0] ? (
+              <div className="mt-4 rounded-[18px] bg-blush p-4 text-sm text-ink">
+                <p className="font-semibold">{customer.addresses[0].street}</p>
+                <p>
+                  {customer.addresses[0].city}
+                  {customer.addresses[0].zip ? `, ${customer.addresses[0].zip}` : ""}
+                </p>
+                {customer.addresses[0].instructions ? (
+                  <p className="mt-1 text-xs text-ink-soft">
+                    Note: {customer.addresses[0].instructions}
+                  </p>
+                ) : null}
+                <p className="mt-2 text-xs font-semibold text-raspberry-ink">
+                  {customer.addresses[0].lat && customer.addresses[0].lng
+                    ? `Map pin saved: ${customer.addresses[0].lat.toFixed(5)}, ${customer.addresses[0].lng.toFixed(5)}`
+                    : "No map pin yet - add one for precise delivery."}
+                </p>
+              </div>
+            ) : null}
+
+            {!addrEditing && !customer.addresses?.[0] ? (
+              <p className="mt-4 rounded-[18px] border-2 border-dashed border-ink/10 px-4 py-6 text-center text-sm text-ink-soft">
+                No saved address yet.
+              </p>
+            ) : null}
+
+            {addrEditing ? (
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label htmlFor="addr-street" className="micro text-ink/45">
+                    Street / building
+                  </label>
+                  <input
+                    id="addr-street"
+                    className="field mt-2"
+                    placeholder="Street, building, apartment"
+                    value={addrStreet}
+                    onChange={(event) => setAddrStreet(event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
+                  <div>
+                    <label htmlFor="addr-city" className="micro text-ink/45">
+                      City
+                    </label>
+                    <input
+                      id="addr-city"
+                      className="field mt-2"
+                      placeholder="Doha"
+                      value={addrCity}
+                      onChange={(event) => setAddrCity(event.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="addr-zip" className="micro text-ink/45">
+                      Zone / ZIP
+                    </label>
+                    <input
+                      id="addr-zip"
+                      className="field mt-2"
+                      placeholder="Zone"
+                      value={addrZip}
+                      onChange={(event) => setAddrZip(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="addr-note" className="micro text-ink/45">
+                    Delivery note (optional)
+                  </label>
+                  <input
+                    id="addr-note"
+                    className="field mt-2"
+                    placeholder="Gate code, leave at door..."
+                    value={addrNote}
+                    onChange={(event) => setAddrNote(event.target.value)}
+                  />
+                </div>
+                <MapPinPicker value={addrPin} onChange={setAddrPin} required />
+                {addrError ? (
+                  <p className="rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink">
+                    {addrError}
+                  </p>
+                ) : null}
+                <button type="button" onClick={submitAddress} className="btn btn-dark">
+                  Save address
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       </section>

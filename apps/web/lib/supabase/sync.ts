@@ -1,6 +1,6 @@
 "use client";
 
-import type { BoxOrder, Customer } from "@bakery/shared";
+import type { BoxOrder, Customer, DeliveryAddress } from "@bakery/shared";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T | null> {
   try {
@@ -63,5 +63,13 @@ export function pushPoints(customerId: string, points: number): void {
   void api("/api/customers", {
     method: "PATCH",
     body: JSON.stringify({ id: customerId, points }),
+  });
+}
+
+/** Persists the default delivery address for a customer. */
+export function pushAddress(customerId: string, address: DeliveryAddress): void {
+  void api("/api/customers", {
+    method: "PATCH",
+    body: JSON.stringify({ id: customerId, address }),
   });
 }
