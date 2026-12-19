@@ -30,8 +30,6 @@ import { Screen } from "@/components/screen";
 import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 
-const LOGO_BADGE = require("../../../assets/images/logo-badge.png");
-
 const BADGE: Record<KitchenStatus, { bg: string; fg: string }> = {
   new: { bg: Colors.butter, fg: Colors.ink },
   baking: { bg: Colors.pink, fg: Colors.ink },

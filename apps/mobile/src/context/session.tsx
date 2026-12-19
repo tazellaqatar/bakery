@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Customer, DeliveryAddress } from "@bakery/shared";
+import { pullCustomer, syncAddress, syncCustomer, syncPoints } from "@/lib/sync";
 
 export interface SignUpInput {
   name: string;
@@ -69,7 +70,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (parsed.accounts && typeof parsed.accounts === "object") {
             setAccounts((current) => ({ ...current, ...parsed.accounts, [DEMO_CUSTOMER.email]: parsed.accounts?.[DEMO_CUSTOMER.email] ?? DEMO_CUSTOMER }));
           }
-          if (parsed.customer) setCustomer(parsed.customer);
+          if (parsed.customer) {
+            setCustomer(parsed.customer);
+            const email = parsed.customer.email;
+            void pullCustomer(email).then((saved) => {
+              if (!saved) return;
+              const merged = saved.addresses?.length
+                ? saved
+                : { ...saved, addresses: parsed.customer?.addresses };
+              setCustomer(merged);
+            });
+          }
         } catch {
           // Corrupt data: start signed out.
         }
@@ -94,6 +105,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const existing = accounts[normalized];
       if (existing) {
         setCustomer(existing);
+        void pullCustomer(normalized).then((saved) => {
+          if (!saved) return;
+          setAccounts((current) => ({ ...current, [normalized]: saved }));
+          setCustomer((current) => (current?.email === normalized ? saved : current));
+        });
         return;
       }
       const handle = normalized.split("@")[0] ?? "friend";
@@ -105,6 +121,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       setAccounts((current) => ({ ...current, [normalized]: next }));
       setCustomer(next);
+      void syncCustomer(next).then((saved) => {
+        if (!saved) return;
+        setAccounts((current) => ({ ...current, [normalized]: saved }));
+        setCustomer((current) => (current?.email === normalized ? saved : current));
+      });
     },
     [accounts]
   );
@@ -126,6 +147,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       setAccounts((current) => ({ ...current, [normalized]: next }));
       setCustomer(next);
+      void syncCustomer(next).then((saved) => {
+        if (!saved) return;
+        setAccounts((current) => ({ ...current, [normalized]: saved }));
+        setCustomer((current) => (current?.email === normalized ? saved : current));
+      });
       return null;
     },
     [accounts]
@@ -139,6 +165,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = { ...customer, points: Math.max(0, customer.points + points) };
       setCustomer(next);
       setAccounts((current) => ({ ...current, [next.email]: next }));
+      if (next.id) syncPoints(next.id, next.points);
     },
     [customer]
   );
@@ -149,6 +176,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = { ...customer, addresses: [...(customer.addresses ?? []), address] };
       setCustomer(next);
       setAccounts((current) => ({ ...current, [next.email]: next }));
+      if (next.id) syncAddress(next.id, address);
     },
     [customer]
   );

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { seedKitchenOrders, type BoxOrder } from "@bakery/shared";
+import { syncOrder } from "@/lib/sync";
 
 const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
 
@@ -54,6 +55,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 
   const placeOrder = useCallback((order: BoxOrder) => {
     setOrders((current) => [order, ...current]);
+    syncOrder(order);
   }, []);
 
   const value = useMemo<OrdersContextValue>(() => {

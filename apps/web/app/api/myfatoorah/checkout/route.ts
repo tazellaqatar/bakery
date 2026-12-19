@@ -1,26 +1,7 @@
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
+import { readPaymentSettings } from "@/lib/payment-settings";
 
 type Mode = "test" | "live";
-
-async function readStoredSettings() {
-  try {
-    const raw = await readFile(path.join(process.cwd(), ".data", "payment-settings.json"), "utf8");
-    const p = JSON.parse(raw) as { myfatoorahApiKey?: string; mode?: Mode; currencyIso?: string };
-    return {
-      myfatoorahApiKey: String(p.myfatoorahApiKey || ""),
-      mode: (p.mode === "live" ? "live" : "test") as Mode,
-      currencyIso: String(p.currencyIso || "QAR").toUpperCase(),
-    };
-  } catch {
-    return {
-      myfatoorahApiKey: process.env.MYFATOORAH_API_KEY || "",
-      mode: (process.env.MYFATOORAH_MODE === "live" ? "live" : "test") as Mode,
-      currencyIso: (process.env.MYFATOORAH_CURRENCY || "QAR").toUpperCase(),
-    };
-  }
-}
 
 function baseUrl(mode: Mode) {
   return mode === "live"
@@ -44,7 +25,7 @@ export async function POST(request: Request) {
       description?: string;
     };
 
-    const stored = await readStoredSettings();
+    const stored = await readPaymentSettings();
     const apiKey = (body.apiKey || stored.myfatoorahApiKey || "").trim();
     const mode: Mode = body.mode === "live" || body.mode === "test" ? body.mode : stored.mode;
     const currencyIso = (body.currencyIso || stored.currencyIso || "QAR").trim().toUpperCase();

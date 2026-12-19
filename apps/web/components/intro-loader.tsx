@@ -20,8 +20,8 @@ export function IntroLoader() {
       // ignore storage failures
     }
     if (seen) {
-      setDone(true);
-      return;
+      const id = window.requestAnimationFrame(() => setDone(true));
+      return () => window.cancelAnimationFrame(id);
     }
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

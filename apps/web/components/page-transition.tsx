@@ -97,12 +97,12 @@ export function PageTransition() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     phaseRef.current = "opening";
-    setPhase("opening");
+    const openId = window.setTimeout(() => setPhase("opening"), 0);
     const id = window.setTimeout(() => {
       phaseRef.current = "idle";
       setPhase("idle");
     }, 620);
-    timers.current.push(id);
+    timers.current.push(openId, id);
   }, [pathname]);
 
   if (phase === "idle") return null;

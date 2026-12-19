@@ -197,9 +197,12 @@ export function KitchenBoard() {
   }, [hydrated, orders.length, seed]);
 
   useEffect(() => {
-    setNow(new Date());
+    const timeout = window.setTimeout(() => setNow(new Date()), 0);
     const interval = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(interval);
+    };
   }, []);
 
   useEffect(

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
 import { useKitchenStore } from "@/lib/store";
 
 function CallbackInner() {
@@ -11,20 +11,27 @@ function CallbackInner() {
   const orderCode = params.get("order") || "";
   const statusParam = (params.get("status") || "").toLowerCase();
   const updateOrder = useKitchenStore((s) => s.updateOrder);
-  const [done, setDone] = useState(false);
 
   const success = statusParam ? statusParam === "paid" || statusParam === "success" : true;
 
   useEffect(() => {
-    if (!orderCode) {
-      setDone(true);
-      return;
-    }
+    if (!orderCode) return;
+    const paymentStatus = success ? "paid" : "failed";
     updateOrder(orderCode, {
-      paymentStatus: success ? "paid" : "failed",
+      paymentStatus,
       paymentId: paymentId || undefined,
     });
-    setDone(true);
+    // Mobile orders don't exist in this browser's local store, so patch
+    // the Supabase row directly by order code as well.
+    void fetch("/api/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: orderCode,
+        paymentStatus,
+        paymentId: paymentId || undefined,
+      }),
+    }).catch(() => {});
     // only once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderCode]);
@@ -34,12 +41,12 @@ function CallbackInner() {
       <div className="mx-auto max-w-xl rounded-[32px] bg-paper p-8 shadow-[0_20px_60px_rgba(61,35,29,0.08)] ring-1 ring-ink/5">
         <p className="micro text-raspberry-ink">{success ? "Payment received" : "Payment issue"}</p>
         <h1 className="display mt-3 text-4xl leading-none tracking-[-0.03em]">
-          {success ? "You’re in." : "Payment didn’t go through."}
+          {success ? "You're in." : "Payment didn't go through."}
         </h1>
         <p className="mt-4 text-sm leading-relaxed text-ink-soft">
           {success
             ? `Your order ${orderCode ? `(${orderCode}) ` : ""}is confirmed and sent to the kitchen.`
-            : `We couldn’t confirm payment for ${orderCode || "this order"}. You can try again from the shop.`}
+            : `We couldn't confirm payment for ${orderCode || "this order"}. You can try again from the shop.`}
         </p>
         {paymentId ? (
           <p className="mt-4 rounded-2xl bg-blush px-4 py-3 text-xs text-ink-soft">
@@ -54,7 +61,6 @@ function CallbackInner() {
             Back to shop
           </Link>
         </div>
-        {!done ? <p className="mt-4 text-xs text-ink-soft">Updating your order...</p> : null}
       </div>
     </main>
   );

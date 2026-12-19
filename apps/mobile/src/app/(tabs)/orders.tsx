@@ -3,9 +3,7 @@ import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
-  formatBoxPrice,
-  formatLabel,
-  normalizeBoxSlots,
+  formatBoxPrice,  normalizeBoxSlots,
   puddingById,
   type BoxOrder,
   type KitchenStatus,

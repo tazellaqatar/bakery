@@ -52,7 +52,7 @@ function TabBar() {
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 6), height: 58 + Math.max(insets.bottom, 6) }]}>
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 2), height: 50 + Math.max(insets.bottom, 2) }]}>
       {LEFT_TABS.map(renderTab)}
 
       <View style={styles.fabSlot}>
@@ -62,7 +62,7 @@ function TabBar() {
           accessibilityRole="button"
           accessibilityLabel={`Open your box, ${count} pudding${count === 1 ? "" : "s"}`}
         >
-          <CartIcon color={Colors.pink} size={20} />
+          <CartIcon color={Colors.pink} size={26} />
           {count > 0 ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{count}</Text>
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.line,
     paddingHorizontal: 6,
-    paddingTop: 6,
+    paddingTop: 4,
     ...Shadow,
   },
   item: {
@@ -108,20 +108,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   itemLabel: { fontFamily: Fonts.sansSemi, fontSize: 10, color: Colors.inkFaint },
   itemLabelActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
   fabSlot: { flex: 1, alignItems: "center", justifyContent: "center" },
   fab: {
-    width: 50,
-    height: 50,
+    width: 66,
+    height: 66,
     borderRadius: Radius.pill,
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -24,
-    borderWidth: 3,
+    marginTop: -30,
+    borderWidth: 4,
     borderColor: Colors.white,
     ...ShadowStrong,
   },

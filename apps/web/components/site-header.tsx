@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { filledSlots, useBoxStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -28,11 +28,9 @@ export function SiteHeader() {
   const slots = useBoxStore((state) => state.slots);
   const hydrated = useHydrated();
   const count = hydrated ? filledSlots(slots) : 0;
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
+  // Menu is keyed to the current path, so navigation closes it without an effect.
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const open = openPath === pathname;
 
   if (pathname?.startsWith("/kitchen")) return null;
 
@@ -112,7 +110,7 @@ export function SiteHeader() {
               type="button"
               aria-label={open ? "Close menu" : "Open menu"}
               aria-expanded={open}
-              onClick={() => setOpen((value) => !value)}
+              onClick={() => setOpenPath(open ? null : pathname)}
               className="grid h-10 w-10 place-items-center rounded-full border-[1.5px] border-ink/15 text-ink transition-colors hover:bg-pink/40"
             >
               {open ? (
@@ -146,7 +144,7 @@ export function SiteHeader() {
               <Link
                 key={link.label}
                 href={link.href}
-                onClick={() => setOpen(false)}
+                onClick={() => setOpenPath(null)}
                 className="rounded-2xl px-4 py-3 text-base font-semibold text-ink transition-colors hover:bg-pink/45"
               >
                 {link.label}
@@ -154,7 +152,7 @@ export function SiteHeader() {
             ))}
             <Link
               href="/shop"
-              onClick={() => setOpen(false)}
+              onClick={() => setOpenPath(null)}
               className="btn btn-dark mt-2"
             >
               Build your box {">"}

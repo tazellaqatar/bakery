@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Coords = { lat: number; lng: number };
 const DEFAULT: Coords = { lat: 25.2854, lng: 51.531 }; // Doha
@@ -52,7 +52,8 @@ export function MapPinPicker({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const center = value ?? DEFAULT;
-  const html = useMemo(() => buildHtml(center), []); // initial only
+  // Built once: the iframe must not reload on every render.
+  const [html] = useState(() => buildHtml(center));
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {

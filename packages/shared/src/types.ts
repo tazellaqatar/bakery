@@ -89,6 +89,8 @@ export interface Order {
 }
 
 export interface Customer {
+  /** Database id (present once the profile is synced to Supabase). */
+  id?: string;
   name: string;
   email: string;
   phone?: string;

@@ -19,6 +19,11 @@ import { MapPinPicker } from "@/components/map-pin-picker";
 
 const WINDOWS = ["10am  -  12pm", "12pm  -  2pm", "2pm  -  4pm", "4pm  -  6pm"];
 
+/** Generated in an event handler, outside render. */
+function makeBoxId(): string {
+  return `box-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
+}
+
 function buildDays(): string[] {
   const options: string[] = ["Today", "Tomorrow"];
   const now = new Date();
@@ -126,7 +131,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     }
 
     const order: BoxOrder = {
-      id: `box-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+      id: makeBoxId(),
       code: makeOrderCode(),
       createdAt: new Date().toISOString(),
       name: name.trim(),
@@ -321,18 +326,21 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   </div>
 
                   {fulfillment === "delivery" ? (
-                    <div>
-                      <label htmlFor="checkout-suburb" className="micro text-ink/45">
-                        Suburb
-                      </label>
-                      <input
-                        id="checkout-suburb"
-                        className="field mt-2"
-                        placeholder="e.g. Hawthorne, Alberta, Sellwood"
-                        value={suburb}
-                        onChange={(event) => setSuburb(event.target.value)}
-                        autoComplete="address-level3"
-                      />
+                    <div className="space-y-4">
+                      <div>
+                        <label htmlFor="checkout-suburb" className="micro text-ink/45">
+                          Suburb
+                        </label>
+                        <input
+                          id="checkout-suburb"
+                          className="field mt-2"
+                          placeholder="e.g. Hawthorne, Alberta, Sellwood"
+                          value={suburb}
+                          onChange={(event) => setSuburb(event.target.value)}
+                          autoComplete="address-level3"
+                        />
+                      </div>
+                      <MapPinPicker value={pin} onChange={setPin} required />
                     </div>
                   ) : null}
                 </div>

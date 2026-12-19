@@ -14,9 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  BOX_SIZES,
-  PUDDINGS,
-  formatBoxPrice,
+  BOX_SIZES,  formatBoxPrice,
   formatLabel,
   makeOrderCode,
   normalizeBoxSlots,
@@ -39,7 +37,7 @@ import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
 
-const WINDOWS = ["10am â€“ 12pm", "12pm â€“ 2pm", "2pm â€“ 4pm", "4pm â€“ 6pm"];
+const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
 const DAYS = ["Today", "Tomorrow"] as const;
 
 function CheckoutHeader({ onBack }: { onBack: () => void }) {
@@ -122,7 +120,7 @@ export default function BoxCheckoutScreen() {
           <CheckoutHeader onBack={() => router.replace("/shop")} />
           <View style={styles.sentCard}>
             <View style={styles.sentTick}>
-              <Text style={styles.sentTickText}>âœ“</Text>
+              <Text style={styles.sentTickText}>OK</Text>
             </View>
             <Eyebrow tone="light" style={{ backgroundColor: "rgba(253,248,245,0.14)" }}>
               Sent to the kitchen
@@ -161,7 +159,7 @@ export default function BoxCheckoutScreen() {
                   <View key={pudding.id} style={styles.sentPudding}>
                     <Image source={productImage(pudding.id)} style={styles.sentPuddingImage} />
                     <Text style={styles.sentPuddingText}>
-                      {qty}Ã -  {pudding.name}
+                      {qty}x {pudding.name}
                     </Text>
                   </View>
                 ) : null
@@ -534,7 +532,7 @@ export default function BoxCheckoutScreen() {
             style={{ marginTop: 14 }}
           />
           <Text style={styles.finePrint}>
-            Demo checkout â€” nothing is charged. Your box is saved to this device and added to the
+            Demo checkout - nothing is charged. Your box is saved to this device and added to the
             kitchen clipboard.
           </Text>
         </ScrollView>

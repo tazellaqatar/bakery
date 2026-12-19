@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   brand: { flex: 1, minWidth: 0, alignItems: "flex-start" },
-  logo: { width: 74, height: 74, borderRadius: 37 },
+  logo: { width: 92, height: 92, borderRadius: 46 },
   boxPill: {
     flexDirection: "row",
     alignItems: "center",

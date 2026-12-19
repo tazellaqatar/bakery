@@ -1,0 +1,480 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.2"
+  }
+  public: {
+    Tables: {
+      box_sizes: {
+        Row: {
+          blurb: string | null
+          name: string
+          price: number
+          size: number
+        }
+        ComputedFields: never
+        Insert: {
+          blurb?: string | null
+          name: string
+          price: number
+          size: number
+        }
+        Update: {
+          blurb?: string | null
+          name?: string
+          price?: number
+          size?: number
+        }
+        Relationships: []
+      }
+      customer_addresses: {
+        Row: {
+          city: string
+          created_at: string
+          customer_id: string
+          id: string
+          instructions: string | null
+          is_default: boolean
+          label: string
+          lat: number | null
+          lng: number | null
+          street: string
+          zip: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          city: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          instructions?: string | null
+          is_default?: boolean
+          label?: string
+          lat?: number | null
+          lng?: number | null
+          street: string
+          zip?: string | null
+        }
+        Update: {
+          city?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          instructions?: string | null
+          is_default?: boolean
+          label?: string
+          lat?: number | null
+          lng?: number | null
+          street?: string
+          zip?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_addresses_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          joined_at: string
+          name: string
+          phone: string | null
+          points: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          joined_at?: string
+          name: string
+          phone?: string | null
+          points?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          joined_at?: string
+          name?: string
+          phone?: string | null
+          points?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      flavors: {
+        Row: {
+          allergens: string[]
+          available: boolean
+          description: string
+          id: string
+          image: string | null
+          name: string
+          sort_order: number
+          tagline: string
+          tint: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allergens?: string[]
+          available?: boolean
+          description: string
+          id: string
+          image?: string | null
+          name: string
+          sort_order?: number
+          tagline: string
+          tint?: string | null
+        }
+        Update: {
+          allergens?: string[]
+          available?: boolean
+          description?: string
+          id?: string
+          image?: string | null
+          name?: string
+          sort_order?: number
+          tagline?: string
+          tint?: string | null
+        }
+        Relationships: []
+      }
+      formats: {
+        Row: {
+          id: string
+          label: string
+          plural: string
+          short: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          label: string
+          plural: string
+          short: string
+          sort_order?: number
+        }
+        Update: {
+          id?: string
+          label?: string
+          plural?: string
+          short?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      order_items: {
+        Row: {
+          flavor_id: string
+          format_id: string
+          id: number
+          order_id: string
+          slot_index: number
+        }
+        ComputedFields: never
+        Insert: {
+          flavor_id: string
+          format_id: string
+          id?: never
+          order_id: string
+          slot_index: number
+        }
+        Update: {
+          flavor_id?: string
+          format_id?: string
+          id?: never
+          order_id?: string
+          slot_index?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_flavor_id_fkey"
+            columns: ["flavor_id"]
+            isOneToOne: false
+            referencedRelation: "flavors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_format_id_fkey"
+            columns: ["format_id"]
+            isOneToOne: false
+            referencedRelation: "formats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          box_size: number
+          code: string
+          contact: string
+          created_at: string
+          customer_id: string | null
+          day: string
+          delivery_lat: number | null
+          delivery_lng: number | null
+          fulfillment: string
+          id: string
+          name: string
+          note: string | null
+          origin: string
+          payment_id: string | null
+          payment_status: string
+          payment_url: string | null
+          price: number
+          status: string
+          suburb: string | null
+          time_window: string
+        }
+        ComputedFields: never
+        Insert: {
+          box_size: number
+          code: string
+          contact: string
+          created_at?: string
+          customer_id?: string | null
+          day: string
+          delivery_lat?: number | null
+          delivery_lng?: number | null
+          fulfillment: string
+          id: string
+          name: string
+          note?: string | null
+          origin?: string
+          payment_id?: string | null
+          payment_status?: string
+          payment_url?: string | null
+          price: number
+          status?: string
+          suburb?: string | null
+          time_window: string
+        }
+        Update: {
+          box_size?: number
+          code?: string
+          contact?: string
+          created_at?: string
+          customer_id?: string | null
+          day?: string
+          delivery_lat?: number | null
+          delivery_lng?: number | null
+          fulfillment?: string
+          id?: string
+          name?: string
+          note?: string | null
+          origin?: string
+          payment_id?: string | null
+          payment_status?: string
+          payment_url?: string | null
+          price?: number
+          status?: string
+          suburb?: string | null
+          time_window?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_box_size_fkey"
+            columns: ["box_size"]
+            isOneToOne: false
+            referencedRelation: "box_sizes"
+            referencedColumns: ["size"]
+          },
+          {
+            foreignKeyName: "orders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_settings: {
+        Row: {
+          currency_iso: string
+          id: number
+          mode: string
+          myfatoorah_api_key: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          currency_iso?: string
+          id?: number
+          mode?: string
+          myfatoorah_api_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          currency_iso?: string
+          id?: number
+          mode?: string
+          myfatoorah_api_key?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

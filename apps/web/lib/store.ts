@@ -17,6 +17,7 @@ import {
   type PuddingId,
   type StaffMember,
 } from "@bakery/shared";
+import { pushCustomer, pushOrder, pushOrderPatch, pushPoints } from "@/lib/supabase/sync";
 
 /* ------------------------------- Cart ------------------------------- */
 
@@ -82,38 +83,44 @@ interface SessionState {
   signIn: (email: string, name?: string) => void;
   signOut: () => void;
   addPoints: (points: number) => void;
+  hydrateCustomer: (customer: Customer) => void;
   signInStaff: () => void;
   signOutStaff: () => void;
 }
 
 export const useSessionStore = create<SessionState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       customer: null,
       staff: null,
-      signIn: (email, name) =>
-        set((state) => {
-          const normalized = email.trim().toLowerCase();
-          if (state.customer?.email === normalized) return state;
-          if (normalized === DEMO_CUSTOMER.email) return { customer: DEMO_CUSTOMER };
-          const handle = normalized.split("@")[0] ?? "friend";
-          const displayName = name?.trim() || handle.charAt(0).toUpperCase() + handle.slice(1);
-          return {
-            customer: {
-              name: displayName,
-              email: normalized,
-              points: 0,
-              joinedAt: new Date().toISOString(),
-            },
-          };
-        }),
+      signIn: (email, name) => {
+        const normalized = email.trim().toLowerCase();
+        const handle = normalized.split("@")[0] ?? "friend";
+        const displayName = name?.trim() || handle.charAt(0).toUpperCase() + handle.slice(1);
+        const next: Customer =
+          normalized === DEMO_CUSTOMER.email
+            ? DEMO_CUSTOMER
+            : {
+                name: displayName,
+                email: normalized,
+                points: 0,
+                joinedAt: new Date().toISOString(),
+              };
+        set({ customer: next });
+        // Mirror the profile into Supabase and keep the returned id.
+        void pushCustomer(next).then((saved) => {
+          if (saved && get().customer?.email === saved.email) set({ customer: saved });
+        });
+      },
       signOut: () => set({ customer: null }),
-      addPoints: (points) =>
-        set((state) =>
-          state.customer
-            ? { customer: { ...state.customer, points: state.customer.points + points } }
-            : state
-        ),
+      hydrateCustomer: (customer) => set({ customer }),
+      addPoints: (points) => {
+        const customer = get().customer;
+        if (!customer) return;
+        const next = { ...customer, points: Math.max(0, customer.points + points) };
+        set({ customer: next });
+        if (next.id) pushPoints(next.id, next.points);
+      },
       signInStaff: () => set({ staff: DEMO_STAFF }),
       signOutStaff: () => set({ staff: null }),
     }),
@@ -249,37 +256,57 @@ interface KitchenState {
   setStatus: (id: string, status: KitchenStatus) => void;
   setTakingOrders: (value: boolean) => void;
   updateOrder: (id: string, patch: Partial<BoxOrder>) => void;
+  mergeOrders: (orders: BoxOrder[]) => void;
 }
 
 export const useKitchenStore = create<KitchenState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       orders: [],
       takingOrders: true,
       setTakingOrders: (value) => set({ takingOrders: value }),
       seed: () =>
         set((state) => (state.orders.length ? state : { orders: seedKitchenOrders() })),
-      addOrder: (order) => set((state) => ({ orders: [order, ...state.orders] })),
-      advance: (id) =>
+      addOrder: (order) => {
+        set((state) => ({ orders: [order, ...state.orders] }));
+        pushOrder(order);
+      },
+      advance: (id) => {
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === id
               ? { ...order, status: nextKitchenStatus(order.status) }
               : order
           ),
-        })),
-      setStatus: (id, status) =>
+        }));
+        const order = get().orders.find((entry) => entry.id === id);
+        if (order) pushOrderPatch(order.id, { status: order.status });
+      },
+      setStatus: (id, status) => {
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === id ? { ...order, status } : order
           ),
-        })),
-      updateOrder: (id, patch) =>
+        }));
+        pushOrderPatch(id, { status });
+      },
+      updateOrder: (id, patch) => {
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === id || order.code === id ? { ...order, ...patch } : order
           ),
-        })),
+        }));
+        const order = get().orders.find((entry) => entry.id === id || entry.code === id);
+        if (order) pushOrderPatch(order.id, patch);
+      },
+      mergeOrders: (incoming) =>
+        set((state) => {
+          const byId = new Map(state.orders.map((order) => [order.id, order]));
+          for (const order of incoming) byId.set(order.id, order);
+          return {
+            orders: [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+          };
+        }),
     }),
     { name: "gotta-love-dough-kitchen" }
   )

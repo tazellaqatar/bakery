@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import {
   BOX_SIZES,
-  FORMATS,
   PUDDINGS,
   formatBoxPrice,
   formatLabel,
   puddingById,
   type BoxSize,
-  type Flavor,
   type ProductFormat,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
@@ -22,63 +20,54 @@ import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
 
-function FlavourRow({ flavor }: { flavor: Flavor }) {
+function TreatColumn({ format, label, tint, width }: { format: ProductFormat; label: string; tint: string; width: number }) {
   const router = useRouter();
-  const { addItem, countOf, showToast } = useBox();
-  const [format, setFormat] = useState<ProductFormat>("pudding");
-  const count = countOf(flavor.id);
-  const image = productImage(flavor.id);
-
-  const add = () => {
-    const slot = addItem(flavor.id, format);
-    if (slot > 0) showToast(`${flavor.name} ${formatLabel(format).toLowerCase()} flew into slot ${slot}.`);
-  };
+  const { addItem, countOfItem, showToast } = useBox();
 
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: "/product/[id]", params: { id: flavor.id } })}
-      style={({ pressed }) => [styles.flavourCard, pressed && { opacity: 0.96 }]}
-      accessibilityLabel={`Open ${flavor.name}`}
-    >
-      <View style={[styles.flavourImageWrap, { backgroundColor: flavor.tint }]}>
-        <Image source={image} style={styles.flavourImage} resizeMode="contain" />
+    <View style={[styles.treatColumn, { width }]}>
+      <View style={[styles.treatColumnHead, { backgroundColor: tint }]}>
+        <Text style={styles.treatColumnLabel}>{label}</Text>
       </View>
-      <View style={styles.flavourBody}>
-        <Text style={styles.flavourName}>{flavor.name}</Text>
-        <Text style={styles.flavourTagline}>{flavor.tagline}</Text>
-        <Text style={styles.flavourDesc} numberOfLines={2}>
-          {flavor.description}
-        </Text>
-        <View style={styles.formatRow}>
-          {FORMATS.map((entry) => {
-            const active = format === entry.id;
-            return (
-              <Pressable
-                key={entry.id}
-                onPress={() => setFormat(entry.id)}
-                style={[styles.formatChip, active && styles.formatChipActive]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.formatText, active && styles.formatTextActive]}>{entry.short}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-      <View style={styles.flavourAction}>
-        <Pressable
-          onPress={add}
-          hitSlop={8}
-          style={({ pressed }) => [styles.addButton, pressed && { transform: [{ scale: 0.9 }] }]}
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${flavor.name} ${format} to your box`}
-        >
-          <PlusIcon color={Colors.pink} size={16} />
-        </Pressable>
-        <Text style={[styles.inBox, count === 0 && { opacity: 0 }]}>x{count}</Text>
-      </View>
-    </Pressable>
+      {PUDDINGS.map((flavor) => {
+        const count = countOfItem(flavor.id, format);
+        return (
+          <Pressable
+            key={flavor.id}
+            onPress={() => router.push({ pathname: "/product/[id]", params: { id: flavor.id } })}
+            style={({ pressed }) => [styles.treatCell, pressed && { opacity: 0.85 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${flavor.name}`}
+          >
+            <View style={[styles.treatThumb, { backgroundColor: flavor.tint }]}>
+              <Image source={productImage(flavor.id)} style={styles.treatThumbImage} resizeMode="contain" />
+            </View>
+            <View style={styles.treatCellBody}>
+              <Text style={styles.treatName} numberOfLines={1}>
+                {flavor.name}
+              </Text>
+              <Text style={[styles.treatHint, count > 0 && styles.treatHintActive]}>
+                {count > 0 ? `x${count} in box` : flavor.tagline}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                const slot = addItem(flavor.id, format);
+                if (slot > 0) {
+                  showToast(`${flavor.name} ${formatLabel(format).toLowerCase()} flew into slot ${slot}.`);
+                }
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.treatPlus, pressed && { transform: [{ scale: 0.9 }] }]}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${flavor.name} ${formatLabel(format)} to your box`}
+            >
+              <PlusIcon color={Colors.pink} size={14} />
+            </Pressable>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -87,6 +76,9 @@ export default function ShopScreen() {
   const { size: sizeParam } = useLocalSearchParams<{ size?: string }>();
   const { ready, size, slots, count, price, full, setSize, removeAt, clear, showToast } = useBox();
   const appliedParam = useRef<string | null>(null);
+  const { width } = useWindowDimensions();
+  const columnWidth = width - 40;
+  const [activeTreat, setActiveTreat] = useState(0);
 
   useEffect(() => {
     if (!ready || !sizeParam) return;
@@ -196,13 +188,28 @@ export default function ShopScreen() {
           </View>
         </Reveal>
 
-        <View style={styles.flavourList}>
-          {PUDDINGS.map((flavor, index) => (
-            <Reveal key={flavor.id} delay={120 + index * 50}>
-              <FlavourRow flavor={flavor} />
-            </Reveal>
-          ))}
-        </View>
+        <Reveal delay={120}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.treatRow}
+            decelerationRate="fast"
+            snapToInterval={columnWidth + 10}
+            snapToAlignment="start"
+            onMomentumScrollEnd={(event) =>
+              setActiveTreat(Math.round(event.nativeEvent.contentOffset.x / (columnWidth + 10)))
+            }
+          >
+            <TreatColumn format="pudding" label="Puddings" tint={Colors.pink} width={columnWidth} />
+            <TreatColumn format="cookie" label="Cookies" tint={Colors.butter} width={columnWidth} />
+            <TreatColumn format="cinnamon-roll" label="Cinnamon rolls" tint={Colors.pinkSoft} width={columnWidth} />
+          </ScrollView>
+          <View style={styles.dots}>
+            {[0, 1, 2].map((index) => (
+              <View key={index} style={[styles.dot, index === activeTreat && styles.dotActive]} />
+            ))}
+          </View>
+        </Reveal>
 
         <View style={styles.tipCard}>
           <Text style={styles.tipTitle}>Good to know</Text>
@@ -244,22 +251,21 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 28, marginBottom: 12 },
   sectionTitle: { fontFamily: Fonts.display, fontSize: 23, letterSpacing: -0.7, color: Colors.ink },
   sectionNote: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft },
-  flavourList: { gap: 11 },
-  flavourCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: Colors.white, borderRadius: 26, padding: 10, borderWidth: 1, borderColor: Colors.line, ...Shadow },
-  flavourImageWrap: { width: 84, height: 84, borderRadius: 42, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  flavourImage: { width: "88%", height: "88%" },
-  flavourBody: { flex: 1, minWidth: 0 },
-  flavourName: { fontFamily: Fonts.display, fontSize: 16, letterSpacing: -0.4, color: Colors.ink },
-  flavourTagline: { fontFamily: Fonts.sansSemi, fontSize: 11, color: Colors.raspberryInk, marginTop: 1 },
-  flavourDesc: { fontFamily: Fonts.sans, fontSize: 11, lineHeight: 15.5, color: Colors.inkSoft, marginTop: 3 },
-  formatRow: { flexDirection: "row", gap: 4, marginTop: 8 },
-  formatChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: Radius.pill, backgroundColor: Colors.blush },
-  formatChipActive: { backgroundColor: Colors.ink },
-  formatText: { fontFamily: Fonts.sansSemi, fontSize: 9, color: Colors.inkSoft },
-  formatTextActive: { color: Colors.pink, fontFamily: Fonts.sansBold },
-  flavourAction: { alignItems: "center", gap: 5, paddingRight: 2 },
-  addButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center", ...Shadow },
-  inBox: { fontFamily: Fonts.sansBold, fontSize: 10.5, color: Colors.raspberryInk },
+  treatRow: { gap: 10 },
+  treatColumn: { backgroundColor: Colors.white, borderRadius: 26, borderWidth: 1, borderColor: Colors.line, padding: 12, ...Shadow },
+  treatColumnHead: { borderRadius: Radius.pill, paddingVertical: 9, paddingHorizontal: 12, alignItems: "center" },
+  treatColumnLabel: { fontFamily: Fonts.sansBold, fontSize: 11.5, letterSpacing: 0.6, textTransform: "uppercase", color: Colors.ink },
+  treatCell: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10, padding: 10, borderRadius: 20, backgroundColor: Colors.paper },
+  treatThumb: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  treatThumbImage: { width: "88%", height: "88%" },
+  treatCellBody: { flex: 1, minWidth: 0 },
+  treatName: { fontFamily: Fonts.display, fontSize: 16, letterSpacing: -0.3, color: Colors.ink },
+  treatHint: { fontFamily: Fonts.sansMedium, fontSize: 10.5, color: Colors.inkSoft, marginTop: 2 },
+  treatHintActive: { color: Colors.raspberryInk, fontFamily: Fonts.sansBold },
+  treatPlus: { width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.ink, alignItems: "center", justifyContent: "center" },
+  dots: { flexDirection: "row", gap: 6, justifyContent: "center", marginTop: 10 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.line },
+  dotActive: { width: 16, backgroundColor: Colors.ink },
   tipCard: { marginTop: 16, backgroundColor: Colors.blush, borderRadius: 24, padding: 16 },
   tipTitle: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
   tipBody: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 18, color: Colors.inkSoft, marginTop: 4 },

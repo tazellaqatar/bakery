@@ -67,7 +67,7 @@ export default function HomeScreen() {
         <Reveal>
           <View style={styles.greetingBlock}>
             <Text style={styles.greetingHi}>Hi, {firstName}!</Text>
-            <Text style={styles.greetingSub}>Hope you've been having a good day.</Text>
+            <Text style={styles.greetingSub}>Hope you&apos;ve been having a good day.</Text>
             <View style={styles.searchWrap}>
               <TextInput
                 value={query}

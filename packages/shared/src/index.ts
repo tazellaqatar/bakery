@@ -5,3 +5,11 @@ export * from "./drops";
 export * from "./pricing";
 export * from "./fulfillment";
 export * from "./orders";
+export type {
+  Database,
+  Tables,
+  TablesInsert,
+  TablesUpdate,
+  Enums,
+  CompositeTypes,
+} from "./database.types";
