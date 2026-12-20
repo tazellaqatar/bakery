@@ -142,7 +142,7 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Image source={productImage(flavor.id)} style={styles.collageImage} resizeMode="contain" />
+                  <Image source={productImage(flavor.id, flavor.image)} style={styles.collageImage} resizeMode="contain" />
                 </View>
               ))}
             </View>

@@ -102,6 +102,8 @@ export interface MenuUpdatePayload {
     description?: string;
     allergens?: string[];
     tint?: string;
+    /** Bundled pudding path or a public upload URL. */
+    image?: string;
     available?: boolean;
   }>;
   boxes?: Array<{
@@ -149,6 +151,18 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
         .slice(0, 20);
     }
     if (flavor.tint !== undefined) patch.tint = String(flavor.tint).trim().slice(0, 20);
+    if (flavor.image !== undefined) {
+      const image = String(flavor.image).trim();
+      const isBundled = /^\/puddings\/[a-z0-9-]+\.png$/i.test(image);
+      const isUpload =
+        /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/flavours\/[A-Za-z0-9/_.-]+$/i.test(
+          image
+        );
+      if (!isBundled && !isUpload) {
+        throw new Error("Flavour picture must be a default pudding picture or an uploaded image.");
+      }
+      patch.image = image.slice(0, 500);
+    }
     if (flavor.available !== undefined) patch.available = Boolean(flavor.available);
     if (!Object.keys(patch).length) continue;
     const { error } = await supabase.from("flavors").update(patch).eq("id", flavor.id);

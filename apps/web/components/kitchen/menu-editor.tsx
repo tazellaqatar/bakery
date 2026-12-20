@@ -87,6 +87,8 @@ export function MenuEditor({
   const [draft, setDraft] = useState<MenuDraft>(() => toDraft(menu));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<FlavorId | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
 
   const dirty = useMemo(
     () => serializeDraft(draft) !== serializeDraft(toDraft(menu)),
@@ -112,6 +114,34 @@ export function MenuEditor({
   const discard = () => {
     setDraft(toDraft(menu));
     setError(null);
+    setImageError(null);
+  };
+
+  const uploadImage = async (id: FlavorId, file: File) => {
+    setImageError(null);
+    setUploading(id);
+    try {
+      const body = new FormData();
+      body.append("id", id);
+      body.append("file", file);
+      const response = await fetch("/api/admin/menu/image", { method: "POST", body });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; url?: string; error?: string }
+        | null;
+      if (response.status === 401) {
+        unauthorized();
+        return;
+      }
+      if (!response.ok || !data?.ok || !data.url) {
+        throw new Error(data?.error || "Could not upload that picture.");
+      }
+      updateFlavor(id, { image: data.url });
+      notify("Picture uploaded - save changes to publish it.");
+    } catch (caught) {
+      setImageError(errorMessage(caught));
+    } finally {
+      setUploading(null);
+    }
   };
 
   const save = async () => {
@@ -147,6 +177,7 @@ export function MenuEditor({
               .map((entry) => entry.trim())
               .filter(Boolean),
             tint: flavor.tint.trim(),
+            image: flavor.image,
             available: flavor.available,
           })),
           boxes: draft.boxes.map((box) => ({
@@ -207,8 +238,9 @@ export function MenuEditor({
           <p className="micro text-raspberry-ink">Menu &amp; prices</p>
           <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">What customers see.</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-            Change names, descriptions, availability and box prices. The website and mobile app
-            pick up your changes straight away, and checkout always charges these box prices.
+            Change names, descriptions, pictures, availability and box prices. The website and
+            mobile app pick up your changes straight away, and checkout always charges these box
+            prices.
           </p>
         </div>
         {topActions}
@@ -220,6 +252,15 @@ export function MenuEditor({
           className="mt-4 rounded-2xl border border-raspberry/40 bg-raspberry/10 px-4 py-3 text-sm font-semibold text-raspberry-ink"
         >
           {error}
+        </p>
+      ) : null}
+
+      {imageError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl border border-raspberry/40 bg-raspberry/10 px-4 py-3 text-sm font-semibold text-raspberry-ink"
+        >
+          {imageError}
         </p>
       ) : null}
 
@@ -373,6 +414,37 @@ export function MenuEditor({
                   </span>
                   <span className="hidden sm:inline">{flavor.available ? "On" : "Off"}</span>
                 </button>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cream px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-cream/70 ${
+                    uploading !== null ? "cursor-wait opacity-60" : ""
+                  }`}
+                >
+                  {uploading === flavor.id ? "Uploading..." : "Change picture"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    disabled={uploading !== null}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void uploadImage(flavor.id, file);
+                    }}
+                  />
+                </label>
+                {flavor.image !== `/puddings/${flavor.id}.png` ? (
+                  <button
+                    type="button"
+                    onClick={() => updateFlavor(flavor.id, { image: `/puddings/${flavor.id}.png` })}
+                    className="rounded-full px-3 py-2 text-xs font-semibold text-ink/55 transition-colors hover:bg-cream hover:text-ink"
+                  >
+                    Use default picture
+                  </button>
+                ) : null}
+                <span className="text-[11px] text-ink/40">PNG, JPG or WebP up to 4 MB</span>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">

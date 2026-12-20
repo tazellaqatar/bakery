@@ -18,8 +18,9 @@ const PRODUCT_IMAGES: Record<string, ImageSourcePropType> = {
   almond: require("../../assets/puddings/almond.png"),
 };
 
-/** Always resolves  -  unknown ids fall back to the Biscoff cut-out. */
-export function productImage(id: string): ImageSourcePropType {
+/** Always resolves  -  unknown ids fall back to the Biscoff cut-out. Uploaded pictures win. */
+export function productImage(id: string, image?: string): ImageSourcePropType {
+  if (image && /^https?:\/\//i.test(image)) return { uri: image };
   return PRODUCT_IMAGES[id] ?? PRODUCT_IMAGES.biscoff;
 }
 

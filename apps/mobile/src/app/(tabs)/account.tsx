@@ -75,7 +75,7 @@ function HistoryCard({ order }: { order: BoxOrder }) {
       <View style={styles.chips}>
         {counts.map(({ item, pudding, qty }) => (
           <View key={item.format + ":" + item.flavor} style={styles.chip}>
-            <Image source={productImage(item.flavor)} style={styles.chipImage} />
+            <Image source={productImage(item.flavor, pudding?.image)} style={styles.chipImage} />
             <Text style={styles.chipText}>
               {qty}x {pudding.name}
             </Text>

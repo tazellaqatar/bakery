@@ -66,7 +66,7 @@ export default function ProductScreen() {
       >
         <View style={[styles.heroCard, { backgroundColor: flavor.tint }]}>
           <View style={styles.heroGlow} />
-          <Image source={productImage(flavor.id)} style={styles.heroImage} resizeMode="contain" />
+          <Image source={productImage(flavor.id, flavor.image)} style={styles.heroImage} resizeMode="contain" />
           <View style={styles.taglinePill}>
             <Text style={styles.taglineText}>{flavor.tagline}</Text>
           </View>
@@ -137,7 +137,7 @@ export default function ProductScreen() {
                 accessibilityLabel={`Open ${entry.name}`}
               >
                 <View style={[styles.otherImageWrap, { backgroundColor: entry.tint }]}>
-                  <Image source={productImage(entry.id)} style={styles.otherImage} resizeMode="contain" />
+                  <Image source={productImage(entry.id, entry.image)} style={styles.otherImage} resizeMode="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.otherName}>{entry.name}</Text>

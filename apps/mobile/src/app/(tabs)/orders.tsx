@@ -84,7 +84,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
         {counts.map(({ pudding, qty }) =>
           pudding ? (
             <View key={pudding.id} style={styles.chip}>
-              <Image source={productImage(pudding.id)} style={styles.chipImage} />
+              <Image source={productImage(pudding.id, pudding.image)} style={styles.chipImage} />
               <Text style={styles.chipText}>
                 {qty}x {pudding.name}
               </Text>

@@ -16,7 +16,7 @@ export function ProductCard({ product }: { product: Flavor }) {
   const { addItem, countOf, showToast } = useBox();
   const [format, setFormat] = useState<ProductFormat>("pudding");
   const count = countOf(product.id);
-  const image = productImage(product.id);
+  const image = productImage(product.id, product.image);
 
   const open = () =>
     router.push({ pathname: "/product/[id]", params: { id: product.id } });
