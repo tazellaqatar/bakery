@@ -19,7 +19,7 @@ import { useMenu } from "@/lib/menu";
 import { useBoxStore, useKitchenStore, useSessionStore } from "@/lib/store";
 import { MapPinPicker } from "@/components/map-pin-picker";
 
-const WINDOWS = ["10am  -  12pm", "12pm  -  2pm", "2pm  -  4pm", "4pm  -  6pm"];
+const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
 
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {

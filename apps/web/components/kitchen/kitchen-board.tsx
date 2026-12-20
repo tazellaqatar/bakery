@@ -159,8 +159,16 @@ function windowStartMinutes(window: string | undefined): number {
 }
 
 function slotLabel(window: string | undefined): string {
-  const trimmed = (window ?? "").trim();
+  const trimmed = (window ?? "").replace(/\s+/g, " ").trim();
   return trimmed || "No time slot";
+}
+
+/** Same slot even when old orders stored "12pm  -  2pm" with extra spaces. */
+function slotKey(window: string | undefined): string {
+  return slotLabel(window)
+    .toLowerCase()
+    .replace(/[–—]/g, "-")
+    .replace(/\s*-\s*/g, "-");
 }
 
 /** Day first, then the chosen time slot, then when the order came in. */
@@ -1102,7 +1110,7 @@ function OrdersView({
   for (const order of sorted) {
     const day = orderDayKey(order);
     const window = slotLabel(order.window);
-    const key = `${day}|${window}`;
+    const key = `${day}|${slotKey(order.window)}`;
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(order);
     else groups.push({ key, day, window, items: [order] });
@@ -1384,7 +1392,7 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
   for (const order of [...active].sort((a, b) => byDaySlotAndAge(a, b, 1))) {
     const day = orderDayKey(order);
     const window = slotLabel(order.window);
-    const key = `${day}|${window}`;
+    const key = `${day}|${slotKey(order.window)}`;
     let slot = slots[slots.length - 1];
     if (!slot || slot.key !== key) {
       slot = { key, day, window, orderCount: 0, treats: 0, items: [] };
