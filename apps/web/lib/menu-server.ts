@@ -7,7 +7,6 @@ import {
   isFlavorId,
   isProductFormat,
   normalizeMenu,
-  puddingById,
   type BoxSize,
   type BoxSizeInfo,
   type FlavorId,
@@ -23,7 +22,7 @@ import { readStoreSettings } from "@/lib/store-settings";
 const VALID_SIZES: BoxSize[] = [4, 6, 12];
 
 function fallbackFlavor(id: FlavorId): Pudding {
-  return puddingById(id);
+  return PUDDINGS.find((flavor) => flavor.id === id) ?? PUDDINGS[0];
 }
 
 function fallbackBox(size: BoxSize): BoxSizeInfo {

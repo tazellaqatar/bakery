@@ -104,8 +104,8 @@ export default function ShopScreen() {
           <Eyebrow>Build your box</Eyebrow>
           <Text style={styles.title}>Build your box.</Text>
           <Text style={styles.sub}>
-            {availableCount === 4 ? "Four flavours. " : `${availableCount} flavour${availableCount === 1 ? "" : "s"} right now. `}
-            Three treats - puddings, cookies and cinnamon rolls. Pick a size, then tap them in.
+            {availableCount} flavour{availableCount === 1 ? "" : "s"} right now. Three treats -
+            puddings, cookies and cinnamon rolls. Pick a size, then tap them in.
           </Text>
         </Reveal>
 
@@ -200,7 +200,7 @@ export default function ShopScreen() {
         <Reveal delay={100}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Pick your treats.</Text>
-            <Text style={styles.sectionNote}>Same 4 flavours, 3 formats</Text>
+            <Text style={styles.sectionNote}>Every flavour, 3 formats</Text>
           </View>
         </Reveal>
 

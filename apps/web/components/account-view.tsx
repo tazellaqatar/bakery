@@ -292,7 +292,7 @@ export function AccountView() {
               <div className="relative min-h-[230px] overflow-hidden rounded-[30px] bg-brown p-6 text-cream shadow-[0_34px_70px_rgba(61,35,29,0.3)] sm:min-h-[250px] sm:p-7">
                 <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-raspberry/25 blur-2xl" />
                 <Image
-                  src={puddingByIdFrom(menu.flavors, "lotus").image}
+                  src={puddingByIdFrom(menu.flavors, "biscoff").image}
                   alt=""
                   width={800}
                   height={800}

@@ -465,7 +465,7 @@ export function BoxBuilder() {
                 </h2>
               </div>
               <p className="max-w-[230px] text-xs leading-relaxed text-ink-soft">
-                Each tap drops into the next empty slot. Mix all four, or fill it with just one.
+                Each tap drops into the next empty slot. Mix all {flavors.length}, or fill it with just one.
               </p>
             </div>
 

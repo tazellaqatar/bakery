@@ -473,7 +473,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     <textarea
                       id="checkout-note"
                       className="field mt-2 min-h-[92px] resize-none"
-                      placeholder="One lotus is a gift  -  could it be wrapped on its own?"
+                      placeholder="One biscoff is a gift  -  could it be wrapped on its own?"
                       value={note}
                       onChange={(event) => setNote(event.target.value)}
                     />

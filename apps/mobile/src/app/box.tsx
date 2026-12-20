@@ -200,7 +200,7 @@ export default function BoxCheckoutScreen() {
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>Your box is empty.</Text>
           <Text style={styles.emptyBody}>
-            Pick a size and fill it with any of the four puddings. We&apos;ll take it from there.
+            Pick a size and fill it with any of our puddings. We&apos;ll take it from there.
           </Text>
           <PillButton
             label="Build your box"

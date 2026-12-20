@@ -20,13 +20,24 @@ export const CATEGORIES: Category[] = [
 ];
 
 /**
- * The four puddings. Boxes are the primary way to buy, but the per-pudding
+ * The signature puddings. Boxes are the primary way to buy, but the per-pudding
  * price is what a single one costs inside a box.
  */
 export const PRODUCTS: Product[] = [
   {
-    id: "lotus",
-    name: "Lotus Biscoff",
+    id: "hibiscus",
+    name: "Hibiscus",
+    description:
+      "Silky custard steeped with hibiscus - tart, floral and blushing pink, with a bright berry glaze on top.",
+    price: 650,
+    category: "classics",
+    emoji: "🌺",
+    tags: ["New"],
+    available: true,
+  },
+  {
+    id: "biscoff",
+    name: "Biscoff",
     description:
       "Burnt basque custard with a whole Lotus biscuit baked into the top, and a ribbon of caramel through the middle.",
     price: 650,
@@ -37,16 +48,38 @@ export const PRODUCTS: Product[] = [
     featured: true,
   },
   {
-    id: "classic",
-    name: "Classic Basque",
+    id: "kinder-bueno",
+    name: "Kinder Bueno",
     description:
-      "Deeply caramelised on top, molten custard in the middle. Just egg, cream and sugar  -  nothing hiding.",
+      "Hazelnut cream and milk chocolate folded through vanilla custard, finished with a crisp Kinder Bueno piece.",
+    price: 675,
+    category: "chocolate",
+    emoji: "🍫",
+    tags: ["New"],
+    available: true,
+  },
+  {
+    id: "creme-brulee",
+    name: "Crème Brûlée",
+    description:
+      "Deeply caramelised on top, silky vanilla custard in the middle. Just egg, cream and sugar  -  nothing hiding.",
     price: 650,
     category: "classics",
     emoji: "🍮",
     tags: [],
     available: true,
     featured: true,
+  },
+  {
+    id: "cookies-cream",
+    name: "Cookies & Cream",
+    description:
+      "Vanilla-rich custard loaded with crushed chocolate sandwich cookies  -  crumbly, creamy, impossible to split fairly.",
+    price: 675,
+    category: "chocolate",
+    emoji: "🍪",
+    tags: [],
+    available: true,
   },
   {
     id: "oreo",
@@ -61,14 +94,47 @@ export const PRODUCTS: Product[] = [
     featured: true,
   },
   {
-    id: "almond",
-    name: "Toasted Almond",
+    id: "tiramisu",
+    name: "Tiramisu",
     description:
-      "Custard baked with flaked almonds and a whisper of amaretto. Toasty, nutty, a little bit grown-up.",
+      "Espresso-soaked custard with a whisper of cocoa and mascarpone cream  -  the coffee one, all grown up.",
     price: 675,
-    category: "classics",
-    emoji: "🌰",
+    category: "chocolate",
+    emoji: "☕",
     tags: [],
+    available: true,
+  },
+  {
+    id: "peanut-butter",
+    name: "Peanut Butter",
+    description:
+      "Roasted peanut butter swirled through custard, finished with a generous peanut crumble.",
+    price: 675,
+    category: "chocolate",
+    emoji: "🥜",
+    tags: [],
+    available: true,
+  },
+  {
+    id: "corn-flakes",
+    name: "Corn Flakes",
+    description:
+      "Creamy vanilla custard topped with golden, crunchy corn flakes  -  a little nostalgic, very moreish.",
+    price: 650,
+    category: "classics",
+    emoji: "🌽",
+    tags: [],
+    available: true,
+  },
+  {
+    id: "chocolate-fudge",
+    name: "Chocolate Fudge",
+    description:
+      "Dark chocolate custard with a gooey fudge centre and a glossy chocolate top.",
+    price: 675,
+    category: "chocolate",
+    emoji: "🍫",
+    tags: ["New"],
     available: true,
   },
 ];
