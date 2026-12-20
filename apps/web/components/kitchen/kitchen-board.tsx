@@ -16,7 +16,6 @@ import {
   formatBoxPrice,
   formatLabelFrom,
   normalizeBoxSlots,
-  puddingById,
   puddingByIdFrom,
   qatarDateKey,
   qatarDayLabel,
@@ -148,6 +147,32 @@ function dayHeading(key: string, now: Date): string {
   const label = qatarDayLabel(key, now);
   const short = qatarShortDate(key);
   return label === short ? label : `${label} · ${short}`;
+}
+
+/** Minutes from midnight for the start of a "12pm - 2pm" style window. */
+function windowStartMinutes(window: string | undefined): number {
+  const match = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(window ?? "");
+  if (!match) return 24 * 60;
+  let hour = Number(match[1]) % 12;
+  if (match[3].toLowerCase() === "pm") hour += 12;
+  return hour * 60 + Number(match[2] ?? 0);
+}
+
+function slotLabel(window: string | undefined): string {
+  const trimmed = (window ?? "").trim();
+  return trimmed || "No time slot";
+}
+
+/** Day first, then the chosen time slot, then when the order came in. */
+function byDaySlotAndAge(a: BoxOrder, b: BoxOrder, direction: number): number {
+  const dateA = orderDayKey(a);
+  const dateB = orderDayKey(b);
+  if (dateA !== dateB) return direction * dateA.localeCompare(dateB);
+  const slotA = windowStartMinutes(a.window);
+  const slotB = windowStartMinutes(b.window);
+  if (slotA !== slotB) return direction * (slotA - slotB);
+  if (a.createdAt !== b.createdAt) return direction * a.createdAt.localeCompare(b.createdAt);
+  return a.code.localeCompare(b.code);
 }
 
 function aggregateItems(order: BoxOrder, menu: MenuData): AggregatedItem[] {
@@ -1069,26 +1094,18 @@ function OrdersView({
     return haystack.includes(needle);
   });
 
-  const sorted = [...filtered].sort((a, b) => {
-    const dateA = orderDayKey(a);
-    const dateB = orderDayKey(b);
-    if (dateA !== dateB) {
-      return dayFilter === "past" ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
-    }
-    if (a.createdAt !== b.createdAt) {
-      return dayFilter === "past"
-        ? b.createdAt.localeCompare(a.createdAt)
-        : a.createdAt.localeCompare(b.createdAt);
-    }
-    return a.code.localeCompare(b.code);
-  });
+  const direction = dayFilter === "past" ? -1 : 1;
+  const sorted = [...filtered].sort((a, b) => byDaySlotAndAge(a, b, direction));
 
-  const groups: Array<{ key: string; items: BoxOrder[] }> = [];
+  // One block per day + chosen delivery window, so staff can work slot by slot.
+  const groups: Array<{ key: string; day: string; window: string; items: BoxOrder[] }> = [];
   for (const order of sorted) {
-    const key = orderDayKey(order);
+    const day = orderDayKey(order);
+    const window = slotLabel(order.window);
+    const key = `${day}|${window}`;
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(order);
-    else groups.push({ key, items: [order] });
+    else groups.push({ key, day, window, items: [order] });
   }
 
   const dayLabel = dayFilter === "all" ? "any day" : dayFilter;
@@ -1279,32 +1296,54 @@ function OrdersView({
         </div>
       ) : (
         <div className="mt-5 space-y-6">
-          {groups.map((group) => (
-            <section key={group.key} aria-label={`Orders for ${dayHeading(group.key, clock)}`}>
-              <div className="flex items-center gap-3 px-1">
-                <h2 className="text-sm font-extrabold text-ink">
-                  {dayHeading(group.key, clock)}
-                </h2>
-                <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[11px] font-bold text-ink/50">
-                  {group.items.length} order{group.items.length === 1 ? "" : "s"}
-                </span>
-                <span className="h-px flex-1 bg-ink/10" />
-              </div>
-              <div className="mt-2.5 space-y-2.5">
-                {group.items.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    menu={menu}
-                    clock={clock}
-                    busy={pendingActionId === order.id}
-                    onOpen={() => onSelect(order.id)}
-                    onAdvance={() => onAdvance(order)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          {groups.map((group, index) => {
+            const showDay = index === 0 || groups[index - 1]?.day !== group.day;
+            const treats = group.items.reduce(
+              (sum, order) => sum + normalizeBoxSlots(order.slots).length,
+              0
+            );
+            return (
+              <section
+                key={group.key}
+                aria-label={`Orders for ${dayHeading(group.day, clock)} at ${group.window}`}
+              >
+                {showDay ? (
+                  <div className="flex items-center gap-3 px-1">
+                    <h2 className="text-sm font-extrabold text-ink">
+                      {dayHeading(group.day, clock)}
+                    </h2>
+                    <span className="h-px flex-1 bg-ink/10" />
+                  </div>
+                ) : null}
+                <div className={showDay ? "mt-3" : ""}>
+                  <div className="flex flex-wrap items-center gap-2 px-1">
+                    <span className="rounded-full bg-ink px-2.5 py-1 text-[11px] font-extrabold text-cream">
+                      {group.window}
+                    </span>
+                    <span className="rounded-full bg-pink/60 px-2 py-0.5 text-[11px] font-bold text-ink/70">
+                      {group.items.length} order{group.items.length === 1 ? "" : "s"}
+                    </span>
+                    <span className="rounded-full bg-butter/60 px-2 py-0.5 text-[11px] font-bold text-ink/70">
+                      {treats} treat{treats === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 space-y-2.5">
+                    {group.items.map((order) => (
+                      <OrderCard
+                        key={order.id}
+                        order={order}
+                        menu={menu}
+                        clock={clock}
+                        busy={pendingActionId === order.id}
+                        onOpen={() => onSelect(order.id)}
+                        onAdvance={() => onAdvance(order)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1318,53 +1357,78 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
     (order) => order.status === "new" || order.status === "baking"
   );
 
-  // Active flavours first, then any retired flavours still sitting in open
-  // orders so old boxes keep showing up on the bake list.
-  const flavorList: AnyFlavor[] = [...menu.flavors];
-  for (const order of active) {
-    for (const item of normalizeBoxSlots(order.slots)) {
-      if (!flavorList.some((flavor) => flavor.id === item.flavor)) {
-        flavorList.push(puddingById(item.flavor));
-      }
-    }
+  const flavorRank = new Map<string, number>();
+  menu.flavors.forEach((flavor, index) => flavorRank.set(flavor.id, index));
+  const formatRank = new Map<string, number>();
+  menu.formats.forEach((format, index) => formatRank.set(format.id, index));
+
+  interface BakeItem {
+    key: string;
+    flavor: AnyFlavor;
+    formatId: ProductFormat;
+    formatLabel: string;
+    count: number;
+    codes: string[];
+  }
+  interface BakeSlot {
+    key: string;
+    day: string;
+    window: string;
+    orderCount: number;
+    treats: number;
+    items: BakeItem[];
   }
 
-  const rows = flavorList
-    .map((flavor) => {
-      const formats = menu.formats.map((format) => {
-        const matching = active.filter((order) =>
-          normalizeBoxSlots(order.slots).some(
-            (item) => item.flavor === flavor.id && item.format === format.id
-          )
-        );
-        const count = matching.reduce(
-          (sum, order) =>
-            sum +
-            normalizeBoxSlots(order.slots).filter(
-              (item) => item.flavor === flavor.id && item.format === format.id
-            ).length,
-          0
-        );
-        return {
-          format,
-          count,
-          codes: Array.from(new Set(matching.map((order) => order.code))),
+  // One block per day + delivery window, with exact counts per flavour and format.
+  const slots: BakeSlot[] = [];
+  for (const order of [...active].sort((a, b) => byDaySlotAndAge(a, b, 1))) {
+    const day = orderDayKey(order);
+    const window = slotLabel(order.window);
+    const key = `${day}|${window}`;
+    let slot = slots[slots.length - 1];
+    if (!slot || slot.key !== key) {
+      slot = { key, day, window, orderCount: 0, treats: 0, items: [] };
+      slots.push(slot);
+    }
+    slot.orderCount += 1;
+    const boxItems = normalizeBoxSlots(order.slots);
+    slot.treats += boxItems.length;
+    for (const item of boxItems) {
+      const itemKey = `${item.flavor}:${item.format}`;
+      let entry = slot.items.find((existing) => existing.key === itemKey);
+      if (!entry) {
+        entry = {
+          key: itemKey,
+          flavor: puddingByIdFrom(menu.flavors, item.flavor),
+          formatId: item.format,
+          formatLabel: formatLabelFrom(menu.formats, item.format),
+          count: 0,
+          codes: [],
         };
-      });
-      const total = formats.reduce((sum, entry) => sum + entry.count, 0);
-      return { flavor, formats, total };
-    })
-    .filter((row) => row.total > 0 || row.flavor.available !== false);
+        slot.items.push(entry);
+      }
+      entry.count += 1;
+      if (!entry.codes.includes(order.code)) entry.codes.push(order.code);
+    }
+  }
+  for (const slot of slots) {
+    slot.items.sort(
+      (a, b) =>
+        (flavorRank.get(a.flavor.id) ?? 999) - (flavorRank.get(b.flavor.id) ?? 999) ||
+        (formatRank.get(a.formatId) ?? 9) - (formatRank.get(b.formatId) ?? 9) ||
+        a.flavor.name.localeCompare(b.flavor.name)
+    );
+  }
 
-  const totalTreats = rows.reduce((sum, row) => sum + row.total, 0);
+  const totalTreats = slots.reduce((sum, slot) => sum + slot.treats, 0);
 
   return (
     <div>
       <p className="micro text-raspberry-ink">Bake list</p>
       <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">What still needs baking.</h1>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-        Counts only orders in New and Baking. Once an order is marked Ready it drops off this
-        list.
+        Counts only orders in New and Baking, grouped by delivery day and the time slot the
+        customer picked. Once an order is marked Ready it drops off this list.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -1373,6 +1437,9 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
         </span>
         <span className="rounded-full bg-paper px-3.5 py-1.5 text-xs font-bold text-ink/65 ring-1 ring-ink/5">
           {active.length} order{active.length === 1 ? "" : "s"} waiting
+        </span>
+        <span className="rounded-full bg-paper px-3.5 py-1.5 text-xs font-bold text-ink/65 ring-1 ring-ink/5">
+          {slots.length} time slot{slots.length === 1 ? "" : "s"}
         </span>
       </div>
 
@@ -1384,74 +1451,69 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
           </p>
         </div>
       ) : (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
-          {rows.map((row) => (
-            <article
-              key={row.flavor.id}
-              className={cx(
-                "rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5",
-                row.total === 0 && "opacity-55"
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className="grid h-14 w-14 shrink-0 place-items-center rounded-full"
-                  style={{ backgroundColor: row.flavor.tint || "#f3e2d8" }}
-                >
-                  <Image
-                    src={row.flavor.image}
-                    alt=""
-                    width={96}
-                    height={96}
-                    className="h-12 w-12 rounded-full object-cover"
-                  />
-                </span>
-                <div>
-                  <h2 className="display text-xl text-ink">{row.flavor.name}</h2>
-                  <p className="text-xs text-ink-soft">
-                    {row.total} to bake
-                    {row.flavor.available === false ? " · hidden from shop" : ""}
-                  </p>
-                </div>
-              </div>
-
-              <ul className="mt-4 space-y-2">
-                {row.formats.map((entry) => (
-                  <li
-                    key={entry.format.id}
-                    className={cx(
-                      "flex items-start justify-between gap-3 rounded-2xl px-3.5 py-2.5",
-                      entry.count > 0 ? "bg-pink-soft" : "bg-cream"
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <p
-                        className={cx(
-                          "text-sm font-extrabold",
-                          entry.count > 0 ? "text-ink" : "text-ink/40"
-                        )}
-                      >
-                        {entry.format.label}
-                      </p>
-                      {entry.count > 0 && entry.codes.length > 0 ? (
-                        <p className="mt-0.5 break-words text-[11px] leading-relaxed text-ink-soft">
-                          For {entry.codes.join(", ")}
-                        </p>
-                      ) : null}
-                    </div>
-                    <span
-                      className={cx(
-                        "display text-2xl tabular-nums",
-                        entry.count > 0 ? "text-ink" : "text-ink/25"
-                      )}
-                    >
-                      {entry.count}
+        <div className="mt-5 space-y-6">
+          {slots.map((slot, index) => {
+            const showDay = index === 0 || slots[index - 1]?.day !== slot.day;
+            const sortedItems = slot.items;
+            return (
+              <section key={slot.key} aria-label={`Bake list for ${slot.window}`}>
+                {showDay ? (
+                  <div className="flex items-center gap-3 px-1">
+                    <h2 className="text-sm font-extrabold text-ink">
+                      {dayHeading(slot.day, new Date())}
+                    </h2>
+                    <span className="h-px flex-1 bg-ink/10" />
+                  </div>
+                ) : null}
+                <article className={cx("rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5", showDay ? "mt-3" : "")}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-ink px-3 py-1 text-xs font-extrabold text-cream">
+                      {slot.window}
                     </span>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
+                    <span className="rounded-full bg-pink/60 px-2.5 py-1 text-[11px] font-bold text-ink/70">
+                      {slot.orderCount} order{slot.orderCount === 1 ? "" : "s"}
+                    </span>
+                    <span className="rounded-full bg-butter/60 px-2.5 py-1 text-[11px] font-bold text-ink/70">
+                      {slot.treats} treat{slot.treats === 1 ? "" : "s"}
+                    </span>
+                  </div>
+
+                  <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {sortedItems.map((item) => (
+                      <li
+                        key={item.key}
+                        className="flex items-center gap-2.5 rounded-2xl bg-cream px-3 py-2.5"
+                      >
+                        <span
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-full"
+                          style={{ backgroundColor: item.flavor.tint || "#f3e2d8" }}
+                        >
+                          <Image
+                            src={item.flavor.image}
+                            alt=""
+                            width={64}
+                            height={64}
+                            className="h-9 w-9 rounded-full object-cover"
+                          />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-extrabold text-ink">
+                            {item.flavor.name}
+                          </p>
+                          <p className="text-[11px] font-semibold text-ink-soft">
+                            {item.formatLabel} · For {item.codes.join(", ")}
+                          </p>
+                        </div>
+                        <span className="display text-2xl tabular-nums text-ink">
+                          {item.count}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
