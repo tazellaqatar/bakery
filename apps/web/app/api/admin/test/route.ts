@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { readPaymentSettings } from "@/lib/payment-settings";
+import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
 import { testShipdayConnection } from "@/lib/shipday";
 
 /** Connection tests for MyFatoorah and Shipday from Settings. */
@@ -24,8 +24,7 @@ export async function POST(request: Request) {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: "Add your MyFatoorah API key first." }, { status: 400 });
     }
-    const base =
-      settings.mode === "live" ? "https://api.myfatoorah.com" : "https://apitest.myfatoorah.com";
+    const base = myfatoorahBaseUrl(settings.mode, settings.currencyIso);
     try {
       const response = await fetch(`${base}/v2/InitiatePayment`, {
         method: "POST",

@@ -9,6 +9,26 @@ export type PaymentSettings = {
   shipdayApiKey: string;
 };
 
+/**
+ * MyFatoorah uses a different live host per country, and each country has
+ * its own API key. Qatar accounts must use api-qa, not api.myfatoorah.com.
+ */
+export function myfatoorahBaseUrl(mode: "test" | "live", currencyIso?: string): string {
+  if (mode !== "live") return "https://apitest.myfatoorah.com";
+  switch ((currencyIso || "QAR").trim().toUpperCase()) {
+    case "QAR":
+      return "https://api-qa.myfatoorah.com";
+    case "AED":
+      return "https://api-ae.myfatoorah.com";
+    case "SAR":
+      return "https://api-sa.myfatoorah.com";
+    case "EGP":
+      return "https://api-eg.myfatoorah.com";
+    default:
+      return "https://api.myfatoorah.com";
+  }
+}
+
 const DATA_DIR = path.join(process.cwd(), ".data");
 const FILE = path.join(DATA_DIR, "payment-settings.json");
 
@@ -68,6 +88,7 @@ export async function writePaymentSettings(settings: PaymentSettings): Promise<v
       mode: settings.mode,
       currency_iso: settings.currencyIso,
       shipday_api_key: settings.shipdayApiKey || null,
+      updated_at: new Date().toISOString(),
     });
     if (!error) return;
   }

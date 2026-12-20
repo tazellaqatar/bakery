@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { boxPriceFrom, normalizeMenu } from "@bakery/shared";
 import { readMenuData } from "@/lib/menu-server";
-import { readPaymentSettings } from "@/lib/payment-settings";
+import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
 
 type Mode = "test" | "live";
 
-function baseUrl(mode: Mode) {
-  return mode === "live"
-    ? "https://api.myfatoorah.com"
-    : "https://apitest.myfatoorah.com";
+/** MyFatoorah only accepts digits with an optional +/00 prefix. */
+function fatoorahPhone(raw: string): string | undefined {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, "");
+  return /^(?:\+|00)?\d{3,14}$/.test(cleaned) ? cleaned : undefined;
 }
 
 const VALID_BOX_SIZES = [4, 6, 12];
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
 
     const customerName = (body.customerName || "").trim() || "Customer";
     const reference = (body.reference || "").trim();
+    const customerPhone = fatoorahPhone(body.customerPhone || "");
 
     if (!apiKey) {
       return NextResponse.json(
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     const callbackUrl = (body.callbackUrl || "").trim();
     const errorUrl = (body.errorUrl || callbackUrl || "").trim();
 
-    const mfRes = await fetch(`${baseUrl(mode)}/v2/SendPayment`, {
+    const mfRes = await fetch(      `${myfatoorahBaseUrl(mode, currencyIso)}/v2/SendPayment`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -78,11 +79,11 @@ export async function POST(request: Request) {
         InvoiceValue: amount,
         CustomerName: customerName,
         CustomerReference: reference || undefined,
-        CustomerMobile: (body.customerPhone || "").trim() || undefined,
+        CustomerMobile: customerPhone,
         CustomerEmail: (body.customerEmail || "").trim() || undefined,
         CallBackUrl: callbackUrl || undefined,
         ErrorUrl: errorUrl || undefined,
-        Language: "en",
+        Language: "EN",
         DisplayCurrencyIso: currencyIso,
         CustomerNote: (body.description || "").trim() || undefined,
       }),
@@ -100,7 +101,12 @@ export async function POST(request: Request) {
 
     if (!mfRes.ok || !data?.IsSuccess || !data.Data?.InvoiceURL) {
       const validation = data?.ValidationErrors?.map((e) => e.Error).filter(Boolean).join(" ");
-      const message = validation || data?.Message || `MyFatoorah request failed (${mfRes.status}).`;
+      const message =
+        validation ||
+        data?.Message ||
+        (mfRes.status === 401
+          ? `MyFatoorah rejected the API key (${mode} mode). Check that the key and the Mode match in Settings.`
+          : `MyFatoorah request failed (${mfRes.status}).`);
       return NextResponse.json({ ok: false, error: message }, { status: 400 });
     }
 
