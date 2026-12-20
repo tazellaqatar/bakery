@@ -1888,7 +1888,22 @@ export function KitchenBoard() {
       setDayFilter(orderKey === todayKey ? "today" : orderKey === tomorrowKey ? "tomorrow" : "all");
       setStatusFilter("all");
       setSearch("");
-      notify(`Simulated order ${response.order.code} landed in New.`);
+      if (response.order.fulfillment !== "delivery") {
+        notify(`Simulated ${response.order.code} (pickup) landed in New - pickups don't go to Shipday.`);
+      } else if (response.shipday?.attempted) {
+        notify(
+          response.shipday.ok
+            ? `Simulated ${response.order.code} sent to Shipday${
+                response.shipday.orderId ? ` (#${response.shipday.orderId})` : ""
+              }.`
+            : `Simulated ${response.order.code} couldn't reach Shipday: ${
+                response.shipday.error ?? "unknown error"
+              }.`,
+          response.shipday.ok ? "ok" : "error"
+        );
+      } else {
+        notify(`Simulated ${response.order.code} landed in New.`);
+      }
     } catch (error) {
       if (isUnauthorized(error)) {
         unauthorized();

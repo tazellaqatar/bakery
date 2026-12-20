@@ -10,6 +10,7 @@ import {
   type AdminSupabase,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
 
@@ -40,7 +41,32 @@ export async function POST() {
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }
-  return NextResponse.json({ ok: true, order: result.order });
+
+  // A simulated delivery should exercise the same Shipday path a real one
+  // takes, so the kitchen can see the integration working end to end.
+  let order = result.order;
+  let shipday:
+    | { attempted: boolean; ok: boolean; orderId?: string; error?: string }
+    | undefined;
+  if (order.fulfillment === "delivery") {
+    const [settings, payment] = await Promise.all([
+      readStoreSettings(),
+      readPaymentSettings(),
+    ]);
+    const supabase = getSupabaseAdmin() as AdminSupabase | null;
+    if (supabase && settings.shipdayAutoPush && payment.shipdayApiKey.trim()) {
+      const push = await syncOrderToShipday(supabase, order);
+      order = push.order;
+      shipday = {
+        attempted: push.attempted,
+        ok: push.ok,
+        orderId: push.orderId,
+        error: push.error,
+      };
+    }
+  }
+
+  return NextResponse.json({ ok: true, order, shipday });
 }
 
 export async function PATCH(request: Request) {

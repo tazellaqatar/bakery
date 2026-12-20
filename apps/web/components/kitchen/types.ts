@@ -48,6 +48,7 @@ export interface OrderCreateResponse {
   ok: true;
   order: BoxOrder;
   duplicate?: boolean;
+  shipday?: ShipdayInfo;
 }
 
 export interface AdminCustomer extends Customer {
