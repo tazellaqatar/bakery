@@ -162,10 +162,10 @@ export default function BoxCheckoutScreen() {
               </View>
             </View>
             <View style={styles.sentPuddings}>
-              {counts.map(({ pudding, qty }) =>
+              {counts.map(({ item, pudding, qty }) =>
                 pudding ? (
                   <View key={pudding.id} style={styles.sentPudding}>
-                    <Image source={productImage(pudding.id, pudding.image)} style={styles.sentPuddingImage} />
+                    <Image source={productImage(pudding.id, pudding.formatDetails?.[item.format]?.image ?? pudding.image)} style={styles.sentPuddingImage} />
                     <Text style={styles.sentPuddingText}>
                       {qty}x {pudding.name}
                     </Text>
@@ -373,7 +373,7 @@ export default function BoxCheckoutScreen() {
                     accessibilityLabel={`Remove ${pudding.name} ${slot.format} from slot ${index + 1}`}
                   >
                     <View style={styles.filledSlot}>
-                      <Image source={productImage(slot.flavor, pudding.image)} style={styles.filledSlotImage} />
+                      <Image source={productImage(slot.flavor, pudding.formatDetails?.[slot.format]?.image ?? pudding.image)} style={styles.filledSlotImage} />
                     </View>
                     <View style={styles.slotFormatDot}>
                       <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>

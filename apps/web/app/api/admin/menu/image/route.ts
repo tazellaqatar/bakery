@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isFlavorId } from "@bakery/shared";
+import { isFlavorId, isProductFormat } from "@bakery/shared";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -23,6 +23,12 @@ export async function POST(request: Request) {
   const id = String(form.get("id") ?? "").trim();
   if (!isFlavorId(id)) {
     return NextResponse.json({ ok: false, error: "Unknown flavour." }, { status: 400 });
+  }
+
+  const rawFormat = String(form.get("format") ?? "").trim();
+  const format = isProductFormat(rawFormat) ? rawFormat : null;
+  if (rawFormat && !format) {
+    return NextResponse.json({ ok: false, error: "Unknown format." }, { status: 400 });
   }
 
   const file = form.get("file");
@@ -55,7 +61,7 @@ export async function POST(request: Request) {
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
-  const objectPath = `${id}/${Date.now()}.${extension}`;
+  const objectPath = `${id}/${format ? `${format}-` : ""}${Date.now()}.${extension}`;
   const { error } = await supabase.storage.from("flavours").upload(objectPath, bytes, {
     contentType: file.type,
     cacheControl: "31536000",

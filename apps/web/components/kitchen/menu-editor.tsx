@@ -3,10 +3,33 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { BoxSize, FlavorId, MenuData } from "@bakery/shared";
+import type { BoxSize, FlavorFormatDetails, FlavorId, MenuData, ProductFormat } from "@bakery/shared";
+import { FORMATS } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type { MenuResponse } from "@/components/kitchen/types";
+
+type FormatDraft = Record<ProductFormat, { image: string; description: string }>;
+
+function emptyFormatDraft(): FormatDraft {
+  return {
+    pudding: { image: "", description: "" },
+    cookie: { image: "", description: "" },
+    "cinnamon-roll": { image: "", description: "" },
+  };
+}
+
+function toFormatDraft(details?: FlavorFormatDetails): FormatDraft {
+  const draft = emptyFormatDraft();
+  if (!details) return draft;
+  for (const format of Object.keys(draft) as ProductFormat[]) {
+    draft[format] = {
+      image: details[format]?.image ?? "",
+      description: details[format]?.description ?? "",
+    };
+  }
+  return draft;
+}
 
 interface FlavorDraft {
   id: FlavorId;
@@ -17,6 +40,7 @@ interface FlavorDraft {
   tint: string;
   available: boolean;
   image: string;
+  formatDetails: FormatDraft;
 }
 
 interface BoxDraft {
@@ -46,6 +70,7 @@ function toDraft(menu: MenuData): MenuDraft {
       tint: flavor.tint,
       available: flavor.available !== false,
       image: flavor.image,
+      formatDetails: toFormatDraft(flavor.formatDetails),
     })),
     boxes: menu.boxes.map((box) => ({
       size: box.size,
@@ -87,7 +112,7 @@ export function MenuEditor({
   const [draft, setDraft] = useState<MenuDraft>(() => toDraft(menu));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState<FlavorId | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
 
   const dirty = useMemo(
@@ -111,18 +136,41 @@ export function MenuEditor({
     }));
   };
 
+  const updateFormatDetail = (
+    id: FlavorId,
+    format: ProductFormat,
+    patch: Partial<{ image: string; description: string }>
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      flavors: prev.flavors.map((flavor) =>
+        flavor.id === id
+          ? {
+              ...flavor,
+              formatDetails: {
+                ...flavor.formatDetails,
+                [format]: { ...flavor.formatDetails[format], ...patch },
+              },
+            }
+          : flavor
+      ),
+    }));
+  };
+
   const discard = () => {
     setDraft(toDraft(menu));
     setError(null);
     setImageError(null);
   };
 
-  const uploadImage = async (id: FlavorId, file: File) => {
+  const uploadImage = async (id: FlavorId, file: File, format?: ProductFormat) => {
+    const uploadKey = format ? `${id}:${format}` : id;
     setImageError(null);
-    setUploading(id);
+    setUploading(uploadKey);
     try {
       const body = new FormData();
       body.append("id", id);
+      if (format) body.append("format", format);
       body.append("file", file);
       const response = await fetch("/api/admin/menu/image", { method: "POST", body });
       const data = (await response.json().catch(() => null)) as
@@ -135,7 +183,8 @@ export function MenuEditor({
       if (!response.ok || !data?.ok || !data.url) {
         throw new Error(data?.error || "Could not upload that picture.");
       }
-      updateFlavor(id, { image: data.url });
+      if (format) updateFormatDetail(id, format, { image: data.url });
+      else updateFlavor(id, { image: data.url });
       notify("Picture uploaded - save changes to publish it.");
     } catch (caught) {
       setImageError(errorMessage(caught));
@@ -178,6 +227,18 @@ export function MenuEditor({
               .filter(Boolean),
             tint: flavor.tint.trim(),
             image: flavor.image,
+            formatDetails: Object.fromEntries(
+              (Object.entries(flavor.formatDetails) as Array<
+                [ProductFormat, { image: string; description: string }]
+              >)
+                .map(
+                  ([format, detail]): [string, { image: string; description: string }] => [
+                    format,
+                    { image: detail.image.trim(), description: detail.description.trim() },
+                  ]
+                )
+                .filter(([, detail]) => detail.image || detail.description)
+            ),
             available: flavor.available,
           })),
           boxes: draft.boxes.map((box) => ({
@@ -444,7 +505,90 @@ export function MenuEditor({
                     Use default picture
                   </button>
                 ) : null}
-                <span className="text-[11px] text-ink/40">PNG, JPG or WebP up to 4 MB</span>
+                <span className="text-[11px] text-ink/40">Default picture · PNG, JPG or WebP up to 4 MB</span>
+              </div>
+
+              <div className="mt-3 rounded-[20px] bg-cream p-3">
+                <p className="micro text-ink/45">Pictures &amp; descriptions per format</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink/45">
+                  Give pudding, cookies and cinnamon rolls their own picture and blurb. Empty
+                  ones use the flavour picture and description above.
+                </p>
+                <div className="mt-2.5 space-y-2">
+                  {FORMATS.map((format) => {
+                    const detail = flavor.formatDetails[format.id];
+                    const uploadKey = `${flavor.id}:${format.id}`;
+                    return (
+                      <div
+                        key={format.id}
+                        className="rounded-2xl bg-paper p-2.5 ring-1 ring-ink/5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full"
+                            style={{ backgroundColor: flavor.tint || "#f3e2d8" }}
+                          >
+                            <Image
+                              src={detail.image || flavor.image}
+                              alt=""
+                              width={72}
+                              height={72}
+                              className="h-10 w-10 rounded-full object-cover"
+                            />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-extrabold text-ink">{format.label}</p>
+                            <p className="truncate text-[10px] text-ink-soft">
+                              {detail.image ? "Custom picture" : "Using the flavour picture"}
+                            </p>
+                          </div>
+                          <label
+                            className={`inline-flex shrink-0 cursor-pointer items-center rounded-full bg-cream px-3 py-1.5 text-[11px] font-bold text-ink transition-colors hover:bg-cream/70 ${
+                              uploading !== null ? "cursor-wait opacity-60" : ""
+                            }`}
+                          >
+                            {uploading === uploadKey
+                              ? "Uploading..."
+                              : detail.image
+                                ? "Replace"
+                                : "Upload"}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              disabled={uploading !== null}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                event.target.value = "";
+                                if (file) void uploadImage(flavor.id, file, format.id);
+                              }}
+                            />
+                          </label>
+                          {detail.image ? (
+                            <button
+                              type="button"
+                              onClick={() => updateFormatDetail(flavor.id, format.id, { image: "" })}
+                              className="shrink-0 rounded-full px-2 py-1.5 text-[11px] font-semibold text-ink/45 hover:bg-cream hover:text-ink"
+                            >
+                              Reset
+                            </button>
+                          ) : null}
+                        </div>
+                        <textarea
+                          value={detail.description}
+                          onChange={(event) =>
+                            updateFormatDetail(flavor.id, format.id, {
+                              description: event.target.value,
+                            })
+                          }
+                          placeholder={`${format.label} description (optional)`}
+                          maxLength={600}
+                          className="field mt-2 min-h-[52px] w-full resize-y text-xs"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">

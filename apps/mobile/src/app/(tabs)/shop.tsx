@@ -42,7 +42,7 @@ function TreatColumn({ format, tint, width }: { format: ProductFormat; tint: str
             accessibilityLabel={`Open ${flavor.name}`}
           >
             <View style={[styles.treatThumb, { backgroundColor: flavor.tint }]}>
-              <Image source={productImage(flavor.id, flavor.image)} style={styles.treatThumbImage} resizeMode="contain" />
+              <Image source={productImage(flavor.id, flavor.formatDetails?.[format]?.image ?? flavor.image)} style={styles.treatThumbImage} resizeMode="contain" />
             </View>
             <View style={styles.treatCellBody}>
               <Text style={styles.treatName} numberOfLines={1}>
@@ -168,7 +168,7 @@ export default function ShopScreen() {
                     accessibilityLabel={`Remove ${flavor.name} ${slot.format} from slot ${index + 1}`}
                   >
                     <View style={styles.filledSlot}>
-                      <Image source={productImage(slot.flavor, flavor.image)} style={styles.filledSlotImage} />
+                      <Image source={productImage(slot.flavor, flavor.formatDetails?.[slot.format]?.image ?? flavor.image)} style={styles.filledSlotImage} />
                     </View>
                     <View style={styles.slotFormatDot}>
                       <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>

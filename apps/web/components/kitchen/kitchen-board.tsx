@@ -197,7 +197,7 @@ function aggregateItems(order: BoxOrder, menu: MenuData): AggregatedItem[] {
       key,
       label: `${flavor.name} ${formatLabelFrom(menu.formats, slot.format).toLowerCase()}`,
       count: 1,
-      image: flavor.image,
+      image: flavor.formatDetails?.[slot.format]?.image ?? flavor.image,
       flavorId: slot.flavor,
       format: slot.format,
     });
@@ -1497,7 +1497,7 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
                           style={{ backgroundColor: item.flavor.tint || "#f3e2d8" }}
                         >
                           <Image
-                            src={item.flavor.image}
+                            src={item.flavor.formatDetails?.[item.formatId]?.image ?? item.flavor.image}
                             alt=""
                             width={64}
                             height={64}

@@ -89,7 +89,7 @@ export function TreatCarousel({ query = "" }: { query?: string }) {
                         style={{ backgroundColor: flavour.tint }}
                       >
                         <Image
-                          src={flavour.image}
+                          src={flavour.formatDetails?.[entry.id]?.image ?? flavour.image}
                           alt=""
                           width={200}
                           height={200}

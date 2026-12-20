@@ -18,6 +18,10 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
   const [format, setFormat] = useState<ProductFormat>("pudding");
   const [message, setMessage] = useState<string | null>(null);
 
+  const formatDetail = flavour.formatDetails?.[format];
+  const heroImage = formatDetail?.image ?? flavour.image;
+  const heroDescription = formatDetail?.description ?? flavour.description;
+
   const count = slots.filter(
     (slot) => slot?.flavor === flavour.id && slot?.format === format
   ).length;
@@ -48,7 +52,7 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
             style={{ backgroundColor: flavour.tint }}
           >
             <Image
-              src={flavour.image}
+              src={heroImage}
               alt={`${flavour.name}, seen from above`}
               width={1000}
               height={1000}
@@ -68,7 +72,7 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
                 Sold out for now
               </p>
             ) : null}
-            <p className="mt-4 text-base leading-relaxed text-ink/75">{flavour.description}</p>
+            <p className="mt-4 text-base leading-relaxed text-ink/75">{heroDescription}</p>
 
             <div className="mt-4 flex flex-wrap gap-1.5">
               {flavour.allergens.map((allergen) => (

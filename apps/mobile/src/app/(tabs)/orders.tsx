@@ -81,10 +81,10 @@ function OrderCard({ order }: { order: BoxOrder }) {
       <Text style={styles.cardWhen}>Sent {formatWhen(order.createdAt)}</Text>
 
       <View style={styles.chips}>
-        {counts.map(({ pudding, qty }) =>
+        {counts.map(({ item, pudding, qty }) =>
           pudding ? (
             <View key={pudding.id} style={styles.chip}>
-              <Image source={productImage(pudding.id, pudding.image)} style={styles.chipImage} />
+              <Image source={productImage(pudding.id, pudding.formatDetails?.[item.format]?.image ?? pudding.image)} style={styles.chipImage} />
               <Text style={styles.chipText}>
                 {qty}x {pudding.name}
               </Text>

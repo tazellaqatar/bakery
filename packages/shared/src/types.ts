@@ -153,6 +153,15 @@ export type PuddingId = FlavorId;
 
 export type ProductFormat = "pudding" | "cookie" | "cinnamon-roll";
 
+/** Optional picture/description for one flavour in one format. */
+export interface FormatDetail {
+  image?: string;
+  description?: string;
+}
+
+/** Per-format overrides for a flavour, e.g. its cookie picture. */
+export type FlavorFormatDetails = Partial<Record<ProductFormat, FormatDetail>>;
+
 export interface Flavor {
   id: FlavorId;
   name: string;
@@ -163,6 +172,8 @@ export interface Flavor {
   tint: string;
   /** Public path to the cut-out pudding photo. */
   image: string;
+  /** Per-format picture and description overrides. */
+  formatDetails?: FlavorFormatDetails;
   /** Hidden from the shop when false; defaults to true. */
   available?: boolean;
 }

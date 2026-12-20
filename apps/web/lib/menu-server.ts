@@ -6,9 +6,11 @@ import {
   formatInfo,
   isFlavorId,
   isProductFormat,
+  normalizeFormatDetails,
   normalizeMenu,
   type BoxSize,
   type BoxSizeInfo,
+  type FlavorFormatDetails,
   type FlavorId,
   type FormatInfo,
   type MenuData,
@@ -37,7 +39,7 @@ export async function readMenuData(): Promise<MenuData> {
   const [flavorsRes, formatsRes, boxesRes, store] = await Promise.all([
     supabase
       .from("flavors")
-      .select("id, name, tagline, description, allergens, tint, image, available, sort_order")
+      .select("id, name, tagline, description, allergens, tint, image, format_details, available, sort_order")
       .order("sort_order", { ascending: true }),
     supabase.from("formats").select("id, label, short, plural, sort_order").order("sort_order", { ascending: true }),
     supabase.from("box_sizes").select("size, name, price, blurb").order("size", { ascending: true }),
@@ -57,6 +59,7 @@ export async function readMenuData(): Promise<MenuData> {
         allergens: Array.isArray(row.allergens) ? row.allergens : fallback.allergens,
         tint: row.tint || fallback.tint,
         image: row.image || fallback.image,
+        formatDetails: normalizeFormatDetails(row.format_details),
         available: row.available !== false,
       };
     });
@@ -104,6 +107,8 @@ export interface MenuUpdatePayload {
     tint?: string;
     /** Bundled pudding path or a public upload URL. */
     image?: string;
+    /** Per-format picture/description overrides. */
+    formatDetails?: FlavorFormatDetails;
     available?: boolean;
   }>;
   boxes?: Array<{
@@ -119,6 +124,20 @@ function requireSupabase() {
   const supabase = getSupabaseAdmin();
   if (!supabase) throw new Error("Supabase is not configured on the server.");
   return supabase;
+}
+
+/** Accepts bundled pudding pictures and uploads to our own storage bucket. */
+function cleanFlavorImage(value: unknown): string {
+  const image = String(value ?? "").trim();
+  const isBundled = /^\/puddings\/[a-z0-9-]+\.png$/i.test(image);
+  const isUpload =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/flavours\/[A-Za-z0-9/_.-]+$/i.test(
+      image
+    );
+  if (!isBundled && !isUpload) {
+    throw new Error("Flavour picture must be a default pudding picture or an uploaded image.");
+  }
+  return image.slice(0, 500);
 }
 
 /** Applies admin edits to flavours and box prices. Returns the fresh menu. */
@@ -152,16 +171,18 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
     }
     if (flavor.tint !== undefined) patch.tint = String(flavor.tint).trim().slice(0, 20);
     if (flavor.image !== undefined) {
-      const image = String(flavor.image).trim();
-      const isBundled = /^\/puddings\/[a-z0-9-]+\.png$/i.test(image);
-      const isUpload =
-        /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/flavours\/[A-Za-z0-9/_.-]+$/i.test(
-          image
-        );
-      if (!isBundled && !isUpload) {
-        throw new Error("Flavour picture must be a default pudding picture or an uploaded image.");
+      patch.image = cleanFlavorImage(flavor.image);
+    }
+    if (flavor.formatDetails !== undefined) {
+      const details = normalizeFormatDetails(flavor.formatDetails);
+      const cleaned: Record<string, { image?: string; description?: string }> = {};
+      for (const [format, detail] of Object.entries(details)) {
+        const entry: { image?: string; description?: string } = {};
+        if (detail.image) entry.image = cleanFlavorImage(detail.image);
+        if (detail.description) entry.description = detail.description.slice(0, 600);
+        if (Object.keys(entry).length) cleaned[format] = entry;
       }
-      patch.image = image.slice(0, 500);
+      patch.format_details = cleaned as TablesUpdate<"flavors">["format_details"];
     }
     if (flavor.available !== undefined) patch.available = Boolean(flavor.available);
     if (!Object.keys(patch).length) continue;

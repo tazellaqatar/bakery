@@ -1,5 +1,5 @@
 import { BOX_SIZES, FORMATS, PUDDINGS, boxInfo, boxPrice, formatInfo, isFlavorId, isProductFormat, puddingById } from "./box";
-import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorId, ProductFormat, Pudding } from "./types";
+import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorFormatDetails, FlavorId, FormatDetail, ProductFormat, Pudding } from "./types";
 import type { FormatInfo } from "./box";
 
 /**
@@ -17,6 +17,25 @@ export interface MenuData {
 
 export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];
 
+/** Keeps only valid per-format picture/description entries. */
+export function normalizeFormatDetails(value: unknown): FlavorFormatDetails {
+  const result: FlavorFormatDetails = {};
+  if (!value || typeof value !== "object") return result;
+  for (const format of FORMATS) {
+    const entry = (value as Record<string, unknown>)[format.id];
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const image = typeof raw.image === "string" ? raw.image.trim() : "";
+    const description = typeof raw.description === "string" ? raw.description.trim() : "";
+    if (!image && !description) continue;
+    const detail: FormatDetail = {};
+    if (image) detail.image = image;
+    if (description) detail.description = description;
+    result[format.id] = detail;
+  }
+  return result;
+}
+
 /** Fills gaps with the built-in defaults and orders boxes 4 / 6 / 12. */
 export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
   const incoming = (input?.flavors ?? []).filter((flavor) => isFlavorId(flavor.id));
@@ -25,6 +44,7 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
         ...flavor,
         available: flavor.available !== false,
         allergens: flavor.allergens ?? [],
+        formatDetails: normalizeFormatDetails(flavor.formatDetails),
       }))
     : PUDDINGS.map((flavor) => ({ ...flavor, available: flavor.available !== false }));
 

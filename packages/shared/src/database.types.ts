@@ -126,6 +126,7 @@ export type Database = {
           allergens: string[]
           available: boolean
           description: string
+          format_details: Json
           id: string
           image: string | null
           name: string
@@ -138,6 +139,7 @@ export type Database = {
           allergens?: string[]
           available?: boolean
           description: string
+          format_details?: Json
           id: string
           image?: string | null
           name: string
@@ -149,6 +151,7 @@ export type Database = {
           allergens?: string[]
           available?: boolean
           description?: string
+          format_details?: Json
           id?: string
           image?: string | null
           name?: string

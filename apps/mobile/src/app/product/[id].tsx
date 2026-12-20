@@ -37,6 +37,7 @@ export default function ProductScreen() {
 
   const count = countOf(flavor.id);
   const others = availableFlavors(menu.flavors).filter((entry) => entry.id !== flavor.id);
+  const formatDetail = flavor.formatDetails?.[format];
 
   const add = () => {
     const slot = addItem(flavor.id, format);
@@ -66,7 +67,7 @@ export default function ProductScreen() {
       >
         <View style={[styles.heroCard, { backgroundColor: flavor.tint }]}>
           <View style={styles.heroGlow} />
-          <Image source={productImage(flavor.id, flavor.image)} style={styles.heroImage} resizeMode="contain" />
+          <Image source={productImage(flavor.id, formatDetail?.image ?? flavor.image)} style={styles.heroImage} resizeMode="contain" />
           <View style={styles.taglinePill}>
             <Text style={styles.taglineText}>{flavor.tagline}</Text>
           </View>
@@ -75,7 +76,7 @@ export default function ProductScreen() {
 
         <View style={styles.body}>
           <Eyebrow>One flavour - three treats</Eyebrow>
-          <Text style={styles.description}>{flavor.description}</Text>
+          <Text style={styles.description}>{formatDetail?.description ?? flavor.description}</Text>
 
           <Text style={styles.label}>Choose your format</Text>
           <View style={styles.formatRow}>
