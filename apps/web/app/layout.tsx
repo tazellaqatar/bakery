@@ -50,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <StoreInitializer />
-        <Suspense fallback={<div className="h-16 border-b border-ink/10 bg-cream lg:h-[72px]" />}>
+        <Suspense fallback={<div className="h-20 border-b border-ink/10 bg-cream lg:h-[72px]" />}>
           <SiteHeader />
         </Suspense>
         <main className="flex-1">{children}</main>

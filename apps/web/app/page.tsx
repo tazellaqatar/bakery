@@ -65,7 +65,7 @@ export default function HomePage() {
       {/* ------------------------------------------------------------ */}
       {/* HERO + DEAL CARD                                              */}
       {/* ------------------------------------------------------------ */}
-      <section className="relative bg-pink">
+      <section className="relative mx-3 mt-3 rounded-t-[28px] bg-pink lg:mx-0 lg:mt-0 lg:rounded-none">
         <div className="wrap grid items-center gap-10 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:pb-14 lg:pt-16">
           <div className="relative z-10">
             <h1 className="display mt-5 text-[clamp(2.6rem,7.6vw,6.1rem)] text-ink">
@@ -484,7 +484,7 @@ export default function HomePage() {
       {/* ------------------------------------------------------------ */}
       {/* CONTACT                                                       */}
       {/* ------------------------------------------------------------ */}
-      <section id="contact" className="bg-pink py-20 sm:py-24">
+      <section id="contact" className="relative mx-3 mt-3 rounded-t-[28px] bg-pink py-20 lg:mx-0 lg:mt-0 lg:rounded-none sm:py-24">
         <div className="wrap grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
           <div>
             <p className="micro text-raspberry-ink">Contact</p>

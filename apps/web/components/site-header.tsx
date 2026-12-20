@@ -84,15 +84,15 @@ export function SiteHeader() {
         </div>
 
         {/* Mobile: brand left, box pill + menu right */}
-        <div className="flex h-16 items-center justify-between gap-3 lg:hidden">
+        <div className="flex h-20 items-center justify-between gap-3 lg:hidden">
           <Link href="/" className="flex items-center" aria-label="Gotta Love Dough home">
             <Image
               src="/logo.png"
               alt=""
-              width={52}
-              height={52}
+              width={68}
+              height={68}
               loading="eager"
-              className="h-[52px] w-[52px] rounded-full"
+              className="h-[68px] w-[68px] rounded-full"
             />
           </Link>
 

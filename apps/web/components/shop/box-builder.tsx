@@ -204,7 +204,7 @@ export function BoxBuilder() {
   if (!hydrated) {
     return (
       <div aria-busy="true">
-        <section className="bg-pink">
+        <section className="relative mx-3 mt-3 rounded-t-[28px] bg-pink lg:mx-0 lg:mt-0 lg:rounded-none">
           <div className="wrap pb-12 pt-14">
             <div className="h-4 w-28 animate-pulse rounded-full bg-ink/10" />
             <div className="mt-5 h-16 w-80 max-w-full animate-pulse rounded-2xl bg-ink/10" />
@@ -287,7 +287,7 @@ export function BoxBuilder() {
   return (
     <>
       {/* Hero */}
-      <section className="bg-pink">
+      <section className="relative mx-3 mt-3 rounded-t-[28px] bg-pink lg:mx-0 lg:mt-0 lg:rounded-none">
         <div className="wrap grid gap-8 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.25fr_0.75fr] lg:items-end lg:pb-12 lg:pt-16">
           <div>
             <p className="micro text-raspberry-ink">Build your box</p>

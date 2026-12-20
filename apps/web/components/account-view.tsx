@@ -90,7 +90,7 @@ export function AccountView() {
 
   if (!customer) {
     return (
-      <section className="bg-pink">
+      <section className="relative mx-3 mt-3 rounded-t-[28px] bg-pink lg:mx-0 lg:mt-0 lg:rounded-none">
         <div className="wrap grid grid-cols-1 items-center gap-10 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
           <div className="min-w-0">
             <p className="micro text-raspberry-ink">The Cult Card</p>
@@ -204,7 +204,7 @@ export function AccountView() {
 
   return (
     <>
-      <section className="bg-pink">
+      <section className="relative mx-3 mt-3 rounded-t-[28px] bg-pink lg:mx-0 lg:mt-0 lg:rounded-none">
         <div className="wrap pb-14 pt-10 sm:pt-14 lg:pb-16 lg:pt-16">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">

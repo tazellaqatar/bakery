@@ -113,7 +113,7 @@ export function SiteFooter() {
       </div>
 
       <div aria-hidden="true" className="pointer-events-none select-none px-2">
-        <p className="wordmark -mb-[1.5vw] whitespace-nowrap text-center text-[15.5vw] leading-[0.78] tracking-[-0.045em] text-pink">
+        <p className="wordmark whitespace-nowrap text-center text-[15.5vw] leading-[0.95] tracking-[-0.045em] text-pink sm:-mb-[1.5vw] sm:leading-[0.78]">
           gotta love dough
         </p>
       </div>
