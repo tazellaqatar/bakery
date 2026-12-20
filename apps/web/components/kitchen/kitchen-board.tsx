@@ -16,6 +16,7 @@ import {
   formatBoxPrice,
   formatLabelFrom,
   normalizeBoxSlots,
+  puddingById,
   puddingByIdFrom,
   qatarDateKey,
   qatarDayLabel,
@@ -26,7 +27,8 @@ import {
   qatarTodayKey,
   type BoardStatus,
   type BoxOrder,
-  type FlavorId,
+  type AnyFlavor,
+  type AnyFlavorId,
   type KitchenStatus,
   type MenuData,
   type ProductFormat,
@@ -67,7 +69,7 @@ interface AggregatedItem {
   label: string;
   count: number;
   image: string;
-  flavorId: FlavorId;
+  flavorId: AnyFlavorId;
   format: ProductFormat;
 }
 
@@ -1316,7 +1318,18 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
     (order) => order.status === "new" || order.status === "baking"
   );
 
-  const rows = menu.flavors
+  // Active flavours first, then any retired flavours still sitting in open
+  // orders so old boxes keep showing up on the bake list.
+  const flavorList: AnyFlavor[] = [...menu.flavors];
+  for (const order of active) {
+    for (const item of normalizeBoxSlots(order.slots)) {
+      if (!flavorList.some((flavor) => flavor.id === item.flavor)) {
+        flavorList.push(puddingById(item.flavor));
+      }
+    }
+  }
+
+  const rows = flavorList
     .map((flavor) => {
       const formats = menu.formats.map((format) => {
         const matching = active.filter((order) =>

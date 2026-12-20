@@ -1,10 +1,14 @@
 ﻿import type {
+  AnyFlavor,
+  AnyFlavorId,
   BoxItem,
   BoxOrder,
   BoxSize,
   BoxSizeInfo,
   FlavorId,
   KitchenStatus,
+  LegacyFlavor,
+  LegacyFlavorId,
   ProductFormat,
   Pudding,
 } from "./types";
@@ -30,27 +34,57 @@ export const FORMATS: FormatInfo[] = [
 
 export const DEFAULT_FORMAT: ProductFormat = "pudding";
 
-/** The four signature flavors. Top-down cut-outs live in /puddings on the web. */
+/** The signature flavours. Top-down cut-outs live in /puddings on the web. */
 export const PUDDINGS: Pudding[] = [
   {
-    id: "lotus",
-    name: "Lotus Biscoff",
+    id: "hibiscus",
+    name: "Hibiscus",
+    tagline: "the floral one",
+    description:
+      "Silky custard steeped with hibiscus - tart, floral and blushing pink, with a bright berry glaze on top.",
+    allergens: ["Milk", "Egg"],
+    tint: "#F4CBDD",
+    image: "/puddings/hibiscus.png",
+  },
+  {
+    id: "biscoff",
+    name: "Biscoff",
     tagline: "the caramel one",
     description:
       "Deep caramelised custard with Lotus Biscoff baked through - warm spice, burnt sugar, and that biscuit snap.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#E8C6A2",
-    image: "/puddings/lotus.png",
+    image: "/puddings/biscoff.png",
   },
   {
-    id: "classic",
-    name: "Classic Basque",
-    tagline: "the original",
+    id: "kinder-bueno",
+    name: "Kinder Bueno",
+    tagline: "the hazelnut one",
     description:
-      "Deeply caramelised on top, silky in the middle. Just egg, cream and sugar - nothing hiding.",
-    allergens: ["Milk", "Egg", "Wheat"],
+      "Hazelnut cream and milk chocolate folded through vanilla custard, finished with a crisp Kinder Bueno piece.",
+    allergens: ["Milk", "Egg", "Wheat", "Soy", "Nuts"],
+    tint: "#EBD3BE",
+    image: "/puddings/kinder-bueno.png",
+  },
+  {
+    id: "creme-brulee",
+    name: "Crème Brûlée",
+    tagline: "the crackly top",
+    description:
+      "Deeply caramelised on top, silky vanilla custard in the middle - just egg, cream and sugar, with a crackly burnt sugar lid.",
+    allergens: ["Milk", "Egg"],
     tint: "#EFD3B8",
-    image: "/puddings/classic.png",
+    image: "/puddings/creme-brulee.png",
+  },
+  {
+    id: "cookies-cream",
+    name: "Cookies & Cream",
+    tagline: "the crumbly one",
+    description:
+      "Vanilla-rich custard loaded with crushed chocolate sandwich cookies - crumbly, creamy, impossible to split fairly.",
+    allergens: ["Milk", "Egg", "Wheat", "Soy"],
+    tint: "#E3D9DC",
+    image: "/puddings/cookies-cream.png",
   },
   {
     id: "oreo",
@@ -63,6 +97,73 @@ export const PUDDINGS: Pudding[] = [
     image: "/puddings/oreo.png",
   },
   {
+    id: "tiramisu",
+    name: "Tiramisu",
+    tagline: "the coffee one",
+    description:
+      "Espresso-soaked custard with a whisper of cocoa and mascarpone cream - the coffee one, all grown up.",
+    allergens: ["Milk", "Egg", "Wheat", "Soy"],
+    tint: "#E7D3C3",
+    image: "/puddings/tiramisu.png",
+  },
+  {
+    id: "peanut-butter",
+    name: "Peanut Butter",
+    tagline: "the nutty one",
+    description:
+      "Roasted peanut butter swirled through custard, finished with a generous peanut crumble.",
+    allergens: ["Milk", "Egg", "Peanuts"],
+    tint: "#F0D9B5",
+    image: "/puddings/peanut-butter.png",
+  },
+  {
+    id: "corn-flakes",
+    name: "Corn Flakes",
+    tagline: "the crunchy one",
+    description:
+      "Creamy vanilla custard topped with golden, crunchy corn flakes - a little nostalgic, very moreish.",
+    allergens: ["Milk", "Egg", "Wheat"],
+    tint: "#F3E2B8",
+    image: "/puddings/corn-flakes.png",
+  },
+  {
+    id: "chocolate-fudge",
+    name: "Chocolate Fudge",
+    tagline: "the fudgy one",
+    description:
+      "Dark chocolate custard with a gooey fudge centre and a glossy chocolate top.",
+    allergens: ["Milk", "Egg", "Wheat", "Soy"],
+    tint: "#DCC5BD",
+    image: "/puddings/chocolate-fudge.png",
+  },
+];
+
+/**
+ * Retired flavours from the old menu. Kept out of the shop, but historical
+ * orders still reference them so they need a name, photo and tint.
+ */
+export const LEGACY_PUDDINGS: Record<LegacyFlavorId, LegacyFlavor> = {
+  lotus: {
+    id: "lotus",
+    name: "Lotus Biscoff",
+    tagline: "the caramel one",
+    description:
+      "Deep caramelised custard with Lotus Biscoff baked through - warm spice, burnt sugar, and that biscuit snap.",
+    allergens: ["Milk", "Egg", "Wheat", "Soy"],
+    tint: "#E8C6A2",
+    image: "/puddings/lotus.png",
+  },
+  classic: {
+    id: "classic",
+    name: "Classic Basque",
+    tagline: "the original",
+    description:
+      "Deeply caramelised on top, silky in the middle. Just egg, cream and sugar - nothing hiding.",
+    allergens: ["Milk", "Egg", "Wheat"],
+    tint: "#EFD3B8",
+    image: "/puddings/classic.png",
+  },
+  almond: {
     id: "almond",
     name: "Toasted Almond",
     tagline: "the nutty one",
@@ -72,7 +173,7 @@ export const PUDDINGS: Pudding[] = [
     tint: "#F0DECC",
     image: "/puddings/almond.png",
   },
-];
+};
 
 export const BOX_SIZES: BoxSizeInfo[] = [
   { size: 4, name: "The little box", price: 2600, blurb: "4 treats" },
@@ -80,8 +181,12 @@ export const BOX_SIZES: BoxSizeInfo[] = [
   { size: 12, name: "The party box", price: 6600, blurb: "12 treats" },
 ];
 
-export function puddingById(id: FlavorId): Pudding {
-  return PUDDINGS.find((pudding) => pudding.id === id) ?? PUDDINGS[0];
+export function puddingById(id: AnyFlavorId | string): AnyFlavor {
+  return (
+    PUDDINGS.find((pudding) => pudding.id === id) ??
+    LEGACY_PUDDINGS[id as LegacyFlavorId] ??
+    PUDDINGS[0]
+  );
 }
 
 export function formatInfo(format: ProductFormat): FormatInfo {
@@ -96,23 +201,48 @@ export function isProductFormat(value: unknown): value is ProductFormat {
   return value === "pudding" || value === "cookie" || value === "cinnamon-roll";
 }
 
+const ACTIVE_FLAVOR_IDS: FlavorId[] = [
+  "hibiscus",
+  "biscoff",
+  "kinder-bueno",
+  "creme-brulee",
+  "cookies-cream",
+  "oreo",
+  "tiramisu",
+  "peanut-butter",
+  "corn-flakes",
+  "chocolate-fudge",
+];
+
+const LEGACY_FLAVOR_IDS: LegacyFlavorId[] = ["lotus", "classic", "almond"];
+
+/** Active menu flavours only. */
 export function isFlavorId(value: unknown): value is FlavorId {
-  return value === "lotus" || value === "classic" || value === "oreo" || value === "almond";
+  return typeof value === "string" && (ACTIVE_FLAVOR_IDS as string[]).includes(value);
+}
+
+export function isLegacyFlavorId(value: unknown): value is LegacyFlavorId {
+  return typeof value === "string" && (LEGACY_FLAVOR_IDS as string[]).includes(value);
+}
+
+/** Active or retired flavours - used when reading stored order slots. */
+export function isKnownFlavorId(value: unknown): value is AnyFlavorId {
+  return isFlavorId(value) || isLegacyFlavorId(value);
 }
 
 /** Normalizes old (bare flavor id) and new ({flavor, format}) slot values. */
 export function normalizeBoxItem(value: unknown): BoxItem | null {
-  if (isFlavorId(value)) return { flavor: value, format: DEFAULT_FORMAT };
+  if (isKnownFlavorId(value)) return { flavor: value, format: DEFAULT_FORMAT };
   if (
     value &&
     typeof value === "object" &&
     "flavor" in value &&
     "format" in value &&
-    isFlavorId((value as { flavor: unknown }).flavor) &&
+    isKnownFlavorId((value as { flavor: unknown }).flavor) &&
     isProductFormat((value as { format: unknown }).format)
   ) {
     return {
-      flavor: (value as { flavor: FlavorId }).flavor,
+      flavor: (value as { flavor: AnyFlavorId }).flavor,
       format: (value as { format: ProductFormat }).format,
     };
   }
@@ -120,7 +250,7 @@ export function normalizeBoxItem(value: unknown): BoxItem | null {
 }
 
 export function normalizeBoxSlots(
-  slots: Array<BoxItem | FlavorId | null | unknown>,
+  slots: Array<BoxItem | AnyFlavorId | null | unknown>,
 ): BoxItem[] {
   return slots
     .map((slot) => normalizeBoxItem(slot))
@@ -243,13 +373,13 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       createdAt: iso(4),
       name: "Ruby",
       contact: "@ruby.bakes",
-      note: "One lotus is a gift - could it be wrapped on its own?",
+      note: "One biscoff is a gift - could it be wrapped on its own?",
       fulfillment: "pickup",
       day: "Tomorrow",
       window: "12pm - 2pm",
       size: 6,
       price: 3600,
-      slots: [i("lotus", "pudding"), i("classic", "cinnamon-roll"), i("oreo", "cookie"), i("almond", "pudding"), i("lotus", "cookie"), i("classic", "pudding")],
+      slots: [i("biscoff", "pudding"), i("creme-brulee", "cinnamon-roll"), i("oreo", "cookie"), i("tiramisu", "pudding"), i("biscoff", "cookie"), i("creme-brulee", "pudding")],
       status: "new",
       origin: "seed",
     },
@@ -266,7 +396,7 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       window: "2pm - 4pm",
       size: 6,
       price: 3600,
-      slots: [i("oreo", "cookie"), i("oreo", "pudding"), i("classic", "cinnamon-roll"), i("almond", "cookie"), i("lotus", "pudding"), i("oreo", "cinnamon-roll")],
+      slots: [i("oreo", "cookie"), i("oreo", "pudding"), i("creme-brulee", "cinnamon-roll"), i("chocolate-fudge", "cookie"), i("biscoff", "pudding"), i("cookies-cream", "cinnamon-roll")],
       status: "new",
       origin: "seed",
     },
@@ -282,7 +412,7 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       window: "2pm - 4pm",
       size: 4,
       price: 2600,
-      slots: [i("classic", "pudding"), i("classic", "cookie"), i("lotus", "cinnamon-roll"), i("oreo", "pudding")],
+      slots: [i("creme-brulee", "pudding"), i("creme-brulee", "cookie"), i("biscoff", "cinnamon-roll"), i("oreo", "pudding")],
       status: "baking",
       origin: "seed",
     },
@@ -300,9 +430,9 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       size: 12,
       price: 6600,
       slots: [
-        i("lotus", "pudding"), i("classic", "pudding"), i("oreo", "pudding"), i("almond", "pudding"),
-        i("lotus", "cookie"), i("classic", "cookie"), i("oreo", "cookie"), i("almond", "cookie"),
-        i("lotus", "cinnamon-roll"), i("classic", "cinnamon-roll"), i("oreo", "cinnamon-roll"), i("almond", "cinnamon-roll"),
+        i("biscoff", "pudding"), i("creme-brulee", "pudding"), i("oreo", "pudding"), i("chocolate-fudge", "pudding"),
+        i("biscoff", "cookie"), i("creme-brulee", "cookie"), i("oreo", "cookie"), i("chocolate-fudge", "cookie"),
+        i("biscoff", "cinnamon-roll"), i("creme-brulee", "cinnamon-roll"), i("oreo", "cinnamon-roll"), i("chocolate-fudge", "cinnamon-roll"),
       ],
       status: "baking",
       origin: "seed",
@@ -319,7 +449,7 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       window: "10am - 12pm",
       size: 4,
       price: 2600,
-      slots: [i("lotus", "pudding"), i("lotus", "cookie"), i("oreo", "cinnamon-roll"), i("almond", "pudding")],
+      slots: [i("biscoff", "pudding"), i("biscoff", "cookie"), i("oreo", "cinnamon-roll"), i("tiramisu", "pudding")],
       status: "ready",
       origin: "seed",
     },

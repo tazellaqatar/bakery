@@ -28,31 +28,31 @@ const SHOP_VISUALS: Record<
   4: {
     bg: "#f9dfee",
     numeral: "#d1639f",
-    hero: "classic",
+    hero: "hibiscus",
     name: "The little box",
   },
   6: {
     bg: "#f6e7c9",
     numeral: "#bd8b34",
-    hero: "lotus",
+    hero: "biscoff",
     name: "The everyday box",
   },
   12: {
     bg: "#f0e3da",
     numeral: "#442721",
     hero: "oreo",
-    second: "almond",
+    second: "chocolate-fudge",
     name: "The party box",
   },
 };
 
 const INSTAGRAM_TILES = [
-  { tint: "#f5e0b5", pudding: "lotus", caption: "burnt top season", rotate: "-6deg" },
+  { tint: "#f5e0b5", pudding: "biscoff", caption: "burnt top season", rotate: "-6deg" },
   { tint: "#f7d6e8", pudding: "oreo", caption: "cookies & cream", rotate: "4deg" },
-  { tint: "#e8a0b5", pudding: "classic", caption: "the original", rotate: "-3deg" },
-  { tint: "#f0decc", pudding: "almond", caption: "toasty bits", rotate: "5deg" },
-  { tint: "#e7b1ae", pudding: "lotus", caption: "caramel ribbon", rotate: "3deg" },
-  { tint: "#d9cfd2", pudding: "oreo", caption: "extra cookie", rotate: "-5deg" },
+  { tint: "#e8a0b5", pudding: "creme-brulee", caption: "crackly top", rotate: "-3deg" },
+  { tint: "#f0decc", pudding: "kinder-bueno", caption: "hazelnut swirl", rotate: "5deg" },
+  { tint: "#e7b1ae", pudding: "chocolate-fudge", caption: "fudgy centre", rotate: "3deg" },
+  { tint: "#f4cbdd", pudding: "hibiscus", caption: "floral one", rotate: "-5deg" },
 ] as const;
 
 export default async function HomePage() {
@@ -84,7 +84,7 @@ export default async function HomePage() {
               <span className="text-raspberry-ink">Gotta love dough.</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-relaxed text-ink/75 sm:text-lg">
-              Four flavours, three treats - puddings, cookies and cinnamon rolls.
+              {menu.flavors.length} flavours, three treats - puddings, cookies and cinnamon rolls.
               Build your box, pick delivery, and we&apos;ll bake it fresh the day
               you want it.
             </p>
@@ -107,24 +107,24 @@ export default async function HomePage() {
             <div className="absolute inset-[24%] rounded-full bg-pink-deep/60 blur-2xl" />
 
             <Image
-              src={pudding("lotus").image}
-              alt="Lotus Biscoff pudding seen from above"
+              src={pudding("biscoff").image}
+              alt="Biscoff pudding seen from above"
               width={800}
               height={800}
               priority
               className="animate-float-slow absolute right-[3%] top-[5%] h-auto w-[67%] rounded-full shadow-[0_34px_70px_rgba(61,35,29,0.26)]"
             />
             <Image
-              src={pudding("classic").image}
-              alt="Classic Basque pudding seen from above"
+              src={pudding("creme-brulee").image}
+              alt="Crème Brûlée pudding seen from above"
               width={800}
               height={800}
               priority
               className="animate-float absolute bottom-[4%] left-[2%] h-auto w-[41%] rounded-full shadow-[0_26px_54px_rgba(61,35,29,0.24)] ring-[6px] ring-pink"
             />
             <Image
-              src={pudding("almond").image}
-              alt="Toasted almond pudding seen from above"
+              src={pudding("kinder-bueno").image}
+              alt="Kinder Bueno pudding seen from above"
               width={800}
               height={800}
               className="absolute left-[6%] top-[1%] h-auto w-[25%] rounded-full shadow-[0_16px_34px_rgba(61,35,29,0.2)] ring-4 ring-pink"
@@ -141,7 +141,7 @@ export default async function HomePage() {
             </span>
 
             <div className="animate-float absolute bottom-[9%] right-[-2%] rotate-[-5deg] rounded-full bg-ink px-4 py-2.5 text-xs font-bold text-cream shadow-xl sm:right-[1%]">
-              4 flavours · 1 box
+              {menu.flavors.length} flavours · 1 box
             </div>
           </div>
         </div>
@@ -157,7 +157,7 @@ export default async function HomePage() {
                   <span className="text-raspberry">every day.</span>
                 </h2>
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
-                  Mix and match any of the four flavours, as puddings, cookies or
+                  Mix and match all {menu.flavors.length} flavours, as puddings, cookies or
                   cinnamon rolls. Boxed, sealed and ready for pick-up or delivery.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
@@ -213,7 +213,7 @@ export default async function HomePage() {
               Pick your box size.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
-              One flat price, four flavours, three treats - zero decisions left to make.
+              One flat price, {menu.flavors.length} flavours, three treats - zero decisions left to make.
             </p>
           </div>
 
@@ -308,7 +308,7 @@ export default async function HomePage() {
               <span className="micro text-ink/50">01</span>
               <div className="mt-5 grid w-fit grid-cols-2 gap-1.5 rounded-2xl bg-cream/70 p-2 shadow-sm">
                 <Image
-                  src={pudding("lotus").image}
+                  src={pudding("biscoff").image}
                   alt=""
                   width={800}
                   height={800}
@@ -348,14 +348,14 @@ export default async function HomePage() {
                 </div>
                 <div className="mt-2.5 flex items-center gap-1.5">
                   <Image
-                    src={pudding("lotus").image}
+                    src={pudding("biscoff").image}
                     alt=""
                     width={800}
                     height={800}
                     className="h-6 w-6 rounded-full"
                   />
                   <Image
-                    src={pudding("classic").image}
+                    src={pudding("creme-brulee").image}
                     alt=""
                     width={800}
                     height={800}
@@ -404,7 +404,7 @@ export default async function HomePage() {
             {/* 04 */}
             <article className="relative flex min-h-[340px] min-w-[82%] snap-start flex-col overflow-hidden rounded-[28px] bg-brown p-7 text-cream sm:min-w-[350px] lg:min-w-0">
               <Image
-                src={pudding("almond").image}
+                src={pudding("chocolate-fudge").image}
                 alt=""
                 width={800}
                 height={800}

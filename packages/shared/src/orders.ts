@@ -171,8 +171,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "delivery",
       deliveryAddress: HOME_ADDRESS,
       items: [
-        { productId: "lotus", quantity: 1 },
-        { productId: "classic", quantity: 2 },
+        { productId: "biscoff", quantity: 1 },
+        { productId: "creme-brulee", quantity: 2 },
       ],
       fulfillmentOffsetHours: 1,
       createdOffsetHours: -2,
@@ -185,7 +185,7 @@ export function seedOrders(now: Date = new Date()): Order[] {
       deliveryAddress: HOME_ADDRESS,
       items: [
         { productId: "oreo", quantity: 1 },
-        { productId: "almond", quantity: 1 },
+        { productId: "peanut-butter", quantity: 1 },
       ],
       fulfillmentOffsetHours: 2,
       createdOffsetHours: -1,
@@ -197,8 +197,8 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "delivery",
       deliveryAddress: { street: "Old Airport Road, Building 8", city: "Doha", zip: "00000" },
       items: [
-        { productId: "lotus", quantity: 2 },
-        { productId: "almond", quantity: 1 },
+        { productId: "biscoff", quantity: 2 },
+        { productId: "peanut-butter", quantity: 1 },
       ],
       fulfillmentOffsetHours: -22,
       createdOffsetHours: -26,
@@ -210,7 +210,7 @@ export function seedOrders(now: Date = new Date()): Order[] {
       fulfillment: "pickup",
       items: [
         { productId: "oreo", quantity: 1 },
-        { productId: "classic", quantity: 1 },
+        { productId: "creme-brulee", quantity: 1 },
       ],
       fulfillmentOffsetHours: 3,
       createdOffsetHours: -0.25,

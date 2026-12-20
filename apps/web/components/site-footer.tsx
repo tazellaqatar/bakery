@@ -7,7 +7,7 @@ import { BAKERY } from "@bakery/shared";
 
 const EXPLORE = [
   { href: "/shop", label: "Build a box" },
-  { href: "/#flavours", label: "The four flavours" },
+  { href: "/#flavours", label: "All the flavours" },
   { href: "/#how", label: "How it works" },
   { href: "/account", label: "Profile" },
   { href: "/kitchen", label: "Kitchen board" },

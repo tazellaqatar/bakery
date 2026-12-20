@@ -169,7 +169,7 @@ export default function OrdersScreen() {
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>No boxes yet.</Text>
               <Text style={styles.emptyBody}>
-                Pick a size, fill it with the four, and send it to the kitchen. Your first box
+                Pick a size, fill it with your favourites, and send it to the kitchen. Your first box
                 will appear here.
               </Text>
               <PillButton

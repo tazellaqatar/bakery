@@ -1,12 +1,13 @@
 import {
   boxPriceFrom,
+  isFlavorId,
   isProductFormat,
   normalizeBoxSlots,
   qatarDayLabel,
   resolveFulfillmentDateKey,
   type BoardStatus,
   type BoxOrder,
-  type FlavorId,
+  type AnyFlavorId,
   type PaymentStatus,
   type ProductFormat,
   type Tables,
@@ -45,7 +46,7 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     slots: [...(row.order_items ?? [])]
       .sort((a, b) => a.slot_index - b.slot_index)
       .map((item) => ({
-        flavor: item.flavor_id as FlavorId,
+        flavor: item.flavor_id as AnyFlavorId,
         format: (isProductFormat(item.format_id) ? item.format_id : "pudding") as ProductFormat,
       })),
     status: row.status as BoxOrder["status"],
@@ -141,6 +142,9 @@ export async function createOrderRecord(
   }
   const slots = normalizeBoxSlots(Array.isArray(raw.slots) ? raw.slots : []);
   if (!slots.length) return { ok: false, status: 400, error: "Add at least one treat to the box." };
+  if (slots.some((item) => !isFlavorId(item.flavor))) {
+    return { ok: false, status: 400, error: "One of those flavours is no longer on the menu." };
+  }
   if (slots.length > size) {
     return { ok: false, status: 400, error: "More treats than fit in that box." };
   }

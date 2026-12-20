@@ -119,19 +119,19 @@ export default function HomeScreen() {
             </Eyebrow>
             <Text style={styles.heroTitle}>Burnt top. Molten middle. Join the cult.</Text>
             <Text style={styles.heroBody}>
-              Small-batch puddings, cookies and cinnamon rolls - same four flavours, boxed fresh. Pick your size, pick your treats, send it to the kitchen.
+              Small-batch puddings, cookies and cinnamon rolls - {flavors.length} flavours, boxed fresh. Pick your size, pick your treats, send it to the kitchen.
             </Text>
             <View style={styles.heroButtons}>
               <PillButton label="Build your box" onPress={() => router.push("/shop")} />
               <PillButton
-                label="The four"
+                label="The flavours"
                 variant="outline"
                 onPress={() => router.push("/shop")}
               />
             </View>
 
             <View style={styles.collage}>
-              {heroFlavors.map((flavor, index) => (
+              {heroFlavors.slice(0, 5).map((flavor, index) => (
                 <View
                   key={flavor.id}
                   style={[
@@ -169,7 +169,7 @@ export default function HomeScreen() {
                 style={styles.dealButton}
               />
             </View>
-            <Image source={productImage("lotus")} style={styles.dealImage} resizeMode="contain" />
+            <Image source={productImage("biscoff")} style={styles.dealImage} resizeMode="contain" />
           </View>
         </Reveal>
 
@@ -214,11 +214,11 @@ export default function HomeScreen() {
           </ScrollView>
         </Reveal>
 
-        {/* The four */}
+        {/* All flavours */}
         <Reveal delay={160}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>
-              {flavors.length === 4 ? "Four flavours." : `${flavors.length} flavour${flavors.length === 1 ? "" : "s"}.`} Three treats.
+              {flavors.length} flavour{flavors.length === 1 ? "" : "s"}. Three treats.
             </Text>
             <Text style={styles.sectionNote}>Pick a format, tap + to add to your box</Text>
           </View>

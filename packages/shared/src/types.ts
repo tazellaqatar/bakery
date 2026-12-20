@@ -130,8 +130,25 @@ export interface ShopInfo {
 
 /* --------------------------- Box builder ---------------------------- */
 
-export type FlavorId = "lotus" | "classic" | "oreo" | "almond";
-/** Back-compat alias: a flavor id. */
+export type FlavorId =
+  | "hibiscus"
+  | "biscoff"
+  | "kinder-bueno"
+  | "creme-brulee"
+  | "cookies-cream"
+  | "oreo"
+  | "tiramisu"
+  | "peanut-butter"
+  | "corn-flakes"
+  | "chocolate-fudge";
+
+/** Retired flavours kept so historical orders still resolve. */
+export type LegacyFlavorId = "lotus" | "classic" | "almond";
+
+/** Any flavour id that can appear in a stored order slot. */
+export type AnyFlavorId = FlavorId | LegacyFlavorId;
+
+/** Back-compat alias: an active flavour id. */
 export type PuddingId = FlavorId;
 
 export type ProductFormat = "pudding" | "cookie" | "cinnamon-roll";
@@ -153,8 +170,15 @@ export interface Flavor {
 /** Back-compat alias. */
 export type Pudding = Flavor;
 
+/** A retired flavour definition, only used to render historical orders. */
+export interface LegacyFlavor extends Omit<Flavor, "id"> {
+  id: LegacyFlavorId;
+}
+
+export type AnyFlavor = Flavor | LegacyFlavor;
+
 export interface BoxItem {
-  flavor: FlavorId;
+  flavor: AnyFlavorId;
   format: ProductFormat;
 }
 
@@ -194,8 +218,8 @@ export interface BoxOrder {
   deliveryLng?: number;
   size: BoxSize;
   price: number;
-  /** Items in the box. Old orders may contain bare flavor ids. */
-  slots: Array<BoxItem | FlavorId>;
+  /** Items in the box. Old orders may contain retired flavor ids. */
+  slots: Array<BoxItem | AnyFlavorId>;
   status: BoardStatus;
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";

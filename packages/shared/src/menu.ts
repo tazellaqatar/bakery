@@ -1,5 +1,5 @@
 import { BOX_SIZES, FORMATS, PUDDINGS, boxInfo, boxPrice, formatInfo, isFlavorId, isProductFormat, puddingById } from "./box";
-import type { BoxSize, BoxSizeInfo, FlavorId, ProductFormat, Pudding } from "./types";
+import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorId, ProductFormat, Pudding } from "./types";
 import type { FormatInfo } from "./box";
 
 /**
@@ -8,7 +8,7 @@ import type { FormatInfo } from "./box";
  * the web shop and the mobile app without a deploy.
  */
 export interface MenuData {
-  /** All four flavours, including unavailable ones (flagged `available: false`). */
+  /** All active flavours, including unavailable ones (flagged `available: false`). */
   flavors: Pudding[];
   formats: FormatInfo[];
   boxes: BoxSizeInfo[];
@@ -19,8 +19,9 @@ export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];
 
 /** Fills gaps with the built-in defaults and orders boxes 4 / 6 / 12. */
 export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
-  const flavors = input?.flavors?.length
-    ? input.flavors.map((flavor) => ({
+  const incoming = (input?.flavors ?? []).filter((flavor) => isFlavorId(flavor.id));
+  const flavors = incoming.length
+    ? incoming.map((flavor) => ({
         ...flavor,
         available: flavor.available !== false,
         allergens: flavor.allergens ?? [],
@@ -45,7 +46,7 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
   };
 }
 
-export function puddingByIdFrom(flavors: Pudding[], id: FlavorId): Pudding {
+export function puddingByIdFrom(flavors: Pudding[], id: AnyFlavorId | string): AnyFlavor {
   return flavors.find((entry) => entry.id === id) ?? puddingById(id);
 }
 
