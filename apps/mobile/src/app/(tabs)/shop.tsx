@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import {
-  BOX_SIZES,
-  PUDDINGS,
+  availableFlavors,
   formatBoxPrice,
-  formatLabel,
-  puddingById,
+  formatLabelFrom,
+  puddingByIdFrom,
   type BoxSize,
   type ProductFormat,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { AppHeader } from "@/components/app-header";
 import { Eyebrow } from "@/components/eyebrow";
 import { PillButton } from "@/components/cta";
@@ -20,16 +20,19 @@ import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
 
-function TreatColumn({ format, label, tint, width }: { format: ProductFormat; label: string; tint: string; width: number }) {
+function TreatColumn({ format, tint, width }: { format: ProductFormat; tint: string; width: number }) {
   const router = useRouter();
+  const { menu } = useMenu();
   const { addItem, countOfItem, showToast } = useBox();
+  const label = formatLabelFrom(menu.formats, format);
+  const flavors = availableFlavors(menu.flavors);
 
   return (
     <View style={[styles.treatColumn, { width }]}>
       <View style={[styles.treatColumnHead, { backgroundColor: tint }]}>
         <Text style={styles.treatColumnLabel}>{label}</Text>
       </View>
-      {PUDDINGS.map((flavor) => {
+      {flavors.map((flavor) => {
         const count = countOfItem(flavor.id, format);
         return (
           <Pressable
@@ -53,13 +56,13 @@ function TreatColumn({ format, label, tint, width }: { format: ProductFormat; la
               onPress={() => {
                 const slot = addItem(flavor.id, format);
                 if (slot > 0) {
-                  showToast(`${flavor.name} ${formatLabel(format).toLowerCase()} flew into slot ${slot}.`);
+                  showToast(`${flavor.name} ${formatLabelFrom(menu.formats, format).toLowerCase()} flew into slot ${slot}.`);
                 }
               }}
               hitSlop={8}
               style={({ pressed }) => [styles.treatPlus, pressed && { transform: [{ scale: 0.9 }] }]}
               accessibilityRole="button"
-              accessibilityLabel={`Add ${flavor.name} ${formatLabel(format)} to your box`}
+              accessibilityLabel={`Add ${flavor.name} ${formatLabelFrom(menu.formats, format)} to your box`}
             >
               <PlusIcon color={Colors.pink} size={14} />
             </Pressable>
@@ -73,7 +76,9 @@ function TreatColumn({ format, label, tint, width }: { format: ProductFormat; la
 export default function ShopScreen() {
   const router = useRouter();
   const { size: sizeParam } = useLocalSearchParams<{ size?: string }>();
+  const { menu } = useMenu();
   const { ready, size, slots, count, price, full, setSize, removeAt, clear, showToast } = useBox();
+  const availableCount = availableFlavors(menu.flavors).length;
   const appliedParam = useRef<string | null>(null);
   const { width } = useWindowDimensions();
   const columnWidth = width - 40;
@@ -99,10 +104,20 @@ export default function ShopScreen() {
           <Eyebrow>Build your box</Eyebrow>
           <Text style={styles.title}>Build your box.</Text>
           <Text style={styles.sub}>
-            Four flavours. Three treats - puddings, cookies and cinnamon rolls. Pick a size, then
-            tap them in.
+            {availableCount === 4 ? "Four flavours. " : `${availableCount} flavour${availableCount === 1 ? "" : "s"} right now. `}
+            Three treats - puddings, cookies and cinnamon rolls. Pick a size, then tap them in.
           </Text>
         </Reveal>
+
+        {!menu.takingOrders ? (
+          <View style={styles.pausedCard}>
+            <Text style={styles.pausedTitle}>Orders are paused for a moment.</Text>
+            <Text style={styles.pausedBody}>
+              You can still build a box, but checkout opens again when the kitchen switches
+              orders back on.
+            </Text>
+          </View>
+        ) : null}
 
         <Reveal delay={60}>
           <View style={styles.panel}>
@@ -112,7 +127,7 @@ export default function ShopScreen() {
             </View>
 
             <View style={styles.sizeTabs}>
-              {BOX_SIZES.map((entry) => {
+              {menu.boxes.map((entry) => {
                 const active = entry.size === size;
                 return (
                   <Pressable
@@ -140,13 +155,13 @@ export default function ShopScreen() {
                     </View>
                   );
                 }
-                const flavor = puddingById(slot.flavor);
+                const flavor = puddingByIdFrom(menu.flavors, slot.flavor);
                 return (
                   <Pressable
                     key={`filled-${index}`}
                     onPress={() => {
                       removeAt(index);
-                      showToast(`${flavor.name} ${formatLabel(slot.format).toLowerCase()} removed.`);
+                      showToast(`${flavor.name} ${formatLabelFrom(menu.formats, slot.format).toLowerCase()} removed.`);
                     }}
                     style={({ pressed }) => [styles.filledSlotWrap, pressed && { opacity: 0.8 }]}
                     accessibilityRole="button"
@@ -201,9 +216,9 @@ export default function ShopScreen() {
               setActiveTreat(Math.round(event.nativeEvent.contentOffset.x / (columnWidth + 10)))
             }
           >
-            <TreatColumn format="pudding" label="Puddings" tint={Colors.pink} width={columnWidth} />
-            <TreatColumn format="cookie" label="Cookies" tint={Colors.butter} width={columnWidth} />
-            <TreatColumn format="cinnamon-roll" label="Cinnamon rolls" tint={Colors.pinkSoft} width={columnWidth} />
+            <TreatColumn format="pudding" tint={Colors.pink} width={columnWidth} />
+            <TreatColumn format="cookie" tint={Colors.butter} width={columnWidth} />
+            <TreatColumn format="cinnamon-roll" tint={Colors.pinkSoft} width={columnWidth} />
           </ScrollView>
           <View style={styles.dots}>
             {[0, 1, 2].map((index) => (
@@ -215,8 +230,9 @@ export default function ShopScreen() {
         <View style={styles.tipCard}>
           <Text style={styles.tipTitle}>Good to know</Text>
           <Text style={styles.tipBody}>
-            Mix puddings, cookies and cinnamon rolls in one box. 4 for 26 QAR, 6 for 36 QAR or 12 for 66 QAR.
-            Nothing is charged here - we confirm every box in the DMs.
+            Mix puddings, cookies and cinnamon rolls in one box:{" "}
+            {menu.boxes.map((entry) => `${entry.size} for ${formatBoxPrice(entry.price)}`).join(", ")}.
+            Pay securely with MyFatoorah at checkout - your box goes straight to the kitchen.
           </Text>
         </View>
       </ScrollView>
@@ -269,6 +285,9 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.line },
   dotActive: { width: 16, backgroundColor: Colors.ink },
   tipCard: { marginTop: 16, backgroundColor: Colors.blush, borderRadius: 24, padding: 16 },
+  pausedCard: { marginTop: 14, backgroundColor: Colors.butter, borderRadius: 24, padding: 16 },
+  pausedTitle: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
+  pausedBody: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 18, color: Colors.inkSoft, marginTop: 4 },
   tipTitle: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.ink },
   tipBody: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 18, color: Colors.inkSoft, marginTop: 4 },
 });

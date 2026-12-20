@@ -146,6 +146,8 @@ export interface Flavor {
   tint: string;
   /** Public path to the cut-out pudding photo. */
   image: string;
+  /** Hidden from the shop when false; defaults to true. */
+  available?: boolean;
 }
 
 /** Back-compat alias. */
@@ -166,6 +168,9 @@ export interface BoxSizeInfo {
 }
 
 export type KitchenStatus = "new" | "baking" | "ready" | "handed_over";
+
+/** Kitchen board statuses, including orders the kitchen cancelled. */
+export type BoardStatus = KitchenStatus | "cancelled";
 
 export type PaymentStatus = "unpaid" | "pending" | "paid" | "failed";
 
@@ -191,10 +196,30 @@ export interface BoxOrder {
   price: number;
   /** Items in the box. Old orders may contain bare flavor ids. */
   slots: Array<BoxItem | FlavorId>;
-  status: KitchenStatus;
+  status: BoardStatus;
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";
   paymentStatus?: PaymentStatus;
   paymentId?: string;
   paymentUrl?: string;
+  /** Local day the order is for, YYYY-MM-DD in Asia/Qatar. */
+  fulfillmentDate?: string;
+  /** Shipday delivery id once pushed to Shipday. */
+  shipdayOrderId?: string;
+  shipdayStatus?: string;
+  shipdayPushedAt?: string;
+  shipdayError?: string;
+  updatedAt?: string;
+}
+
+export interface StoreSettings {
+  takingOrders: boolean;
+  /** Only returned to signed-in kitchen sessions. */
+  kitchenPasscode?: string;
+  shopName: string;
+  shopAddress: string;
+  shopPhone: string;
+  shopLat: number;
+  shopLng: number;
+  shipdayAutoPush: boolean;
 }

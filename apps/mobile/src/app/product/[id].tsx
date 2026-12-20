@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FORMATS, PUDDINGS, formatLabel, type ProductFormat } from "@bakery/shared";
+import { availableFlavors, formatLabelFrom, type ProductFormat } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { PillButton } from "@/components/cta";
 import { Eyebrow } from "@/components/eyebrow";
 import { BackIcon } from "@/components/icons";
@@ -17,9 +18,11 @@ export default function ProductScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { addItem, countOf, showToast } = useBox();
+  const { menu } = useMenu();
   const [format, setFormat] = useState<ProductFormat>("pudding");
 
-  const flavor = PUDDINGS.find((entry) => entry.id === id);
+  const found = menu.flavors.find((entry) => entry.id === id);
+  const flavor = found && found.available !== false ? found : undefined;
 
   if (!flavor) {
     return (
@@ -33,11 +36,11 @@ export default function ProductScreen() {
   }
 
   const count = countOf(flavor.id);
-  const others = PUDDINGS.filter((entry) => entry.id !== flavor.id);
+  const others = availableFlavors(menu.flavors).filter((entry) => entry.id !== flavor.id);
 
   const add = () => {
     const slot = addItem(flavor.id, format);
-    if (slot > 0) showToast(`${flavor.name} ${formatLabel(format).toLowerCase()} flew into slot ${slot}.`);
+    if (slot > 0) showToast(`${flavor.name} ${formatLabelFrom(menu.formats, format).toLowerCase()} flew into slot ${slot}.`);
   };
 
   return (
@@ -76,7 +79,7 @@ export default function ProductScreen() {
 
           <Text style={styles.label}>Choose your format</Text>
           <View style={styles.formatRow}>
-            {FORMATS.map((entry) => {
+            {menu.formats.map((entry) => {
               const active = format === entry.id;
               return (
                 <Pressable
@@ -92,14 +95,18 @@ export default function ProductScreen() {
             })}
           </View>
 
-          <Text style={styles.label}>Contains</Text>
-          <View style={styles.allergens}>
-            {flavor.allergens.map((allergen) => (
-              <View key={allergen} style={styles.allergen}>
-                <Text style={styles.allergenText}>{allergen}</Text>
-              </View>
-            ))}
-          </View>
+            {flavor.allergens.length > 0 ? (
+              <>
+                <Text style={styles.label}>Contains</Text>
+                <View style={styles.allergens}>
+                  {flavor.allergens.map((allergen) => (
+                    <View key={allergen} style={styles.allergen}>
+                      <Text style={styles.allergenText}>{allergen}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : null}
 
           <View style={styles.boxCard}>
             <View style={{ flex: 1 }}>
@@ -108,7 +115,7 @@ export default function ProductScreen() {
                 {count > 0 ? `${count} x ${flavor.name} (all formats)` : "Not in the box yet"}
               </Text>
             </View>
-            <PillButton label={`Add ${formatLabel(format).toLowerCase()}`} small onPress={add} />
+            <PillButton label={`Add ${formatLabelFrom(menu.formats, format).toLowerCase()}`} small onPress={add} />
           </View>
           {count > 0 ? (
             <PillButton

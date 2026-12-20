@@ -2,205 +2,1669 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   KITCHEN_META,
-  PUDDINGS,
+  addDaysKey,
   formatBoxPrice,
-  formatLabel,
-  nextKitchenStatus,
+  formatLabelFrom,
   normalizeBoxSlots,
-  puddingById,
-  simulateBoxOrder,
+  puddingByIdFrom,
+  qatarDateKey,
+  qatarDayLabel,
+  qatarHour,
+  qatarLongDate,
+  qatarShortDate,
+  qatarTimeLabel,
+  qatarTodayKey,
+  type BoardStatus,
   type BoxOrder,
+  type FlavorId,
   type KitchenStatus,
-  type Pudding,
+  type MenuData,
+  type ProductFormat,
+  type StoreSettings,
 } from "@bakery/shared";
-import { useKitchenStore, usePaymentSettingsStore } from "@/lib/store";
-import { useHydrated } from "@/lib/use-hydrated";
+import {
+  cx,
+  errorMessage,
+  isUnauthorized,
+  KitchenApiError,
+  kitchenFetch,
+} from "@/components/kitchen/client";
+import { CustomersView } from "@/components/kitchen/customers-view";
+import { MenuEditor } from "@/components/kitchen/menu-editor";
+import { SettingsView } from "@/components/kitchen/settings-view";
+import {
+  KitchenSessionContext,
+  useKitchenSession,
+  type ToastTone,
+} from "@/components/kitchen/session";
+import type {
+  OrderCreateResponse,
+  OrderPatchResponse,
+  OrdersResponse,
+  PaymentsSummary,
+  SettingsResponse,
+} from "@/components/kitchen/types";
 
-type View = "board" | "bake" | "run";
+/* --------------------------------- Types -------------------------------- */
 
-const STATUS_STYLE: Record<KitchenStatus, string> = {
+type View = "orders" | "bake" | "menu" | "customers" | "settings";
+type AuthState = "checking" | "signed-out" | "signed-in";
+type DayFilter = "today" | "tomorrow" | "later" | "past" | "all";
+type StatusFilter = "all" | BoardStatus;
+
+interface AggregatedItem {
+  key: string;
+  label: string;
+  count: number;
+  image: string;
+  flavorId: FlavorId;
+  format: ProductFormat;
+}
+
+interface NextAction {
+  label: string;
+  next: KitchenStatus;
+  className: string;
+}
+
+/* -------------------------------- Constants ------------------------------- */
+
+const STEP_ORDER: KitchenStatus[] = ["new", "baking", "ready", "handed_over"];
+const STEP_LABELS: Record<KitchenStatus, string> = {
+  new: "New",
+  baking: "Baking",
+  ready: "Ready",
+  handed_over: "Handed over",
+};
+
+const STATUS_LABEL: Record<BoardStatus, string> = {
+  new: KITCHEN_META.new.label,
+  baking: KITCHEN_META.baking.label,
+  ready: KITCHEN_META.ready.label,
+  handed_over: KITCHEN_META.handed_over.label,
+  cancelled: "Cancelled",
+};
+
+const STATUS_TONE: Record<BoardStatus, string> = {
   new: "bg-butter text-ink",
   baking: "bg-pink text-ink",
   ready: "bg-leaf-soft text-leaf",
   handed_over: "bg-ink/10 text-ink/60",
+  cancelled: "bg-ink/5 text-ink/45",
 };
 
-const ACTION_STYLE: Record<
-  Exclude<KitchenStatus, "handed_over">,
+const NEXT_ACTION: Record<KitchenStatus, NextAction | null> = {
+  new: { label: "Start baking", next: "baking", className: "btn-dark" },
+  baking: { label: "Mark ready", next: "ready", className: "btn-dark" },
+  ready: { label: "Hand over", next: "handed_over", className: "btn-green" },
+  handed_over: null,
+};
+
+const PAYMENT_STYLE: Record<
+  NonNullable<BoxOrder["paymentStatus"]>,
   { label: string; className: string }
 > = {
-  new: { label: "Start baking >", className: "btn-dark" },
-  baking: { label: "Mark ready >", className: "btn-dark" },
-  ready: { label: "Hand over >", className: "btn-green" },
+  paid: { label: "Paid", className: "bg-leaf-soft text-leaf" },
+  pending: { label: "Payment pending", className: "bg-butter text-ink" },
+  failed: { label: "Payment failed", className: "bg-raspberry/25 text-raspberry-ink" },
+  unpaid: { label: "Unpaid", className: "bg-ink/5 text-ink/60" },
 };
 
-const BOARD_COLUMNS: Array<Exclude<KitchenStatus, "handed_over">> = ["new", "baking", "ready"];
+const STATUS_TILES: Array<{ id: BoardStatus; label: string; dot: string }> = [
+  { id: "new", label: "New", dot: "bg-[#d9a441]" },
+  { id: "baking", label: "Baking", dot: "bg-[#d1639f]" },
+  { id: "ready", label: "Ready", dot: "bg-leaf" },
+  { id: "handed_over", label: "Handed over", dot: "bg-ink/40" },
+  { id: "cancelled", label: "Cancelled", dot: "bg-ink/20" },
+];
 
-function timeAgo(iso: string, now: Date): string {
-  const diff = Math.max(0, now.getTime() - new Date(iso).getTime());
-  const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hr${hours === 1 ? "" : "s"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+const DAY_CHIPS: Array<{ id: DayFilter; label: string }> = [
+  { id: "today", label: "Today" },
+  { id: "tomorrow", label: "Tomorrow" },
+  { id: "later", label: "Later" },
+  { id: "past", label: "Past" },
+  { id: "all", label: "All" },
+];
+
+/* --------------------------------- Helpers -------------------------------- */
+
+function orderDayKey(order: BoxOrder): string {
+  return order.fulfillmentDate || qatarDateKey(order.createdAt);
 }
 
-function flavourCounts(slots: BoxOrder["slots"]) {
-  const normalized = normalizeBoxSlots(slots);
-  const counts = new Map<string, { pudding: Pudding; count: number; label: string }>();
-  for (const item of normalized) {
-    const pudding = puddingById(item.flavor);
-    const key = item.format + ":" + item.flavor;
-    const existing = counts.get(key);
-    const label = pudding.name + " " + formatLabel(item.format).toLowerCase();
-    if (existing) existing.count += 1;
-    else counts.set(key, { pudding, count: 1, label });
+function dayHeading(key: string, now: Date): string {
+  const label = qatarDayLabel(key, now);
+  const short = qatarShortDate(key);
+  return label === short ? label : `${label} · ${short}`;
+}
+
+function aggregateItems(order: BoxOrder, menu: MenuData): AggregatedItem[] {
+  const map = new Map<string, AggregatedItem>();
+  for (const slot of normalizeBoxSlots(order.slots)) {
+    const key = `${slot.flavor}:${slot.format}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const flavor = puddingByIdFrom(menu.flavors, slot.flavor);
+    map.set(key, {
+      key,
+      label: `${flavor.name} ${formatLabelFrom(menu.formats, slot.format).toLowerCase()}`,
+      count: 1,
+      image: flavor.image,
+      flavorId: slot.flavor,
+      format: slot.format,
+    });
   }
-  return Array.from(counts.values());
+  return Array.from(map.values());
 }
 
-function actionFor(status: KitchenStatus) {
-  return status === "handed_over" ? null : ACTION_STYLE[status];
+function itemsSummary(order: BoxOrder, menu: MenuData): string {
+  return aggregateItems(order, menu)
+    .map((item) => `${item.count} ${item.label}`)
+    .join(" · ");
 }
 
+function contactDigits(contact: string): string {
+  return contact.replace(/\D/g, "");
+}
 
-function PaymentSettingsPanel() {
-  const { myfatoorahApiKey, mode, currencyIso, setMyfatoorahApiKey, setMode, setCurrencyIso } = usePaymentSettingsStore();
-  const [open, setOpen] = useState(false);
-  const [showKey, setShowKey] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-  const configured = myfatoorahApiKey.trim().length > 0;
+function phoneHref(contact: string): string | null {
+  const digits = contactDigits(contact);
+  if (digits.length < 6) return null;
+  if (digits.startsWith("974") && digits.length >= 11) return `tel:+${digits}`;
+  if (digits.length === 8) return `tel:+974${digits}`;
+  return `tel:+${digits}`;
+}
+
+function whatsappHref(contact: string, text: string): string | null {
+  const digits = contactDigits(contact);
+  if (digits.length < 6) return null;
+  let normalized = digits;
+  if (!(digits.startsWith("974") && digits.length >= 11) && digits.length === 8) {
+    normalized = `974${digits}`;
+  }
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
+}
+
+function instagramHandle(contact: string): string | null {
+  if (contactDigits(contact).length >= 6) return null;
+  const match = /@?([A-Za-z0-9._]{2,})/.exec(contact.replace(/\s+/g, ""));
+  return match ? match[1] : null;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function printTicket(
+  order: BoxOrder,
+  menu: MenuData,
+  settings: StoreSettings,
+  items: AggregatedItem[]
+): boolean {
+  const win = window.open("", "_blank", "width=440,height=700");
+  if (!win) return false;
+
+  const dayKey = orderDayKey(order);
+  const payment = PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label;
+  const where =
+    order.fulfillment === "delivery"
+      ? `Delivery · ${order.suburb ? `${order.suburb}, ` : ""}Doha, Qatar${
+          order.deliveryLat !== undefined && order.deliveryLng !== undefined
+            ? ` (pin ${order.deliveryLat.toFixed(5)}, ${order.deliveryLng.toFixed(5)})`
+            : ""
+        }`
+      : `Pickup · ${settings.shopName}, ${settings.shopAddress}`;
+  const itemRows = items
+    .map(
+      (item) =>
+        `<li><strong>${item.count}×</strong> ${escapeHtml(item.label)}</li>`
+    )
+    .join("");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(order.code)} - Gotta Love Dough</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #3d231d; font-size: 14px; line-height: 1.45; }
+  .brand { font-size: 13px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #7d2c50; margin: 0; }
+  .code { font-size: 34px; font-weight: 800; margin: 4px 0 0; letter-spacing: -0.03em; }
+  .meta { color: #7a5a50; margin: 2px 0 0; font-size: 12px; }
+  hr { border: 0; border-top: 2px dashed #d9c7bf; margin: 16px 0; }
+  h2 { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #a2436c; margin: 18px 0 6px; }
+  p { margin: 2px 0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 5px 0; border-bottom: 1px dashed #eadbd5; }
+  .big { font-size: 20px; font-weight: 800; margin: 0; }
+  .note { background: #f5e0b5; border-radius: 10px; padding: 10px 12px; margin-top: 8px; white-space: pre-wrap; }
+  .total { display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; margin-top: 10px; }
+  @media print { body { padding: 8px; } }
+</style>
+</head>
+<body>
+  <p class="brand">Gotta love dough · Kitchen ticket</p>
+  <p class="code">${escapeHtml(order.code)}</p>
+  <p class="meta">${escapeHtml(STATUS_LABEL[order.status])} · ${escapeHtml(payment)} · ordered ${escapeHtml(qatarTimeLabel(order.createdAt))}</p>
+  <hr />
+  <h2>Customer</h2>
+  <p class="big">${escapeHtml(order.name)}</p>
+  <p>${escapeHtml(order.contact)}</p>
+  <h2>When &amp; where</h2>
+  <p><strong>${escapeHtml(dayHeading(dayKey, new Date()))} · ${escapeHtml(order.window)}</strong></p>
+  <p>${escapeHtml(where)}</p>
+  <h2>In the box (${order.size}-box)</h2>
+  <ul>${itemRows}</ul>
+  <div class="total"><span>Total</span><span>${escapeHtml(formatBoxPrice(order.price))}</span></div>
+  ${order.note ? `<h2>Note</h2><div class="note">${escapeHtml(order.note)}</div>` : ""}
+  <hr />
+  <p class="meta">${escapeHtml(settings.shopName)} · ${escapeHtml(settings.shopPhone)} · ${escapeHtml(settings.shopAddress)}</p>
+  <script>window.onload = function () { window.focus(); window.print(); };</script>
+</body>
+</html>`;
+
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  return true;
+}
+
+function csvCell(value: string | number): string {
+  const text = String(value ?? "");
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
+  const header = [
+    "Code",
+    "Created (Doha)",
+    "Status",
+    "Payment",
+    "Fulfilment",
+    "Day",
+    "Window",
+    "Customer",
+    "Contact",
+    "Area",
+    "Box size",
+    "Price (QAR)",
+    "Items",
+    "Note",
+    "Shipday ID",
+    "Shipday error",
+  ];
+  const rows = orders.map((order) => [
+    order.code,
+    qatarTimeLabel(order.createdAt),
+    STATUS_LABEL[order.status],
+    order.paymentStatus ?? "unpaid",
+    order.fulfillment === "delivery" ? "Delivery" : "Pickup",
+    qatarDayLabel(orderDayKey(order), now),
+    order.window,
+    order.name,
+    order.contact,
+    order.suburb ?? "",
+    `${order.size}-box`,
+    String(Math.round(order.price / 100)),
+    itemsSummary(order, menu),
+    order.note ?? "",
+    order.shipdayOrderId ?? "",
+    order.shipdayError ?? "",
+  ]);
+  const csv =
+    "\uFEFF" +
+    [header, ...rows].map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `gotta-love-dough-orders-${qatarTodayKey(now)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ------------------------------- Small parts ------------------------------ */
+
+function StepBar({ status, className }: { status: BoardStatus; className?: string }) {
+  const current = status === "cancelled" ? -1 : STEP_ORDER.indexOf(status);
+  return (
+    <span className={cx("flex items-center gap-1", className)} aria-hidden="true">
+      {STEP_ORDER.map((step, index) => (
+        <span
+          key={step}
+          className={cx(
+            "h-1.5 flex-1 rounded-full transition-colors",
+            index < current
+              ? "bg-raspberry"
+              : index === current
+                ? "bg-ink"
+                : "bg-ink/10"
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+/* -------------------------------- Order card ------------------------------ */
+
+function OrderCard({
+  order,
+  menu,
+  clock,
+  busy,
+  onOpen,
+  onAdvance,
+}: {
+  order: BoxOrder;
+  menu: MenuData;
+  clock: Date;
+  busy: boolean;
+  onOpen: () => void;
+  onAdvance: () => void;
+}) {
+  const payment = PAYMENT_STYLE[order.paymentStatus ?? "unpaid"];
+  const action = order.status === "cancelled" ? null : NEXT_ACTION[order.status];
+  const dayKey = orderDayKey(order);
+  const summary = itemsSummary(order, menu);
+  const finished = order.status === "handed_over" || order.status === "cancelled";
+
+  return (
+    <article
+      className={cx(
+        "rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 shadow-[0_10px_24px_rgba(61,35,29,0.04)] transition-shadow hover:shadow-[0_14px_30px_rgba(61,35,29,0.08)]",
+        finished && "opacity-80"
+      )}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="min-w-0 flex-1 rounded-2xl text-left"
+          aria-label={`Open order ${order.code} for ${order.name}`}
+        >
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-ink px-2.5 py-1 font-mono text-[11px] font-bold text-cream">
+              {order.code}
+            </span>
+            <span className="text-[11px] font-semibold text-ink-soft">
+              {qatarTimeLabel(order.createdAt)}
+            </span>
+            <span
+              className={cx(
+                "rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap",
+                payment.className
+              )}
+            >
+              {payment.label}
+            </span>
+            <span
+              className={cx(
+                "rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap",
+                order.fulfillment === "delivery"
+                  ? "bg-pink/70 text-ink"
+                  : "bg-cream text-ink/65"
+              )}
+            >
+              {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}
+            </span>
+            {order.origin === "simulated" ? (
+              <span className="rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold text-ink/45">
+                Demo
+              </span>
+            ) : null}
+          </span>
+
+          <span className="mt-1.5 block truncate text-base font-extrabold text-ink sm:text-lg">
+            {order.name}{" "}
+            <span className="font-semibold text-ink-soft">· {order.contact}</span>
+          </span>
+
+          <span className="mt-1 block text-[13px] leading-relaxed text-ink/75">
+            {dayHeading(dayKey, clock)} · {order.window}
+            {order.fulfillment === "delivery" && order.suburb ? ` · ${order.suburb}` : ""}
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">
+            <span className="font-bold text-ink/70">
+              {order.size}-box · {formatBoxPrice(order.price)}
+            </span>{" "}
+            · {summary}
+          </span>
+
+          {order.note ? (
+            <span className="mt-1 block rounded-xl bg-butter/40 px-2.5 py-1.5 text-xs leading-relaxed text-ink/75">
+              Note: {order.note}
+            </span>
+          ) : null}
+
+          {order.status !== "cancelled" ? <StepBar status={order.status} className="mt-2.5" /> : null}
+        </button>
+
+        <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-stretch">
+          {action ? (
+            <button
+              type="button"
+              onClick={onAdvance}
+              disabled={busy}
+              className={cx("btn btn-sm sm:min-w-[156px] sm:py-3.5 sm:text-[15px]", action.className)}
+            >
+              {busy ? "Saving..." : action.label}
+              {busy ? null : <span aria-hidden="true">→</span>}
+            </button>
+          ) : (
+            <span
+              className={cx(
+                "inline-flex items-center justify-center rounded-full px-3.5 py-2.5 text-xs font-extrabold",
+                STATUS_TONE[order.status]
+              )}
+            >
+              {STATUS_LABEL[order.status]}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="btn btn-outline btn-sm sm:w-full"
+            aria-label={`View details for ${order.code}`}
+          >
+            Details
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/* ------------------------------- Order drawer ----------------------------- */
+
+function OrderDrawer({
+  order,
+  menu,
+  settings,
+  clock,
+  onClose,
+  onSetStatus,
+  onSetPaid,
+  onShipday,
+  onPrint,
+}: {
+  order: BoxOrder;
+  menu: MenuData;
+  settings: StoreSettings;
+  clock: Date;
+  onClose: () => void;
+  onSetStatus: (status: BoardStatus) => Promise<void>;
+  onSetPaid: (paid: boolean) => Promise<void>;
+  onShipday: () => Promise<void>;
+  onPrint: () => void;
+}) {
+  const { notify } = useKitchenSession();
+  const [pending, setPending] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
-    fetch("/api/myfatoorah/settings")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d && typeof d === "object") {
-          if (!myfatoorahApiKey && d.configured) {
-            // server has a key but this browser doesn't show it; keep local empty
-          }
-          if (d.mode === "live" || d.mode === "test") setMode(d.mode);
-          if (typeof d.currencyIso === "string" && d.currencyIso) setCurrencyIso(d.currencyIso);
-        }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
 
-  const saveToServer = async () => {
-    setSaving(true);
-    setSavedMsg(null);
+  const run = async (key: string, action: () => Promise<void>) => {
+    setPending(key);
     try {
-      const res = await fetch("/api/myfatoorah/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ myfatoorahApiKey, mode, currencyIso }),
-      });
-      const data = (await res.json()) as { ok?: boolean };
-      setSavedMsg(data.ok ? "Saved." : "Could not save.");
-    } catch {
-      setSavedMsg("Could not save.");
+      await action();
     } finally {
-      setSaving(false);
+      setPending(null);
+    }
+  };
+
+  const payment = PAYMENT_STYLE[order.paymentStatus ?? "unpaid"];
+  const items = aggregateItems(order, menu);
+  const dayKey = orderDayKey(order);
+  const currentIndex = order.status === "cancelled" ? -1 : STEP_ORDER.indexOf(order.status);
+  const action = order.status === "cancelled" ? null : NEXT_ACTION[order.status];
+  const phoneLink = phoneHref(order.contact);
+  const waLink = whatsappHref(
+    order.contact,
+    `Hi ${order.name}! This is ${settings.shopName} about your order ${order.code}.`
+  );
+  const insta = instagramHandle(order.contact);
+
+  const copyContact = async () => {
+    try {
+      await navigator.clipboard.writeText(order.contact);
+      notify("Contact copied.");
+    } catch {
+      notify("Couldn't copy - press and hold the contact to copy it.", "error");
     }
   };
 
   return (
-    <div className="mt-5 rounded-[26px] border border-ink/10 bg-paper p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="micro text-raspberry-ink">Payments</p>
-          <p className="mt-1 text-sm font-semibold text-ink">MyFatoorah checkout</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            {configured ? "API key saved on this device. Checkout will redirect customers to MyFatoorah." : "Paste your MyFatoorah API key to take payments at checkout."}
-          </p>
-        </div>
-        <button type="button" onClick={() => setOpen((v) => !v)} className="btn btn-outline btn-sm">
-          {open ? "Close settings" : configured ? "Edit settings" : "Add API key"}
-        </button>
-      </div>
-      {open ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-          <label className="block">
-            <span className="micro text-ink/45">API key</span>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                value={myfatoorahApiKey}
-                onChange={(e) => setMyfatoorahApiKey(e.target.value)}
-                type={showKey ? "text" : "password"}
-                placeholder="Paste MyFatoorah API token"
-                className="w-full rounded-2xl border border-ink/10 bg-cream px-4 py-3 text-sm text-ink outline-none focus:border-raspberry"
-                autoComplete="off"
-              />
-              <button type="button" onClick={() => setShowKey((v) => !v)} className="btn btn-outline btn-sm shrink-0">
-                {showKey ? "Hide" : "Show"}
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={`Order ${order.code}`}>
+      <button
+        type="button"
+        aria-label="Close order details"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full cursor-default bg-ink/40 backdrop-blur-[2px]"
+      />
+      <div className="absolute right-0 top-0 flex h-full w-full max-w-[540px] flex-col bg-cream shadow-[-20px_0_60px_rgba(61,35,29,0.25)]">
+        {/* Header */}
+        <header className="flex items-start justify-between gap-3 border-b border-ink/10 bg-cream/95 px-4 py-4 backdrop-blur sm:px-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full bg-ink px-2.5 py-1 font-mono text-[11px] font-bold text-cream">
+                {order.code}
+              </span>
+              <span
+                className={cx(
+                  "rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+                  STATUS_TONE[order.status]
+                )}
+              >
+                {STATUS_LABEL[order.status]}
+              </span>
+              <span
+                className={cx(
+                  "rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+                  payment.className
+                )}
+              >
+                {payment.label}
+              </span>
+            </div>
+            <h2 className="display mt-2 text-2xl text-ink">{order.name}</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+              Ordered {qatarTimeLabel(order.createdAt)} · {dayHeading(dayKey, clock)} · {order.window}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close order details"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink/5 text-lg font-bold text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink"
+          >
+            ✕
+          </button>
+        </header>
+
+        {/* Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
+          {/* Flow */}
+          {order.status === "cancelled" ? (
+            <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+              <p className="text-sm font-extrabold text-ink">This order was cancelled.</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                If it was a mistake, you can put it back on the board as a new order.
+              </p>
+              <button
+                type="button"
+                disabled={pending === "status"}
+                onClick={() => void run("status", () => onSetStatus("new"))}
+                className="btn btn-outline btn-sm mt-3"
+              >
+                {pending === "status" ? "Saving..." : "Reopen as new"}
+              </button>
+            </section>
+          ) : (
+            <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+              <ol className="grid grid-cols-4 gap-1.5">
+                {STEP_ORDER.map((step, index) => {
+                  const done = index < currentIndex;
+                  const current = index === currentIndex;
+                  return (
+                    <li key={step} className="flex flex-col items-center text-center">
+                      <span
+                        className={cx(
+                          "grid h-8 w-8 place-items-center rounded-full text-xs font-extrabold",
+                          done
+                            ? "bg-raspberry text-ink"
+                            : current
+                              ? "bg-ink text-cream"
+                              : "bg-ink/8 text-ink/35"
+                        )}
+                      >
+                        {done ? "✓" : index + 1}
+                      </span>
+                      <span
+                        className={cx(
+                          "mt-1.5 text-[11px] font-bold leading-tight",
+                          index <= currentIndex ? "text-ink" : "text-ink/40"
+                        )}
+                      >
+                        {STEP_LABELS[step]}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {action ? (
+                <button
+                  type="button"
+                  disabled={pending === "status"}
+                  onClick={() => void run("status", () => onSetStatus(action.next))}
+                  className={cx("btn mt-4 w-full", action.className)}
+                >
+                  {pending === "status" ? "Saving..." : action.label}
+                  {pending === "status" ? null : <span aria-hidden="true">→</span>}
+                </button>
+              ) : (
+                <p className="mt-3 rounded-2xl bg-leaf-soft px-3.5 py-2.5 text-center text-sm font-bold text-leaf">
+                  Handed over — all done!
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Customer */}
+          <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+            <p className="micro text-raspberry-ink">Customer</p>
+            <p className="mt-2 text-base font-extrabold text-ink">{order.name}</p>
+            <p className="mt-0.5 break-all text-sm text-ink/70">{order.contact}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {phoneLink ? (
+                <a href={phoneLink} className="btn btn-dark btn-sm">
+                  Call
+                </a>
+              ) : null}
+              {waLink ? (
+                <a
+                  href={waLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-green btn-sm"
+                >
+                  WhatsApp
+                </a>
+              ) : null}
+              {insta ? (
+                <a
+                  href={`https://www.instagram.com/${insta}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  Instagram DM ↗
+                </a>
+              ) : null}
+              <button type="button" onClick={() => void copyContact()} className="btn btn-outline btn-sm">
+                Copy contact
               </button>
             </div>
-          </label>
-          <label className="block">
-            <span className="micro text-ink/45">Mode</span>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value === "live" ? "live" : "test")}
-              className="mt-1.5 w-full rounded-2xl border border-ink/10 bg-cream px-4 py-3 text-sm text-ink outline-none focus:border-raspberry"
-            >
-              <option value="test">Test</option>
-              <option value="live">Live</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="micro text-ink/45">Currency</span>
-            <input
-              value={currencyIso}
-              onChange={(e) => setCurrencyIso(e.target.value)}
-              placeholder="KWD"
-              className="mt-1.5 w-full rounded-2xl border border-ink/10 bg-cream px-4 py-3 text-sm text-ink uppercase outline-none focus:border-raspberry"
-            />
-          </label>
-          <div className="flex items-center gap-3 sm:col-span-3">
-            <button type="button" onClick={saveToServer} disabled={saving} className="btn btn-dark btn-sm">
-              {saving ? "Saving..." : "Save payment settings"}
+          </section>
+
+          {/* Where & when */}
+          <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="micro text-raspberry-ink">
+                {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}
+              </p>
+              <span className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-extrabold text-ink/60">
+                {order.window}
+              </span>
+            </div>
+            <p className="mt-2 text-sm font-extrabold text-ink">
+              {order.fulfillment === "delivery"
+                ? `Deliver to ${order.suburb || "Doha"}`
+                : "Collect in store"}
+            </p>
+            <p className="mt-0.5 text-sm text-ink/70">
+              {dayHeading(dayKey, clock)} · {order.window}
+            </p>
+            {order.fulfillment === "delivery" ? (
+              <>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  {order.suburb ? `${order.suburb}, ` : ""}Doha, Qatar
+                  {order.deliveryLat !== undefined && order.deliveryLng !== undefined
+                    ? ` · pin ${order.deliveryLat.toFixed(5)}, ${order.deliveryLng.toFixed(5)}`
+                    : ""}
+                </p>
+                {order.deliveryLat !== undefined && order.deliveryLng !== undefined ? (
+                  <a
+                    href={`https://www.google.com/maps?q=${order.deliveryLat},${order.deliveryLng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-outline btn-sm mt-3"
+                  >
+                    Open delivery pin on map ↗
+                  </a>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  {settings.shopName} · {settings.shopAddress} · {settings.shopPhone}
+                </p>
+                <a
+                  href={`https://www.google.com/maps?q=${settings.shopLat},${settings.shopLng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm mt-3"
+                >
+                  Open pickup pin on map ↗
+                </a>
+              </>
+            )}
+          </section>
+
+          {/* Box contents */}
+          <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="micro text-raspberry-ink">In the box</p>
+              <span className="text-sm font-extrabold text-ink">
+                {order.size}-box · {formatBoxPrice(order.price)}
+              </span>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {items.map((item) => (
+                <li
+                  key={item.key}
+                  className="flex items-center gap-3 rounded-2xl bg-cream px-3 py-2"
+                >
+                  <Image
+                    src={item.image}
+                    alt=""
+                    width={64}
+                    height={64}
+                    className="h-9 w-9 shrink-0 rounded-full object-cover"
+                  />
+                  <span className="flex-1 text-sm font-semibold text-ink">{item.label}</span>
+                  <span className="rounded-full bg-paper px-2.5 py-1 text-xs font-extrabold text-ink">
+                    ×{item.count}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {order.note ? (
+              <div className="mt-3 rounded-2xl border border-butter bg-butter/40 px-3.5 py-3">
+                <p className="micro text-ink/50">Customer note</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                  {order.note}
+                </p>
+              </div>
+            ) : null}
+            {order.origin === "simulated" ? (
+              <p className="mt-2 text-[11px] text-ink-soft">
+                Demo order (simulated in the kitchen).
+              </p>
+            ) : null}
+          </section>
+
+          {/* Payment + Shipday */}
+          <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
+            <p className="micro text-raspberry-ink">Payment</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <span
+                  className={cx(
+                    "inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+                    payment.className
+                  )}
+                >
+                  {payment.label}
+                </span>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
+                  {order.paymentStatus === "paid"
+                    ? `Paid ${formatBoxPrice(order.price)}${
+                        order.paymentId ? ` · Ref ${order.paymentId}` : ""
+                      }. Nothing to collect.`
+                    : `Collect ${formatBoxPrice(order.price)} ${
+                        order.fulfillment === "delivery" ? "on delivery" : "at pickup"
+                      }, or mark paid if they already paid.`}
+                </p>
+              </div>
+              {order.paymentStatus === "paid" ? (
+                <button
+                  type="button"
+                  disabled={pending === "paid"}
+                  onClick={() => void run("paid", () => onSetPaid(false))}
+                  className="btn btn-outline btn-sm"
+                >
+                  {pending === "paid" ? "Saving..." : "Mark as unpaid"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pending === "paid"}
+                  onClick={() => void run("paid", () => onSetPaid(true))}
+                  className="btn btn-dark btn-sm"
+                >
+                  {pending === "paid" ? "Saving..." : "Mark as paid"}
+                </button>
+              )}
+            </div>
+
+            {order.fulfillment === "delivery" ? (
+              <div className="mt-4 border-t border-ink/10 pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="micro text-raspberry-ink">Shipday delivery</p>
+                  {order.shipdayOrderId ? (
+                    <span className="rounded-full bg-leaf-soft px-2.5 py-1 text-[11px] font-extrabold text-leaf">
+                      Sent
+                    </span>
+                  ) : order.shipdayError ? (
+                    <span className="rounded-full bg-raspberry/20 px-2.5 py-1 text-[11px] font-extrabold text-raspberry-ink">
+                      Needs attention
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-ink/5 px-2.5 py-1 text-[11px] font-extrabold text-ink/55">
+                      Not sent
+                    </span>
+                  )}
+                </div>
+
+                {order.shipdayOrderId ? (
+                  <p className="mt-2 text-xs leading-relaxed text-ink/70">
+                    Sent to Shipday
+                    {order.shipdayOrderId !== "created" ? ` · #${order.shipdayOrderId}` : ""}
+                    {order.shipdayPushedAt
+                      ? ` · ${qatarTimeLabel(order.shipdayPushedAt)}`
+                      : ""}
+                    .
+                  </p>
+                ) : order.shipdayError ? (
+                  <p className="mt-2 rounded-2xl border border-raspberry/30 bg-raspberry/10 px-3.5 py-2.5 text-xs leading-relaxed text-raspberry-ink">
+                    {order.shipdayError}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+                    {order.paymentStatus === "paid"
+                      ? "Send this paid delivery to Shipday so a driver can be assigned."
+                      : "Once this order is marked paid it can go to Shipday automatically. You can also send it now."}
+                  </p>
+                )}
+
+                {!order.shipdayOrderId ? (
+                  <button
+                    type="button"
+                    disabled={pending === "shipday"}
+                    onClick={() => void run("shipday", onShipday)}
+                    className="btn btn-outline btn-sm mt-2.5"
+                  >
+                    {pending === "shipday"
+                      ? "Sending..."
+                      : order.shipdayError
+                        ? "Try Shipday again"
+                        : "Send to Shipday"}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-3 text-[11px] leading-relaxed text-ink-soft">
+                Pickup orders don&apos;t need a driver - no Shipday needed.
+              </p>
+            )}
+          </section>
+
+          {/* Footer actions */}
+          <div className="flex flex-wrap items-center gap-2 pb-2">
+            <button type="button" onClick={onPrint} className="btn btn-outline btn-sm">
+              Print ticket
             </button>
-            {savedMsg ? <span className="text-xs text-ink-soft">{savedMsg}</span> : null}
+            {order.status === "handed_over" ? (
+              <button
+                type="button"
+                disabled={pending === "status"}
+                onClick={() => void run("status", () => onSetStatus("ready"))}
+                className="btn btn-outline btn-sm"
+              >
+                {pending === "status" ? "Saving..." : "Move back to Ready"}
+              </button>
+            ) : null}
+            {order.status !== "cancelled" && order.status !== "handed_over" ? (
+              confirmCancel ? (
+                <span className="flex flex-wrap items-center gap-2 rounded-full bg-raspberry/10 py-1 pl-3 pr-1">
+                  <span className="text-xs font-bold text-raspberry-ink">
+                    Cancel {order.code}?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pending === "status"}
+                    onClick={() => void run("status", () => onSetStatus("cancelled"))}
+                    className="rounded-full bg-raspberry-ink px-3 py-1.5 text-xs font-extrabold text-cream transition-colors hover:bg-raspberry-ink/90"
+                  >
+                    {pending === "status" ? "Cancelling..." : "Yes, cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancel(false)}
+                    className="rounded-full bg-paper px-3 py-1.5 text-xs font-extrabold text-ink transition-colors hover:bg-cream"
+                  >
+                    Keep it
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmCancel(true)}
+                  className="btn btn-sm border border-raspberry/30 text-raspberry-ink hover:bg-raspberry/10"
+                >
+                  Cancel order
+                </button>
+              )
+            ) : null}
           </div>
-          <p className="text-[11px] leading-relaxed text-ink-soft sm:col-span-3">
-            The key is stored locally in this browser and also saved to the site server config so checkout works across web and mobile. Use Test mode while verifying.
-          </p>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }
+
+/* ------------------------------- Orders view ------------------------------ */
+
+function OrdersView({
+  orders,
+  menu,
+  clock,
+  pollError,
+  pendingActionId,
+  dayFilter,
+  statusFilter,
+  search,
+  onDayFilter,
+  onStatusFilter,
+  onSearch,
+  onSelect,
+  onAdvance,
+  onSimulate,
+  onRefresh,
+}: {
+  orders: BoxOrder[];
+  menu: MenuData;
+  clock: Date;
+  pollError: boolean;
+  pendingActionId: string | null;
+  dayFilter: DayFilter;
+  statusFilter: StatusFilter;
+  search: string;
+  onDayFilter: (value: DayFilter) => void;
+  onStatusFilter: (value: StatusFilter) => void;
+  onSearch: (value: string) => void;
+  onSelect: (id: string) => void;
+  onAdvance: (order: BoxOrder) => void;
+  onSimulate: () => void;
+  onRefresh: () => void;
+}) {
+  const todayKey = qatarTodayKey(clock);
+  const tomorrowKey = addDaysKey(todayKey, 1);
+  const hour = qatarHour(clock);
+  const greeting =
+    hour < 12 ? "Good morning, kitchen." : hour < 17 ? "Good afternoon, kitchen." : "Good evening, kitchen.";
+
+  const bucketOf = (order: BoxOrder): Exclude<DayFilter, "all"> => {
+    const key = orderDayKey(order);
+    if (key < todayKey) return "past";
+    if (key === todayKey) return "today";
+    if (key === tomorrowKey) return "tomorrow";
+    return "later";
+  };
+
+  const dayCounts: Record<DayFilter, number> = {
+    today: 0,
+    tomorrow: 0,
+    later: 0,
+    past: 0,
+    all: orders.length,
+  };
+  for (const order of orders) dayCounts[bucketOf(order)] += 1;
+
+  const dayFiltered = orders.filter(
+    (order) => dayFilter === "all" || bucketOf(order) === dayFilter
+  );
+
+  const statusCounts: Record<BoardStatus, number> = {
+    new: 0,
+    baking: 0,
+    ready: 0,
+    handed_over: 0,
+    cancelled: 0,
+  };
+  for (const order of dayFiltered) statusCounts[order.status] += 1;
+
+  const needle = search.trim().toLowerCase();
+  const filtered = dayFiltered.filter((order) => {
+    if (statusFilter !== "all" && order.status !== statusFilter) return false;
+    if (!needle) return true;
+    const haystack = [
+      order.code,
+      order.name,
+      order.contact,
+      order.suburb ?? "",
+      order.note ?? "",
+      order.window,
+      STATUS_LABEL[order.status],
+      dayHeading(orderDayKey(order), clock),
+      ...aggregateItems(order, menu).map((item) => item.label),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    const dateA = orderDayKey(a);
+    const dateB = orderDayKey(b);
+    if (dateA !== dateB) {
+      return dayFilter === "past" ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
+    }
+    if (a.createdAt !== b.createdAt) {
+      return dayFilter === "past"
+        ? b.createdAt.localeCompare(a.createdAt)
+        : a.createdAt.localeCompare(b.createdAt);
+    }
+    return a.code.localeCompare(b.code);
+  });
+
+  const groups: Array<{ key: string; items: BoxOrder[] }> = [];
+  for (const order of sorted) {
+    const key = orderDayKey(order);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(order);
+    else groups.push({ key, items: [order] });
+  }
+
+  const dayLabel = dayFilter === "all" ? "any day" : dayFilter;
+  const emptyMessage = needle
+    ? `No orders match “${search.trim()}”.`
+    : statusFilter !== "all"
+      ? `No ${STATUS_LABEL[statusFilter].toLowerCase()} orders for ${dayLabel}.`
+      : `No orders for ${dayLabel}.`;
+
+  return (
+    <div>
+      {/* Heading */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="micro text-ink/45">
+            {qatarLongDate(todayKey)} · {qatarTimeLabel(clock)} in Doha
+          </p>
+          <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">{greeting}</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+            Tap the big button on an order to move it along: New → Baking → Ready → Handed over.
+            Tap any order to see contact, map, note and payment.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className={cx(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold",
+              pollError ? "bg-butter text-ink" : "bg-leaf-soft text-leaf"
+            )}
+            title="The board refreshes by itself every 15 seconds."
+          >
+            <span
+              className={cx(
+                "h-1.5 w-1.5 rounded-full",
+                pollError ? "bg-ink/50" : "bg-leaf"
+              )}
+            />
+            {pollError ? "Offline - retrying" : "Live"}
+          </span>
+          <button type="button" onClick={onRefresh} className="btn btn-outline btn-sm">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* Status tiles */}
+      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
+        {STATUS_TILES.map((tile) => {
+          const active = statusFilter === tile.id;
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onStatusFilter(active ? "all" : tile.id)}
+              className={cx(
+                "rounded-[22px] bg-paper p-3.5 text-left ring-1 transition-all sm:p-4",
+                active
+                  ? "ring-2 ring-ink shadow-[0_10px_24px_rgba(61,35,29,0.1)]"
+                  : "ring-ink/5 hover:ring-ink/20"
+              )}
+              title={active ? "Tap again to show every status" : `Show only ${tile.label} orders`}
+            >
+              <span className="flex items-center gap-2">
+                <span className={cx("h-2 w-2 rounded-full", tile.dot)} />
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-ink/55">
+                  {tile.label}
+                </span>
+              </span>
+              <span className="display mt-2 block text-3xl text-ink">
+                {statusCounts[tile.id]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {statusFilter !== "all" ? (
+        <p className="mt-2.5 text-xs font-semibold text-ink-soft">
+          Showing only <span className="text-ink">{STATUS_LABEL[statusFilter]}</span> orders for{" "}
+          {dayLabel}.{" "}
+          <button
+            type="button"
+            onClick={() => onStatusFilter("all")}
+            className="font-bold text-raspberry-ink underline underline-offset-2"
+          >
+            Show all statuses
+          </button>
+        </p>
+      ) : null}
+
+      {/* Day chips + search + export */}
+      <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="micro mr-1 text-ink/45">Day</span>
+          {DAY_CHIPS.map((chip) => {
+            const active = dayFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onDayFilter(chip.id)}
+                className={cx(
+                  "rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
+                  active
+                    ? "bg-ink text-cream"
+                    : "bg-paper text-ink/60 ring-1 ring-ink/5 hover:bg-cream"
+                )}
+              >
+                {chip.label}{" "}
+                <span className={active ? "text-cream/60" : "text-ink/35"}>
+                  {dayCounts[chip.id]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder="Search name, code, area, item..."
+              aria-label="Search orders"
+              className="field pr-9"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => onSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full bg-ink/5 text-xs font-bold text-ink/50 hover:bg-ink/10 hover:text-ink"
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => exportOrdersCsv(sorted, menu, clock)}
+            disabled={sorted.length === 0}
+            className="btn btn-outline btn-sm shrink-0"
+            title="Download the orders you are looking at as a spreadsheet (CSV)."
+          >
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* List */}
+      {orders.length === 0 ? (
+        <div className="mt-6 rounded-[28px] border-2 border-dashed border-ink/10 bg-paper/60 px-6 py-12 text-center">
+          <p className="display text-2xl text-ink">No orders on the board yet.</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
+            When a customer checks out on the website or app, their box lands right here in New.
+            Want to see how it works? Press &ldquo;Simulate an order&rdquo;.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={onSimulate} className="btn btn-raspberry btn-sm">
+              + Simulate an order
+            </button>
+            <a
+              href="/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-outline btn-sm"
+            >
+              Open the shop ↗
+            </a>
+          </div>
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="mt-6 rounded-[28px] border-2 border-dashed border-ink/10 bg-paper/60 px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-ink-soft">{emptyMessage}</p>
+          <button
+            type="button"
+            onClick={() => {
+              onSearch("");
+              onStatusFilter("all");
+              onDayFilter("all");
+            }}
+            className="btn btn-outline btn-sm mt-3"
+          >
+            Show all orders
+          </button>
+        </div>
+      ) : (
+        <div className="mt-5 space-y-6">
+          {groups.map((group) => (
+            <section key={group.key} aria-label={`Orders for ${dayHeading(group.key, clock)}`}>
+              <div className="flex items-center gap-3 px-1">
+                <h2 className="text-sm font-extrabold text-ink">
+                  {dayHeading(group.key, clock)}
+                </h2>
+                <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[11px] font-bold text-ink/50">
+                  {group.items.length} order{group.items.length === 1 ? "" : "s"}
+                </span>
+                <span className="h-px flex-1 bg-ink/10" />
+              </div>
+              <div className="mt-2.5 space-y-2.5">
+                {group.items.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    menu={menu}
+                    clock={clock}
+                    busy={pendingActionId === order.id}
+                    onOpen={() => onSelect(order.id)}
+                    onAdvance={() => onAdvance(order)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------- Bake list ------------------------------- */
+
+function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) {
+  const active = orders.filter(
+    (order) => order.status === "new" || order.status === "baking"
+  );
+
+  const rows = menu.flavors
+    .map((flavor) => {
+      const formats = menu.formats.map((format) => {
+        const matching = active.filter((order) =>
+          normalizeBoxSlots(order.slots).some(
+            (item) => item.flavor === flavor.id && item.format === format.id
+          )
+        );
+        const count = matching.reduce(
+          (sum, order) =>
+            sum +
+            normalizeBoxSlots(order.slots).filter(
+              (item) => item.flavor === flavor.id && item.format === format.id
+            ).length,
+          0
+        );
+        return {
+          format,
+          count,
+          codes: Array.from(new Set(matching.map((order) => order.code))),
+        };
+      });
+      const total = formats.reduce((sum, entry) => sum + entry.count, 0);
+      return { flavor, formats, total };
+    })
+    .filter((row) => row.total > 0 || row.flavor.available !== false);
+
+  const totalTreats = rows.reduce((sum, row) => sum + row.total, 0);
+
+  return (
+    <div>
+      <p className="micro text-raspberry-ink">Bake list</p>
+      <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">What still needs baking.</h1>
+      <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+        Counts only orders in New and Baking. Once an order is marked Ready it drops off this
+        list.
+      </p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <span className="rounded-full bg-paper px-3.5 py-1.5 text-xs font-bold text-ink/65 ring-1 ring-ink/5">
+          {totalTreats} treat{totalTreats === 1 ? "" : "s"} to bake
+        </span>
+        <span className="rounded-full bg-paper px-3.5 py-1.5 text-xs font-bold text-ink/65 ring-1 ring-ink/5">
+          {active.length} order{active.length === 1 ? "" : "s"} waiting
+        </span>
+      </div>
+
+      {active.length === 0 ? (
+        <div className="mt-5 rounded-[28px] border-2 border-dashed border-ink/10 bg-paper/60 px-6 py-12 text-center">
+          <p className="display text-2xl text-ink">Nothing to bake right now.</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
+            Every open order is already boxed or handed over. Nice work!
+          </p>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          {rows.map((row) => (
+            <article
+              key={row.flavor.id}
+              className={cx(
+                "rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5",
+                row.total === 0 && "opacity-55"
+              )}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className="grid h-14 w-14 shrink-0 place-items-center rounded-full"
+                  style={{ backgroundColor: row.flavor.tint || "#f3e2d8" }}
+                >
+                  <Image
+                    src={row.flavor.image}
+                    alt=""
+                    width={96}
+                    height={96}
+                    className="h-12 w-12 rounded-full object-cover"
+                  />
+                </span>
+                <div>
+                  <h2 className="display text-xl text-ink">{row.flavor.name}</h2>
+                  <p className="text-xs text-ink-soft">
+                    {row.total} to bake
+                    {row.flavor.available === false ? " · hidden from shop" : ""}
+                  </p>
+                </div>
+              </div>
+
+              <ul className="mt-4 space-y-2">
+                {row.formats.map((entry) => (
+                  <li
+                    key={entry.format.id}
+                    className={cx(
+                      "flex items-start justify-between gap-3 rounded-2xl px-3.5 py-2.5",
+                      entry.count > 0 ? "bg-pink-soft" : "bg-cream"
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p
+                        className={cx(
+                          "text-sm font-extrabold",
+                          entry.count > 0 ? "text-ink" : "text-ink/40"
+                        )}
+                      >
+                        {entry.format.label}
+                      </p>
+                      {entry.count > 0 && entry.codes.length > 0 ? (
+                        <p className="mt-0.5 break-words text-[11px] leading-relaxed text-ink-soft">
+                          For {entry.codes.join(", ")}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span
+                      className={cx(
+                        "display text-2xl tabular-nums",
+                        entry.count > 0 ? "text-ink" : "text-ink/25"
+                      )}
+                    >
+                      {entry.count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------- Screens -------------------------------- */
+
+function LoginScreen({
+  notice,
+  onSignedIn,
+}: {
+  notice: string | null;
+  onSignedIn: () => void;
+}) {
+  const [passcode, setPasscode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = passcode.trim();
+    if (!value) {
+      setError("Enter the kitchen passcode.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await kitchenFetch<{ ok: true; authenticated: boolean }>("/api/admin/auth", {
+        method: "POST",
+        body: JSON.stringify({ passcode: value }),
+      });
+      setPasscode("");
+      onSignedIn();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-brown px-4 py-10">
+      <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-pink/25 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -right-16 h-96 w-96 rounded-full bg-raspberry/25 blur-3xl" />
+
+      <div className="relative w-full max-w-[420px] rounded-[32px] bg-cream p-6 shadow-[0_36px_90px_rgba(0,0,0,0.35)] sm:p-8">
+        <div className="flex items-center gap-3">
+          <Image
+            src="/logo.png"
+            alt="Gotta Love Dough badge"
+            width={56}
+            height={56}
+            className="h-14 w-14 rounded-full"
+          />
+          <div>
+            <p className="wordmark text-xl lowercase text-ink">gotta love dough</p>
+            <p className="micro mt-1 text-raspberry-ink">Kitchen board</p>
+          </div>
+        </div>
+
+        <h1 className="display mt-6 text-[clamp(2.1rem,8vw,2.7rem)] text-ink">
+          Enter the passcode.
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          This keeps the kitchen board just for the Gotta Love Dough team. Only the owner needs
+          this passcode.
+        </p>
+
+        {notice ? (
+          <p className="mt-4 rounded-2xl bg-butter px-4 py-3 text-sm font-semibold text-ink">
+            {notice}
+          </p>
+        ) : null}
+
+        <form onSubmit={submit} className="mt-5">
+          <label htmlFor="kitchen-passcode" className="micro text-ink/45">
+            Kitchen passcode
+          </label>
+          <input
+            id="kitchen-passcode"
+            name="passcode"
+            type="password"
+            value={passcode}
+            onChange={(event) => setPasscode(event.target.value)}
+            autoFocus
+            autoComplete="current-password"
+            placeholder="Type your passcode"
+            className="field mt-1.5 text-lg font-bold tracking-[0.18em]"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "kitchen-passcode-error" : undefined}
+          />
+          {error ? (
+            <p
+              id="kitchen-passcode-error"
+              role="alert"
+              className="mt-2.5 rounded-2xl border border-raspberry/35 bg-raspberry/10 px-3.5 py-2.5 text-sm font-semibold text-raspberry-ink"
+            >
+              {error}
+            </p>
+          ) : null}
+          <button type="submit" disabled={busy} className="btn btn-dark btn-lg mt-4 w-full">
+            {busy ? "Checking..." : "Open kitchen board"}
+            {busy ? null : <span aria-hidden="true">→</span>}
+          </button>
+        </form>
+
+        <p className="mt-4 text-center text-xs leading-relaxed text-ink-soft">
+          Forgot it? It can be reset in your hosting settings, or ask whoever set up your site.
+        </p>
+
+        <div className="mt-5 border-t border-ink/10 pt-4 text-center">
+          <Link
+            href="/"
+            className="text-sm font-bold text-ink/60 underline-offset-4 hover:text-ink hover:underline"
+          >
+            ← Back to the shop
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoadingScreen({ message }: { message: string }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-cream px-6">
+      <div className="text-center">
+        <Image
+          src="/logo.png"
+          alt=""
+          width={64}
+          height={64}
+          className="mx-auto h-16 w-16 animate-pulse rounded-full"
+        />
+        <p className="display mt-4 text-2xl text-ink">{message}</p>
+        <p className="mt-2 text-sm text-ink-soft">One moment...</p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ Kitchen board ----------------------------- */
+
 export function KitchenBoard() {
-  const hydrated = useHydrated();
-  const orders = useKitchenStore((state) => state.orders);
-  const seed = useKitchenStore((state) => state.seed);
-  const addOrder = useKitchenStore((state) => state.addOrder);
-  const advanceOrder = useKitchenStore((state) => state.advance);
-  const setStatus = useKitchenStore((state) => state.setStatus);
-  const takingOrders = useKitchenStore((state) => state.takingOrders);
-  const setTakingOrders = useKitchenStore((state) => state.setTakingOrders);
+  const [auth, setAuth] = useState<AuthState>("checking");
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [clock, setClock] = useState<Date | null>(null);
+  const [view, setView] = useState<View>("orders");
 
-  const [view, setView] = useState<View>("board");
-  const [now, setNow] = useState<Date | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [orders, setOrders] = useState<BoxOrder[]>([]);
+  const [menu, setMenu] = useState<MenuData | null>(null);
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [payments, setPayments] = useState<PaymentsSummary | null>(null);
+  const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [pollError, setPollError] = useState(false);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const [savingTaking, setSavingTaking] = useState(false);
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
+
+  const [dayFilter, setDayFilter] = useState<DayFilter>("today");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+
+  /* ------------------------------ Callbacks ------------------------------ */
+
+  const notify = useCallback((message: string, tone: ToastTone = "ok") => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToast({ message, tone });
+    toastTimer.current = window.setTimeout(
+      () => setToast(null),
+      tone === "error" ? 4500 : 3000
+    );
+  }, []);
+
+  const handleSignedOut = useCallback(() => {
+    setAuth("signed-out");
+    setOrders([]);
+    setMenu(null);
+    setSettings(null);
+    setPayments(null);
+    setSelectedId(null);
+    setDataError(null);
+    setLoadingData(true);
+    setLoginNotice(null);
+    setView("orders");
+    setDayFilter("today");
+    setStatusFilter("all");
+    setSearch("");
+  }, []);
+
+  const unauthorized = useCallback(() => {
+    setLoginNotice("Your kitchen session ended. Enter the passcode to sign back in.");
+    setAuth("signed-out");
+    setOrders([]);
+    setMenu(null);
+    setSettings(null);
+    setPayments(null);
+    setSelectedId(null);
+    setDataError(null);
+    setLoadingData(true);
+    setView("orders");
+  }, []);
+
+  const applyOrder = useCallback((order: BoxOrder) => {
+    setOrders((prev) => {
+      const exists = prev.some((entry) => entry.id === order.id);
+      return exists
+        ? prev.map((entry) => (entry.id === order.id ? order : entry))
+        : [order, ...prev];
+    });
+  }, []);
+
+  /* -------------------------------- Effects ------------------------------ */
 
   useEffect(() => {
-    if (hydrated && orders.length === 0) seed();
-  }, [hydrated, orders.length, seed]);
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setNow(new Date()), 0);
-    const interval = window.setInterval(() => setNow(new Date()), 30_000);
+    const initial = window.setTimeout(() => setClock(new Date()), 0);
+    const interval = window.setInterval(() => setClock(new Date()), 30_000);
     return () => {
-      window.clearTimeout(timeout);
+      window.clearTimeout(initial);
       window.clearInterval(interval);
     };
   }, []);
@@ -212,602 +1676,556 @@ export function KitchenBoard() {
     []
   );
 
-  if (!hydrated) {
+  useEffect(() => {
+    let cancelled = false;
+    kitchenFetch<{ ok: true; authenticated: boolean }>("/api/admin/auth")
+      .then((response) => {
+        if (!cancelled) setAuth(response.authenticated ? "signed-in" : "signed-out");
+      })
+      .catch(() => {
+        if (!cancelled) setAuth("signed-out");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (auth !== "signed-in") return;
+    let cancelled = false;
+    Promise.all([
+      kitchenFetch<SettingsResponse>("/api/admin/settings"),
+      kitchenFetch<{ ok: true; menu: MenuData }>("/api/admin/menu"),
+      kitchenFetch<OrdersResponse>("/api/admin/orders"),
+    ])
+      .then(([settingsRes, menuRes, ordersRes]) => {
+        if (cancelled) return;
+        setSettings(settingsRes.settings);
+        setPayments(settingsRes.payments);
+        setMenu(menuRes.menu);
+        setOrders(ordersRes.orders);
+        setDataError(null);
+        setPollError(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        if (isUnauthorized(error)) {
+          unauthorized();
+          return;
+        }
+        setDataError(errorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingData(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth, reloadKey, unauthorized]);
+
+  useEffect(() => {
+    if (auth !== "signed-in") return;
+    const interval = window.setInterval(() => {
+      kitchenFetch<OrdersResponse>("/api/admin/orders")
+        .then((response) => {
+          setOrders(response.orders);
+          setPollError(false);
+        })
+        .catch((error) => {
+          if (isUnauthorized(error)) unauthorized();
+          else setPollError(true);
+        });
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [auth, unauthorized]);
+
+  /* ------------------------------ Actions -------------------------------- */
+
+  const refreshOrders = useCallback(async () => {
+    try {
+      const response = await kitchenFetch<OrdersResponse>("/api/admin/orders");
+      setOrders(response.orders);
+      setPollError(false);
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        unauthorized();
+        return;
+      }
+      setPollError(true);
+      notify(errorMessage(error), "error");
+    }
+  }, [notify, unauthorized]);
+
+  const setStatus = useCallback(
+    async (orderId: string, status: BoardStatus) => {
+      try {
+        const response = await kitchenFetch<OrderPatchResponse>("/api/admin/orders", {
+          method: "PATCH",
+          body: JSON.stringify({ id: orderId, status }),
+        });
+        applyOrder(response.order);
+        const code = response.order.code;
+        const messages: Record<BoardStatus, string> = {
+          new: `Order ${code} reopened as new.`,
+          baking: `${code} is baking - into the oven!`,
+          ready: `${code} is boxed and ready.`,
+          handed_over: `${code} handed over. Done!`,
+          cancelled: `Order ${code} cancelled.`,
+        };
+        notify(messages[status]);
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          unauthorized();
+          return;
+        }
+        notify(errorMessage(error), "error");
+      }
+    },
+    [applyOrder, notify, unauthorized]
+  );
+
+  const setPaid = useCallback(
+    async (orderId: string, paid: boolean) => {
+      try {
+        const response = await kitchenFetch<OrderPatchResponse>("/api/admin/orders", {
+          method: "PATCH",
+          body: JSON.stringify({ id: orderId, paymentStatus: paid ? "paid" : "unpaid" }),
+        });
+        applyOrder(response.order);
+        if (paid && response.shipday?.attempted) {
+          if (response.shipday.ok) {
+            notify(
+              `Marked as paid and sent to Shipday${
+                response.shipday.orderId ? ` (#${response.shipday.orderId})` : ""
+              }.`
+            );
+          } else {
+            notify(
+              `Marked as paid, but Shipday didn't accept it: ${
+                response.shipday.error ?? "unknown error"
+              }`,
+              "error"
+            );
+          }
+        } else {
+          notify(paid ? "Marked as paid." : "Marked as unpaid.");
+        }
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          unauthorized();
+          return;
+        }
+        notify(errorMessage(error), "error");
+      }
+    },
+    [applyOrder, notify, unauthorized]
+  );
+
+  const advanceOrder = useCallback(
+    async (order: BoxOrder) => {
+      if (order.status === "cancelled") return;
+      const action = NEXT_ACTION[order.status];
+      if (!action) return;
+      setPendingActionId(order.id);
+      try {
+        await setStatus(order.id, action.next);
+      } finally {
+        setPendingActionId(null);
+      }
+    },
+    [setStatus]
+  );
+
+  const sendToShipday = useCallback(
+    async (orderId: string) => {
+      try {
+        const response = await kitchenFetch<{ ok: true; order: BoxOrder; message?: string }>(
+          "/api/admin/shipday",
+          { method: "POST", body: JSON.stringify({ orderId }) }
+        );
+        applyOrder(response.order);
+        notify(response.message ?? "Delivery sent to Shipday.");
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          unauthorized();
+          return;
+        }
+        const payload =
+          error instanceof KitchenApiError
+            ? (error.payload as { order?: BoxOrder } | null)
+            : null;
+        if (payload?.order) applyOrder(payload.order);
+        notify(errorMessage(error), "error");
+      }
+    },
+    [applyOrder, notify, unauthorized]
+  );
+
+  const simulateOrder = useCallback(async () => {
+    try {
+      const response = await kitchenFetch<OrderCreateResponse>("/api/admin/orders", {
+        method: "POST",
+      });
+      applyOrder(response.order);
+      const now = new Date();
+      const todayKey = qatarTodayKey(now);
+      const tomorrowKey = addDaysKey(todayKey, 1);
+      const orderKey = response.order.fulfillmentDate || todayKey;
+      setView("orders");
+      setDayFilter(orderKey === todayKey ? "today" : orderKey === tomorrowKey ? "tomorrow" : "all");
+      setStatusFilter("all");
+      setSearch("");
+      notify(`Simulated order ${response.order.code} landed in New.`);
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(error), "error");
+    }
+  }, [applyOrder, notify, unauthorized]);
+
+  const handleSignedIn = useCallback(() => {
+    setLoginNotice(null);
+    setDataError(null);
+    setLoadingData(true);
+    setAuth("signed-in");
+  }, []);
+
+  const toggleTakingOrders = useCallback(async () => {
+    if (!settings) return;
+    setSavingTaking(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ takingOrders: !settings.takingOrders }),
+      });
+      setSettings(response.settings);
+      setPayments(response.payments);
+      notify(
+        response.settings.takingOrders
+          ? "Orders are open. Customers can check out again."
+          : "Orders paused. Checkout is blocked until you switch this back on."
+      );
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(error), "error");
+    } finally {
+      setSavingTaking(false);
+    }
+  }, [notify, settings, unauthorized]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await kitchenFetch<{ ok: boolean }>("/api/admin/auth", { method: "DELETE" });
+    } catch {
+      // Clear local state anyway.
+    }
+    handleSignedOut();
+  }, [handleSignedOut]);
+
+  const closeDrawer = useCallback(() => setSelectedId(null), []);
+
+  const sessionValue = useMemo(
+    () => ({ notify, unauthorized, simulateOrder }),
+    [notify, unauthorized, simulateOrder]
+  );
+
+  /* ------------------------------- Rendering ----------------------------- */
+
+  if (auth === "checking") {
+    return <LoadingScreen message="Checking the kitchen passcode..." />;
+  }
+
+  if (auth === "signed-out") {
+    return <LoginScreen notice={loginNotice} onSignedIn={handleSignedIn} />;
+  }
+
+  if (!clock || loadingData) {
+    return <LoadingScreen message="Opening the kitchen..." />;
+  }
+
+  if (dataError || !settings || !menu || !payments) {
     return (
-      <div className="min-h-screen bg-cream">
-        <div className="flex">
-          <div className="hidden min-h-screen w-[260px] shrink-0 bg-brown lg:block" />
-          <div className="flex-1 p-6 sm:p-10">
-            <div className="h-4 w-32 animate-pulse rounded-full bg-ink/10" />
-            <div className="mt-4 h-12 w-80 max-w-full animate-pulse rounded-2xl bg-ink/10" />
-            <div className="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
-              {[0, 1, 2, 3].map((item) => (
-                <div key={item} className="h-28 animate-pulse rounded-[24px] bg-ink/10" />
-              ))}
-            </div>
+      <div className="grid min-h-screen place-items-center bg-cream px-5">
+        <div className="w-full max-w-md rounded-[28px] bg-paper p-6 text-center ring-1 ring-ink/5">
+          <Image
+            src="/logo.png"
+            alt=""
+            width={56}
+            height={56}
+            className="mx-auto h-14 w-14 rounded-full"
+          />
+          <h1 className="display mt-4 text-2xl text-ink">Couldn&apos;t open the board.</h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+            {dataError ?? "The kitchen data could not be loaded."}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDataError(null);
+                setLoadingData(true);
+                setReloadKey((value) => value + 1);
+              }}
+              className="btn btn-dark btn-sm"
+            >
+              Try again
+            </button>
+            <button type="button" onClick={() => void signOut()} className="btn btn-outline btn-sm">
+              Sign out
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
-  const clock = now ?? new Date();
-  const dateLabel = clock.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const timeLabel = clock
-    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
-    .toLowerCase();
-  const hour = clock.getHours();
-  const greeting =
-    hour < 12 ? "Good morning, kitchen." : hour < 17 ? "Good afternoon, kitchen." : "Good evening, kitchen.";
-
-  const sorted = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const byStatus = (status: KitchenStatus) => sorted.filter((order) => order.status === status);
-  const handedOver = byStatus("handed_over");
-  const activeOrders = sorted.filter((order) => order.status !== "handed_over");
-  const openCount = activeOrders.length;
-  const toBake = orders
+  const openCount = orders.filter(
+    (order) =>
+      order.status === "new" || order.status === "baking" || order.status === "ready"
+  ).length;
+  const bakeTotal = orders
     .filter((order) => order.status === "new" || order.status === "baking")
-    .reduce((sum, order) => sum + order.slots.length, 0);
-  const today = new Date(clock.getFullYear(), clock.getMonth(), clock.getDate()).getTime();
-  const todaysOrders = orders.filter((order) => {
-    const created = new Date(order.createdAt);
-    return (
-      new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime() === today
-    );
-  });
-  const takenToday = todaysOrders.reduce((sum, order) => sum + order.price, 0);
+    .reduce((sum, order) => sum + normalizeBoxSlots(order.slots).length, 0);
+  const selectedOrder = selectedId
+    ? orders.find((order) => order.id === selectedId) ?? null
+    : null;
 
-  const showToast = (message: string) => {
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
-  };
-
-  const handleAdvance = (order: BoxOrder) => {
-    const next = nextKitchenStatus(order.status);
-    advanceOrder(order.id);
-    showToast(`${order.code} > ${KITCHEN_META[next].label}`);
-  };
-
-  const handleSimulate = () => {
-    const order = simulateBoxOrder(new Date());
-    addOrder(order);
-    setView("board");
-    showToast(`Simulated order ${order.code} landed in New.`);
-  };
-
-  const bakeRows = PUDDINGS.map((pudding) => {
-    const counts = { new: 0, baking: 0, ready: 0 };
-    activeOrders.forEach((order) => {
-      if (order.status === "new" || order.status === "baking" || order.status === "ready") {
-        counts[order.status] += normalizeBoxSlots(order.slots).filter((item) => item.flavor === pudding.id).length;
-      }
-    });
-    return {
-      pudding,
-      counts,
-      total: counts.new + counts.baking + counts.ready,
-    };
-  });
-  const bakeTotal = bakeRows.reduce((sum, row) => sum + row.total, 0);
-
-  const navItems: Array<{ id: View; label: string; badge: number }> = [
-    { id: "board", label: "Board", badge: openCount },
+  const navItems: Array<{ id: View; label: string; badge?: number }> = [
+    { id: "orders", label: "Orders", badge: openCount },
     { id: "bake", label: "Bake list", badge: bakeTotal },
-    { id: "run", label: "Run sheet", badge: orders.length },
+    { id: "menu", label: "Menu & prices" },
+    { id: "customers", label: "Customers" },
+    { id: "settings", label: "Settings" },
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-cream lg:flex-row">
-      {/* Sidebar */}
-      <aside className="flex shrink-0 flex-col gap-4 bg-brown p-4 text-cream sm:p-6 lg:sticky lg:top-0 lg:h-screen lg:w-[260px] lg:gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5">
-            <Image
-              src="/logo.png"
-              alt=""
-              width={44}
-              height={44}
-              className="h-10 w-10 rounded-full"
-            />
-            <span className="flex flex-col">
-              <span className="wordmark text-xl lowercase text-pink">gotta love dough</span>
-            </span>
-          </Link>
-          <span className="flex items-center gap-1.5 rounded-full bg-[#8ce39d]/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8ce39d]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#8ce39d]" />
-            Open
-          </span>
-        </div>
-
-        <p className="hidden text-[11px] font-bold uppercase tracking-[0.22em] text-cream/35 lg:block">
-          Kitchen
-        </p>
-
-        <nav className="no-scrollbar flex gap-1 overflow-x-auto sm:gap-1.5 lg:flex-col lg:overflow-visible" aria-label="Kitchen views">
-          {navItems.map((item) => {
-            const active = view === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setView(item.id)}
-                aria-current={active ? "page" : undefined}
-                className={`flex shrink-0 items-center justify-between gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-bold transition-colors sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
-                  active ? "bg-pink text-ink" : "text-cream/70 hover:bg-cream/10 hover:text-cream"
-                }`}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold ${
-                    active ? "bg-ink/10 text-ink" : "bg-cream/10 text-cream/70"
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex flex-col gap-2.5 lg:mt-auto lg:gap-4">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={takingOrders}
-            onClick={() => setTakingOrders(!takingOrders)}
-            className="flex w-full items-center justify-between gap-3 rounded-2xl bg-cream/[0.06] p-3 text-left transition-colors hover:bg-cream/[0.1]"
-          >
-            <span>
-              <span className="block text-sm font-bold text-cream">Taking orders</span>
-              <span className="text-[11px] text-cream/45">
-                {takingOrders ? "Boxes can land in New" : "Checkout paused"}
-              </span>
-            </span>
+    <KitchenSessionContext.Provider value={sessionValue}>
+      <div className="flex min-h-screen flex-col bg-cream lg:flex-row">
+        {/* Sidebar */}
+        <aside className="flex shrink-0 flex-col gap-4 bg-brown p-4 text-cream sm:p-5 lg:sticky lg:top-0 lg:h-screen lg:w-[250px] lg:gap-5 lg:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/" className="flex items-center gap-2.5" aria-label="Gotta Love Dough shop">
+              <Image
+                src="/logo.png"
+                alt=""
+                width={40}
+                height={40}
+                className="h-10 w-10 rounded-full"
+              />
+              <span className="wordmark text-lg lowercase text-pink">gotta love dough</span>
+            </Link>
             <span
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                takingOrders ? "bg-leaf" : "bg-cream/20"
-              }`}
+              className={cx(
+                "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.1em] whitespace-nowrap",
+                settings.takingOrders
+                  ? "bg-[#8ce39d]/15 text-[#8ce39d]"
+                  : "bg-butter/20 text-butter"
+              )}
             >
               <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-cream shadow transition-transform ${
-                  takingOrders ? "translate-x-[22px]" : "translate-x-0.5"
-                }`}
+                className={cx(
+                  "h-1.5 w-1.5 rounded-full",
+                  settings.takingOrders ? "bg-[#8ce39d]" : "bg-butter"
+                )}
               />
+              {settings.takingOrders ? "Open" : "Paused"}
             </span>
-          </button>
+          </div>
 
-          <button type="button" onClick={handleSimulate} className="btn btn-raspberry btn-sm w-full">
-            + Simulate an order
-          </button>
-
-          <p className="hidden text-[11px] leading-relaxed text-cream/35 lg:block">
-            A demo kitchen. Orders sent from the site land on this board instantly.
+          <p className="hidden text-[11px] font-bold uppercase tracking-[0.22em] text-cream/35 lg:block">
+            Kitchen
           </p>
-        </div>
-      </aside>
 
-      {/* Main */}
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8 xl:px-10">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="micro text-ink/45">{dateLabel}</p>
-            <h1 className="display mt-2 text-[clamp(2rem,4vw,3.2rem)] text-ink">{greeting}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-pink px-4 py-2 text-sm font-bold tabular-nums text-ink shadow-sm">
-              {timeLabel}
-            </span>
-            <Link href="/" className="btn btn-outline btn-sm">
-              ← Customer site
-            </Link>
-          </div>
-        </header>
-
-        {/* Stats */}
-        <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50">
-              Open orders
-            </p>
-            <p className="display mt-2 text-4xl text-ink">{openCount}</p>
-            <p className="mt-1 text-xs text-ink-soft">on the board right now</p>
-          </div>
-          <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50">
-              Treats to bake
-            </p>
-            <p className="display mt-2 text-4xl text-ink">{toBake}</p>
-            <p className="mt-1 text-xs text-ink-soft">across new + baking</p>
-          </div>
-          <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50">
-              Handed over
-            </p>
-            <p className="display mt-2 text-4xl text-ink">{handedOver.length}</p>
-            <p className="mt-1 text-xs text-ink-soft">out the door</p>
-          </div>
-          <div className="rounded-[24px] bg-raspberry p-4 text-ink shadow-[0_14px_30px_rgba(236,129,187,0.35)] sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/55">
-              Taken today
-            </p>
-            <p className="display mt-2 text-4xl">{formatBoxPrice(takenToday)}</p>
-            <p className="mt-1 text-xs text-ink/60">
-              {todaysOrders.length} box{todaysOrders.length === 1 ? "" : "es"} today
-            </p>
-          </div>
-        </div>
-
-        {/* Board view */}
-        {view === "board" ? (
-          <>
-            <div className="mt-7 grid gap-4 xl:grid-cols-3">
-              {BOARD_COLUMNS.map((status) => {
-                const columnOrders = byStatus(status);
-                return (
-                  <section
-                    key={status}
-                    className="rounded-[28px] bg-[#f7ece6] p-3 sm:p-4"
-                    aria-label={`${KITCHEN_META[status].label} orders`}
-                  >
-                    <header className="flex items-start justify-between gap-2 px-2 pb-3 pt-1">
-                      <div>
-                        <h2 className="display text-[1.5rem] text-ink">
-                          {KITCHEN_META[status].label}
-                        </h2>
-                        <p className="text-xs text-ink-soft">{KITCHEN_META[status].blurb}</p>
-                      </div>
-                      <span className="grid h-8 min-w-8 place-items-center rounded-full bg-cream px-2 text-sm font-extrabold text-ink shadow-sm">
-                        {columnOrders.length}
-                      </span>
-                    </header>
-
-                    <div className="flex flex-col gap-3">
-                      {columnOrders.length === 0 ? (
-                        <p className="rounded-[20px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
-                          All clear here.
-                        </p>
-                      ) : (
-                        columnOrders.map((order) => (
-                          <OrderCard key={order.id} order={order} now={clock} onAdvance={handleAdvance} />
-                        ))
-                      )}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-
-            {/* Handed over tray */}
-            <section className="mt-4 rounded-[28px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
-              <header className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="display text-xl text-ink">Handed over</h2>
-                  <p className="text-xs text-ink-soft">Out the door</p>
-                </div>
-                <span className="grid h-8 min-w-8 place-items-center rounded-full bg-ink/5 px-2 text-sm font-extrabold text-ink/60">
-                  {handedOver.length}
-                </span>
-              </header>
-
-              {handedOver.length === 0 ? (
-                <p className="mt-3 text-sm text-ink-soft">
-                  Nothing handed over yet. Tap &ldquo;Hand over&rdquo; on a ready box and it lands here.
-                </p>
-              ) : (
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {handedOver.map((order) => (
-                    <div
-                      key={order.id}
-                      className="flex items-center gap-3 rounded-[18px] bg-cream px-3.5 py-3"
-                    >
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-leaf-soft text-leaf">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <path
-                            d="M5 12.5l4.5 4.5L19 7.5"
-                            stroke="currentColor"
-                            strokeWidth="2.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-ink">
-                          {order.name}{" "}
-                          <span className="font-normal text-ink-soft">· {order.size}-box</span>
-                        </p>
-                        <p className="truncate text-[11px] text-ink-soft">
-                          {order.code} · {order.day}, {order.window}
-                        </p>
-                      </div>
-                      <span className="display text-base text-ink">
-                        {formatBoxPrice(order.price)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStatus(order.id, "ready");
-                          showToast(`${order.code} moved back to Ready`);
-                        }}
-                        title="Move back to Ready"
-                        aria-label={`Move ${order.code} back to Ready`}
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink/40 transition-colors hover:bg-ink/5 hover:text-ink"
-                      >
-                        ↺
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </>
-        ) : null}
-
-        {/* Bake list view */}
-        {view === "bake" ? (
-          <section className="mt-7">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="micro text-raspberry-ink">Bake list</p>
-                <h2 className="display mt-2 text-[clamp(1.8rem,3.2vw,2.6rem)] text-ink">
-                  How many of each to bake.
-                </h2>
-                <p className="mt-2 max-w-md text-sm text-ink-soft">
-                  Every open box on the board, totalled by flavour. Handed-over boxes drop off
-                  the list.
-                </p>
-              </div>
-              <span className="rounded-full bg-brown px-4 py-2 text-sm font-bold text-cream">
-                {bakeTotal} treats to bake
-              </span>
-            </div>
-
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              {bakeRows.map(({ pudding, counts, total }) => (
-                <article
-                  key={pudding.id}
-                  className="flex items-center gap-4 rounded-[26px] p-5 sm:p-6"
-                  style={{ backgroundColor: pudding.tint }}
-                >
-                  <Image
-                    src={pudding.image}
-                    alt=""
-                    width={800}
-                    height={800}
-                    className="h-20 w-20 shrink-0 rounded-full object-cover shadow-[0_12px_26px_rgba(61,35,29,0.2)] sm:h-24 sm:w-24"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="display text-[1.4rem] leading-none text-ink sm:text-[1.6rem]">
-                      {pudding.name}
-                    </p>
-                    <p className="mt-1 text-xs text-ink/60">{pudding.tagline}</p>
-                    <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-bold">
-                      <span className="rounded-full bg-cream/70 px-2.5 py-1 text-ink/70">
-                        New {counts.new}
-                      </span>
-                      <span className="rounded-full bg-cream/70 px-2.5 py-1 text-ink/70">
-                        Baking {counts.baking}
-                      </span>
-                      <span className="rounded-full bg-cream/70 px-2.5 py-1 text-ink/70">
-                        Ready {counts.ready}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="display text-5xl leading-none text-ink">{total}</p>
-                    <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">
-                      to bake
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {bakeTotal === 0 ? (
-              <p className="mt-4 rounded-[22px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
-                Nothing waiting in the oven queue. Simulate an order to see the totals move.
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-
-        {/* Run sheet view */}
-        {view === "run" ? (
-          <section className="mt-7">
-            <div>
-              <p className="micro text-raspberry-ink">Run sheet</p>
-              <h2 className="display mt-2 text-[clamp(1.8rem,3.2vw,2.6rem)] text-ink">
-                Everything, in order.
-              </h2>
-              <p className="mt-2 max-w-md text-sm text-ink-soft">
-                Oldest first  -  the whole day&apos;s boxes and where each one is up to.
-              </p>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-3">
-              {[...orders]
-                .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-                .map((order) => {
-                  const action = actionFor(order.status);
-                  const created = new Date(order.createdAt);
-                  const createdLabel = created
-                    .toLocaleTimeString("en-US", {
-                      hour: "numeric",
-                      minute: "2-digit",
-                      hour12: true,
-                    })
-                    .toLowerCase();
-                  return (
-                    <article
-                      key={order.id}
-                      className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5 sm:flex sm:items-center sm:gap-4"
-                    >
-                      <div className="w-24 shrink-0">
-                        <p className="display text-lg text-ink">{createdLabel}</p>
-                        <p className="text-[11px] text-ink-soft">{order.day}</p>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-ink">
-                          {order.name}{" "}
-                          <span className="font-normal text-ink-soft">
-                            · {order.code} · {order.size}-box
-                          </span>
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink-soft">
-                          {order.fulfillment === "pickup"
-                            ? "Pick up"
-                            : `Delivery${order.suburb ? ` · ${order.suburb}` : ""}`}{" "}
-                          · {order.day}, {order.window} · {order.contact}
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {flavourCounts(order.slots).map(({ pudding, count, label }) => (
-                            <span
-                              key={label}
-                              className="flex items-center gap-1 rounded-full bg-cream px-2 py-0.5 text-[11px] font-semibold text-ink/75"
-                            >
-                              <Image
-                                src={pudding.image}
-                                alt=""
-                                width={800}
-                                height={800}
-                                className="h-4 w-4 rounded-full object-cover"
-                              />
-                              {count}x {label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-0 sm:shrink-0 sm:flex-col sm:items-end">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_STYLE[order.status]}`}
-                        >
-                          {KITCHEN_META[order.status].label}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="display text-lg text-ink">
-                            {formatBoxPrice(order.price)}
-                          </span>
-                          {action ? (
-                            <button
-                              type="button"
-                              onClick={() => handleAdvance(order)}
-                              className={`btn btn-sm ${action.className}`}
-                            >
-                              {action.label}
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-            </div>
-          </section>
-        ) : null}
-      </main>
-
-      {/* Toast */}
-      <div
-        role="status"
-        aria-live="polite"
-        className={`pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4 transition-all duration-300 ${
-          toast ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
-        }`}
-      >
-        {toast ? (
-          <div className="rounded-full bg-ink px-5 py-3 text-center text-sm font-semibold text-cream shadow-[0_18px_40px_rgba(61,35,29,0.35)]">
-            {toast}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function OrderCard({
-  order,
-  now,
-  onAdvance,
-}: {
-  order: BoxOrder;
-  now: Date;
-  onAdvance: (order: BoxOrder) => void;
-}) {
-  const action = actionFor(order.status);
-  return (
-    <article className="rounded-[22px] bg-cream p-4 shadow-[0_6px_18px_rgba(68,39,33,0.06)] ring-1 ring-ink/[0.04] sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="display truncate text-xl text-ink">{order.name}</h3>
-          <p className="mt-0.5 truncate text-xs text-ink-soft">{order.contact}</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="micro text-raspberry-ink">{order.code}</p>
-          <p className="mt-1 text-[11px] text-ink-soft">{timeAgo(order.createdAt, now)}</p>
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {normalizeBoxSlots(order.slots).map((slot, index) => {
-          const pudding = puddingById(slot.flavor);
-          return (
-            <Image
-              key={`${order.id}-${index}`}
-              src={pudding.image}
-              alt={pudding.name}
-              title={pudding.name + " " + formatLabel(slot.format).toLowerCase()}
-              width={800}
-              height={800}
-              className="h-7 w-7 rounded-full object-cover shadow-sm ring-2 ring-cream"
-            />
-          );
-        })}
-        <span className="ml-1 rounded-full bg-pink/70 px-2.5 py-1 text-[11px] font-bold text-ink">
-          {order.size}-box
-        </span>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        <span
-          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-            order.fulfillment === "pickup" ? "bg-butter text-ink" : "bg-pink text-ink"
-          }`}
-        >
-          {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
-        </span>
-        {order.suburb ? (
-          <span className="rounded-full bg-pink/60 px-2.5 py-1 text-[11px] font-bold text-ink">
-            {order.suburb}
-          </span>
-        ) : null}
-        <span className="rounded-full border border-ink/10 px-2.5 py-1 text-[11px] font-semibold text-ink/70">
-          {order.day}, {order.window}
-        </span>
-      </div>
-
-      {order.note ? (
-        <p className="mt-3 rounded-[14px] bg-[#f7ece6] px-3 py-2 text-xs leading-relaxed text-ink/75">
-          “{order.note}”
-        </p>
-      ) : null}
-
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <span className="display text-xl text-ink">{formatBoxPrice(order.price)}</span>
-        {action ? (
-          <button
-            type="button"
-            onClick={() => onAdvance(order)}
-            className={`btn btn-sm ${action.className}`}
+          <nav
+            className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 sm:gap-1.5 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
+            aria-label="Kitchen sections"
           >
-            {action.label}
-          </button>
+            {navItems.map((item) => {
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={cx(
+                    "flex shrink-0 items-center justify-between gap-2 rounded-full px-3.5 py-2 text-[13px] font-bold transition-colors sm:px-4 sm:py-2.5 sm:text-sm lg:gap-1.5",
+                    active
+                      ? "bg-pink text-ink"
+                      : "text-cream/70 hover:bg-cream/10 hover:text-cream"
+                  )}
+                >
+                  <span>{item.label}</span>
+                  {item.badge && item.badge > 0 ? (
+                    <span
+                      className={cx(
+                        "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold",
+                        active ? "bg-ink/10 text-ink" : "bg-cream/10 text-cream/70"
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex flex-col gap-2.5 lg:mt-auto lg:gap-3.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.takingOrders}
+              onClick={() => void toggleTakingOrders()}
+              disabled={savingTaking}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-cream/[0.06] p-3 text-left transition-colors hover:bg-cream/[0.1] disabled:opacity-60"
+            >
+              <span>
+                <span className="block text-sm font-bold text-cream">Taking orders</span>
+                <span className="text-[11px] text-cream/45">
+                  {savingTaking
+                    ? "Saving..."
+                    : settings.takingOrders
+                      ? "Checkout is open"
+                      : "Checkout is paused"}
+                </span>
+              </span>
+              <span
+                className={cx(
+                  "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                  settings.takingOrders ? "bg-leaf" : "bg-cream/20"
+                )}
+              >
+                <span
+                  className={cx(
+                    "absolute top-0.5 h-5 w-5 rounded-full bg-cream shadow transition-transform",
+                    settings.takingOrders ? "translate-x-[22px]" : "translate-x-0.5"
+                  )}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void simulateOrder()}
+              className="btn btn-raspberry btn-sm w-full"
+              title="Drops a pretend order onto the board so you can practise the steps."
+            >
+              + Simulate an order
+            </button>
+
+            <div className="flex items-center justify-between gap-2 px-1">
+              <Link
+                href="/"
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-bold text-cream/60 transition-colors hover:text-pink"
+              >
+                View shop ↗
+              </Link>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="text-xs font-bold text-cream/45 transition-colors hover:text-cream"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main */}
+        <main className="min-w-0 flex-1 px-4 py-5 sm:px-7 sm:py-7 xl:px-10 xl:py-8">
+          {view === "orders" ? (
+            <OrdersView
+              orders={orders}
+              menu={menu}
+              clock={clock}
+              pollError={pollError}
+              pendingActionId={pendingActionId}
+              dayFilter={dayFilter}
+              statusFilter={statusFilter}
+              search={search}
+              onDayFilter={setDayFilter}
+              onStatusFilter={setStatusFilter}
+              onSearch={setSearch}
+              onSelect={setSelectedId}
+              onAdvance={(order) => void advanceOrder(order)}
+              onSimulate={() => void simulateOrder()}
+              onRefresh={() => void refreshOrders()}
+            />
+          ) : null}
+
+          {view === "bake" ? <BakeListView orders={orders} menu={menu} /> : null}
+
+          {view === "menu" ? <MenuEditor menu={menu} onMenuUpdated={setMenu} /> : null}
+
+          {view === "customers" ? <CustomersView /> : null}
+
+          {view === "settings" ? (
+            <SettingsView
+              settings={settings}
+              payments={payments}
+              onSettingsUpdated={setSettings}
+              onPaymentsUpdated={setPayments}
+              onSignedOut={handleSignedOut}
+            />
+          ) : null}
+        </main>
+
+        {/* Order detail drawer */}
+        {selectedOrder ? (
+          <OrderDrawer
+            key={selectedOrder.id}
+            order={selectedOrder}
+            menu={menu}
+            settings={settings}
+            clock={clock}
+            onClose={closeDrawer}
+            onSetStatus={(status) => setStatus(selectedOrder.id, status)}
+            onSetPaid={(paid) => setPaid(selectedOrder.id, paid)}
+            onShipday={() => sendToShipday(selectedOrder.id)}
+            onPrint={() => {
+              const ok = printTicket(
+                selectedOrder,
+                menu,
+                settings,
+                aggregateItems(selectedOrder, menu)
+              );
+              if (!ok) notify("Allow pop-ups to print the ticket.", "error");
+            }}
+          />
+        ) : null}
+
+        {/* Toast */}
+        {toast ? (
+          <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex justify-center px-4">
+            <div
+              role={toast.tone === "error" ? "alert" : "status"}
+              aria-live="polite"
+              className={cx(
+                "pointer-events-auto flex max-w-md items-start gap-2.5 rounded-[22px] px-4 py-3 text-sm font-bold shadow-[0_18px_40px_rgba(61,35,29,0.3)]",
+                toast.tone === "error" ? "bg-raspberry-ink text-cream" : "bg-ink text-cream"
+              )}
+            >
+              <span
+                className={cx(
+                  "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-extrabold",
+                  toast.tone === "error" ? "bg-cream text-raspberry-ink" : "bg-leaf text-white"
+                )}
+              >
+                {toast.tone === "error" ? "!" : "✓"}
+              </span>
+              <span>{toast.message}</span>
+            </div>
+          </div>
         ) : null}
       </div>
-    </article>
+    </KitchenSessionContext.Provider>
   );
 }

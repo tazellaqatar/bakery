@@ -23,14 +23,14 @@ const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
 const DEMO_CUSTOMER: Customer = {
   name: "Maya Chen",
   email: "maya@example.com",
-  phone: "(503) 555-0110",
+  phone: "+974 5555 0110",
   points: 120,
   joinedAt: "2025-03-14T09:00:00.000Z",
   addresses: [
     {
       label: "Home",
       street: "2214 NW Quimby St, Apt 3B",
-      city: "Portland",
+      city: "Doha",
       zip: "97210",
       instructions: "Leave at the front door",
     },

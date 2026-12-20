@@ -8,6 +8,7 @@
   ProductFormat,
   Pudding,
 } from "./types";
+import { addDaysKey, qatarTodayKey } from "./qatar";
 
 export interface FormatInfo {
   id: ProductFormat;
@@ -180,7 +181,7 @@ export function makeOrderCode(): string {
 
 const SIM_NAMES = ["Nora", "Felix", "Ivy", "Otis", "Wren", "Hugo", "Cleo", "Milo", "Sage", "Pia"];
 const SIM_HANDLES = ["@nora.bites", "@felix.eats", "@ivy.sees", "@otis.orders", "@wren.bakes"];
-const SIM_SUBURBS = ["Alberta", "Hawthorne", "Pearl District", "Sellwood", "St. Johns", "Laurelhurst"];
+const SIM_SUBURBS = ["Al Sadd", "Al Waab", "Msheireb", "The Pearl", "Lusail", "Al Rayyan"];
 const SIM_WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
 
 function pick<T>(list: T[]): T {
@@ -196,6 +197,8 @@ export function simulateBoxOrder(now: Date = new Date()): BoxOrder {
   }));
   const fulfillment = Math.random() < 0.4 ? "pickup" : "delivery";
   const name = pick(SIM_NAMES);
+  const day = Math.random() < 0.6 ? "Today" : "Tomorrow";
+  const todayKey = qatarTodayKey(now);
   return {
     id: `sim-${now.getTime()}-${Math.floor(Math.random() * 1e6)}`,
     code: makeOrderCode(),
@@ -204,14 +207,17 @@ export function simulateBoxOrder(now: Date = new Date()): BoxOrder {
     contact:
       Math.random() < 0.5
         ? pick(SIM_HANDLES)
-        : `(503) 555-01${10 + Math.floor(Math.random() * 89)}`,
+        : `+974 5555 01${10 + Math.floor(Math.random() * 89)}`,
     note:
       Math.random() < 0.3
         ? "Leave it at the front desk if I'm not in, thank you!"
         : undefined,
     fulfillment,
     suburb: fulfillment === "delivery" ? pick(SIM_SUBURBS) : undefined,
-    day: Math.random() < 0.6 ? "Today" : "Tomorrow",
+    deliveryLat: fulfillment === "delivery" ? 25.24 + Math.random() * 0.1 : undefined,
+    deliveryLng: fulfillment === "delivery" ? 51.47 + Math.random() * 0.1 : undefined,
+    day,
+    fulfillmentDate: day === "Tomorrow" ? addDaysKey(todayKey, 1) : todayKey,
     window: pick(SIM_WINDOWS),
     size,
     price: boxPrice(size),
@@ -252,10 +258,10 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       code: "PC-1487",
       createdAt: iso(19),
       name: "Mabel",
-      contact: "(503) 555-0142",
+      contact: "+974 5555 0142",
       note: "Leave at the side gate, please.",
       fulfillment: "delivery",
-      suburb: "Alberta",
+      suburb: "Al Sadd",
       day: "Today",
       window: "2pm - 4pm",
       size: 6,
@@ -285,10 +291,10 @@ export function seedKitchenOrders(now: Date = new Date()): BoxOrder[] {
       code: "PC-1485",
       createdAt: iso(63),
       name: "Ari",
-      contact: "(503) 555-0118",
+      contact: "+974 5555 0118",
       note: "Birthday box - please add a candle if you have one.",
       fulfillment: "delivery",
-      suburb: "Sellwood",
+      suburb: "The Pearl",
       day: "Today",
       window: "4pm - 6pm",
       size: 12,

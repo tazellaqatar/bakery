@@ -10,8 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import {
-  PUDDINGS,
   boxInfo,
+  boxPriceFrom,
   boxPrice,
   normalizeBoxItem,
   type BoxItem,
@@ -19,6 +19,7 @@ import {
   type FlavorId,
   type ProductFormat,
 } from "@bakery/shared";
+import { useMenu } from "@/context/menu";
 
 const BOX_STORAGE_KEY = "gotta-love-dough/mobile-box";
 
@@ -49,7 +50,7 @@ interface BoxContextValue {
   removeAt: (index: number) => void;
   clear: () => void;
   /** Rebuild a previous box from an order. */
-  reorder: (size: BoxSize, slots: Array<BoxItem | FlavorId>) => void;
+  reorder: (size: BoxSize, slots: (BoxItem | FlavorId)[]) => void;
   /** Lightweight toast for "flew into slot" feedback. */
   toast: string | null;
   showToast: (message: string) => void;
@@ -62,6 +63,7 @@ function slotsFor(size: BoxSize, current: BoxSlot[] = []): BoxSlot[] {
 }
 
 export function BoxProvider({ children }: { children: ReactNode }) {
+  const { menu } = useMenu();
   const [size, setSizeState] = useState<BoxSize>(6);
   const [slots, setSlots] = useState<BoxSlot[]>(() => slotsFor(6));
   const [ready, setReady] = useState(false);
@@ -149,7 +151,7 @@ export function BoxProvider({ children }: { children: ReactNode }) {
     setSlots((current) => current.map(() => null));
   }, []);
 
-  const reorder = useCallback((nextSize: BoxSize, orderSlots: Array<BoxItem | FlavorId>) => {
+  const reorder = useCallback((nextSize: BoxSize, orderSlots: (BoxItem | FlavorId)[]) => {
     setSizeState(nextSize);
     setSlots(slotsFor(nextSize, normalizeBoxSlotsLoose(orderSlots)));
   }, []);
@@ -161,7 +163,7 @@ export function BoxProvider({ children }: { children: ReactNode }) {
       size,
       slots,
       count,
-      price: boxPrice(size),
+      price: boxPriceFrom(menu.boxes, size),
       full: count === size,
       countOf: (id) => slots.filter((slot) => slot?.flavor === id).length,
       countOfItem: (flavor, format) =>
@@ -175,12 +177,12 @@ export function BoxProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
     };
-  }, [ready, size, slots, setSize, addItem, addPudding, removeAt, clear, reorder, toast, showToast]);
+  }, [menu.boxes, ready, size, slots, setSize, addItem, addPudding, removeAt, clear, reorder, toast, showToast]);
 
   return <BoxContext.Provider value={value}>{children}</BoxContext.Provider>;
 }
 
-function normalizeBoxSlotsLoose(slots: Array<BoxItem | FlavorId>): BoxSlot[] {
+function normalizeBoxSlotsLoose(slots: (BoxItem | FlavorId)[]): BoxSlot[] {
   return slots.map((slot) => normalizeBoxItem(slot) ?? null);
 }
 
@@ -195,4 +197,4 @@ export function boxLabel(size: BoxSize): string {
   return `${boxInfo(size).size}-box - ${Math.round(boxPrice(size) / 100)} QAR`;
 }
 
-export { PUDDINGS };
+

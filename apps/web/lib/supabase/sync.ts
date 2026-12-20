@@ -15,9 +15,9 @@ async function api<T>(path: string, init?: RequestInit): Promise<T | null> {
   }
 }
 
-/** Pulls the kitchen board from Supabase (null when unavailable). */
+/** Kitchen order sync lives in /api/admin/orders; kept for older callers. */
 export async function pullOrders(): Promise<BoxOrder[] | null> {
-  const data = await api<{ orders: BoxOrder[] }>("/api/orders");
+  const data = await api<{ orders: BoxOrder[] }>("/api/admin/orders");
   return data?.orders ?? null;
 }
 
@@ -28,17 +28,11 @@ export function pushOrder(order: BoxOrder): void {
 }
 
 /** Updates an existing order row (status, payment fields...). */
-export function pushOrderPatch(id: string, patch: Partial<BoxOrder>): void {
-  void api("/api/orders", {
-    method: "PATCH",
-    body: JSON.stringify({
-      id,
-      status: patch.status,
-      paymentStatus: patch.paymentStatus,
-      paymentId: patch.paymentId,
-      paymentUrl: patch.paymentUrl,
-    }),
-  });
+export function pushOrderPatch(id: string, _patch: Partial<BoxOrder>): void {
+  // Public order patches are limited to payment fields on the server; kitchen
+  // workflow changes go through /api/admin/orders instead.
+  void id;
+  void _patch;
 }
 
 /** Upserts a customer profile (and its default address) in Supabase. */

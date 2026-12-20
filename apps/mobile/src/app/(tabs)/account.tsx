@@ -15,11 +15,12 @@ import {
   formatBoxPrice,
   loyaltyTier,
   normalizeBoxSlots,
-  puddingById,
+  puddingByIdFrom,
+  type BoardStatus,
   type BoxOrder,
-  type KitchenStatus,
 } from "@bakery/shared";
 import { Colors, Fonts, InputStyle, Radius, Shadow } from "@/constants/theme";
+import { useMenu } from "@/context/menu";
 import { useOrders } from "@/context/orders";
 import { useSession } from "@/context/session";
 import { AppHeader } from "@/components/app-header";
@@ -30,19 +31,25 @@ import { Screen } from "@/components/screen";
 import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 
-const BADGE: Record<KitchenStatus, { bg: string; fg: string }> = {
+const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
   new: { bg: Colors.butter, fg: Colors.ink },
   baking: { bg: Colors.pink, fg: Colors.ink },
   ready: { bg: Colors.leafSoft, fg: Colors.leaf },
   handed_over: { bg: Colors.blush, fg: Colors.inkSoft },
+  cancelled: { bg: Colors.blush, fg: Colors.inkFaint },
 };
 
+function statusLabel(status: BoardStatus): string {
+  return status === "cancelled" ? "Cancelled" : KITCHEN_META[status].label;
+}
+
 function HistoryCard({ order }: { order: BoxOrder }) {
+  const { menu } = useMenu();
   const badge = BADGE[order.status];
   const slots = normalizeBoxSlots(order.slots);
   const counts = Array.from(new Map(slots.map((s) => [s.format + ":" + s.flavor, s])).values()).map((item) => ({
     item,
-    pudding: puddingById(item.flavor),
+    pudding: puddingByIdFrom(menu.flavors, item.flavor),
     qty: slots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
   }));
 
@@ -61,7 +68,7 @@ function HistoryCard({ order }: { order: BoxOrder }) {
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
           <Text style={[styles.badgeText, { color: badge.fg }]}>
-            {KITCHEN_META[order.status].label}
+            {statusLabel(order.status)}
           </Text>
         </View>
       </View>

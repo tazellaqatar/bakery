@@ -1,0 +1,766 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import type { StoreSettings } from "@bakery/shared";
+import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
+import { useKitchenSession } from "@/components/kitchen/session";
+import type {
+  PaymentsResponse,
+  PaymentsSummary,
+  SettingsResponse,
+  TestResponse,
+} from "@/components/kitchen/types";
+
+interface TestResult {
+  ok: boolean;
+  text: string;
+}
+
+function StatusPill({ ok, okLabel, offLabel }: { ok: boolean; okLabel: string; offLabel: string }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold ${
+        ok ? "bg-leaf-soft text-leaf" : "bg-butter text-ink"
+      }`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-leaf" : "bg-ink/50"}`} />
+      {ok ? okLabel : offLabel}
+    </span>
+  );
+}
+
+function ResultNote({ result }: { result: TestResult | null }) {
+  if (!result) return null;
+  return (
+    <p
+      role="status"
+      className={`rounded-2xl px-3.5 py-2.5 text-sm font-semibold ${
+        result.ok
+          ? "bg-leaf-soft text-leaf"
+          : "border border-raspberry/35 bg-raspberry/10 text-raspberry-ink"
+      }`}
+    >
+      {result.text}
+    </p>
+  );
+}
+
+function SwitchRow({
+  title,
+  description,
+  checked,
+  disabled,
+  onToggle,
+  children,
+}: {
+  title: string;
+  description: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-2xl bg-cream px-4 py-3.5">
+      <div className="min-w-0">
+        <p className="text-sm font-extrabold text-ink">{title}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{description}</p>
+        {children}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        disabled={disabled}
+        onClick={onToggle}
+        className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+          checked ? "bg-leaf" : "bg-ink/20"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-6 w-6 rounded-full bg-paper shadow transition-transform ${
+            checked ? "translate-x-[22px]" : "translate-x-0.5"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+function KeyInput({
+  id,
+  value,
+  onChange,
+  show,
+  onToggleShow,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  show: boolean;
+  onToggleShow: () => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="flex gap-2">
+      <input
+        id={id}
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        className="field min-w-0 flex-1 font-mono text-[13px]"
+      />
+      <button type="button" onClick={onToggleShow} className="btn btn-outline btn-sm shrink-0">
+        {show ? "Hide" : "Show"}
+      </button>
+    </div>
+  );
+}
+
+export function SettingsView({
+  settings,
+  payments,
+  onSettingsUpdated,
+  onPaymentsUpdated,
+  onSignedOut,
+}: {
+  settings: StoreSettings;
+  payments: PaymentsSummary;
+  onSettingsUpdated: (settings: StoreSettings) => void;
+  onPaymentsUpdated: (payments: PaymentsSummary) => void;
+  onSignedOut: () => void;
+}) {
+  const { notify, unauthorized } = useKitchenSession();
+
+  /* ------------------------------ MyFatoorah ----------------------------- */
+  const [mfKey, setMfKey] = useState("");
+  const [showMfKey, setShowMfKey] = useState(false);
+  const [mode, setMode] = useState<"test" | "live">(payments.mode);
+  const [currency, setCurrency] = useState(payments.currencyIso || "QAR");
+  const [savingMf, setSavingMf] = useState(false);
+  const [testingMf, setTestingMf] = useState(false);
+  const [mfResult, setMfResult] = useState<TestResult | null>(null);
+
+  const mfHasUnsavedKey = mfKey.trim().length > 0;
+  const mfTestable = payments.configured && !mfHasUnsavedKey && !savingMf && !testingMf;
+
+  const saveMyFatoorah = async () => {
+    setSavingMf(true);
+    setMfResult(null);
+    try {
+      const body: Record<string, string> = {
+        mode,
+        currencyIso: currency.trim().toUpperCase() || "QAR",
+      };
+      if (mfHasUnsavedKey) body.myfatoorahApiKey = mfKey.trim();
+      const response = await kitchenFetch<PaymentsResponse>("/api/myfatoorah/settings", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      onPaymentsUpdated({
+        configured: response.configured,
+        mode: response.mode,
+        currencyIso: response.currencyIso,
+        shipdayConfigured: response.shipdayConfigured,
+      });
+      setMode(response.mode);
+      setCurrency(response.currencyIso);
+      setMfKey("");
+      setMfResult({
+        ok: true,
+        text: response.configured
+          ? "Saved. MyFatoorah is ready to take payments."
+          : "Saved, but no MyFatoorah API key is set yet.",
+      });
+      notify("Payment settings saved.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      const message = errorMessage(caught);
+      setMfResult({ ok: false, text: message });
+      notify(message, "error");
+    } finally {
+      setSavingMf(false);
+    }
+  };
+
+  const testMyFatoorah = async () => {
+    setTestingMf(true);
+    setMfResult(null);
+    try {
+      const response = await kitchenFetch<TestResponse>("/api/admin/test", {
+        method: "POST",
+        body: JSON.stringify({ service: "myfatoorah" }),
+      });
+      setMfResult({ ok: true, text: response.message });
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      setMfResult({ ok: false, text: errorMessage(caught) });
+    } finally {
+      setTestingMf(false);
+    }
+  };
+
+  /* -------------------------------- Shipday ------------------------------ */
+  const [sdKey, setSdKey] = useState("");
+  const [showSdKey, setShowSdKey] = useState(false);
+  const [savingSd, setSavingSd] = useState(false);
+  const [testingSd, setTestingSd] = useState(false);
+  const [sdResult, setSdResult] = useState<TestResult | null>(null);
+  const [togglingAutoPush, setTogglingAutoPush] = useState(false);
+
+  const saveShipday = async () => {
+    if (!sdKey.trim()) {
+      setSdResult({ ok: false, text: "Paste your new Shipday API key first." });
+      return;
+    }
+    setSavingSd(true);
+    setSdResult(null);
+    try {
+      const response = await kitchenFetch<PaymentsResponse>("/api/myfatoorah/settings", {
+        method: "POST",
+        body: JSON.stringify({ shipdayApiKey: sdKey.trim() }),
+      });
+      onPaymentsUpdated({
+        configured: response.configured,
+        mode: response.mode,
+        currencyIso: response.currencyIso,
+        shipdayConfigured: response.shipdayConfigured,
+      });
+      setSdKey("");
+      setSdResult({ ok: true, text: "Saved. Shipday is connected." });
+      notify("Shipday API key saved.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      const message = errorMessage(caught);
+      setSdResult({ ok: false, text: message });
+      notify(message, "error");
+    } finally {
+      setSavingSd(false);
+    }
+  };
+
+  const testShipday = async () => {
+    setTestingSd(true);
+    setSdResult(null);
+    try {
+      const response = await kitchenFetch<TestResponse>("/api/admin/test", {
+        method: "POST",
+        body: JSON.stringify({ service: "shipday" }),
+      });
+      setSdResult({ ok: true, text: response.message });
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      setSdResult({ ok: false, text: errorMessage(caught) });
+    } finally {
+      setTestingSd(false);
+    }
+  };
+
+  const toggleAutoPush = async () => {
+    setTogglingAutoPush(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ shipdayAutoPush: !settings.shipdayAutoPush }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      notify(
+        response.settings.shipdayAutoPush
+          ? "Paid deliveries are sent to Shipday automatically."
+          : "Automatic Shipday push is off. You can still send deliveries by hand."
+      );
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setTogglingAutoPush(false);
+    }
+  };
+
+  /* ------------------------------ Shop & orders -------------------------- */
+  const [togglingTaking, setTogglingTaking] = useState(false);
+  const [shopName, setShopName] = useState(settings.shopName);
+  const [shopPhone, setShopPhone] = useState(settings.shopPhone);
+  const [shopAddress, setShopAddress] = useState(settings.shopAddress);
+  const [shopLat, setShopLat] = useState(String(settings.shopLat));
+  const [shopLng, setShopLng] = useState(String(settings.shopLng));
+  const [savingShop, setSavingShop] = useState(false);
+
+  const toggleTakingOrders = async () => {
+    setTogglingTaking(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ takingOrders: !settings.takingOrders }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      notify(
+        response.settings.takingOrders
+          ? "Orders are open. Customers can check out again."
+          : "Orders paused. Checkout is blocked until you switch this back on."
+      );
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setTogglingTaking(false);
+    }
+  };
+
+  const saveShop = async () => {
+    const name = shopName.trim();
+    if (!name) {
+      notify("Shop name cannot be empty.", "error");
+      return;
+    }
+    const lat = Number(shopLat);
+    const lng = Number(shopLng);
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90) {
+      notify("Pickup latitude must be a number between -90 and 90.", "error");
+      return;
+    }
+    if (!Number.isFinite(lng) || Math.abs(lng) > 180) {
+      notify("Pickup longitude must be a number between -180 and 180.", "error");
+      return;
+    }
+    setSavingShop(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          shopName: name,
+          shopPhone: shopPhone.trim(),
+          shopAddress: shopAddress.trim(),
+          shopLat: lat,
+          shopLng: lng,
+        }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setShopName(response.settings.shopName);
+      setShopPhone(response.settings.shopPhone);
+      setShopAddress(response.settings.shopAddress);
+      setShopLat(String(response.settings.shopLat));
+      setShopLng(String(response.settings.shopLng));
+      notify("Shop details saved. Pickups and Shipday use this address.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setSavingShop(false);
+    }
+  };
+
+  /* ------------------------------- Passcode ------------------------------ */
+  const [passcode, setPasscode] = useState("");
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [savingPasscode, setSavingPasscode] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const changePasscode = async () => {
+    const next = passcode.trim();
+    if (next.length < 4 || next.length > 32) {
+      notify("Passcode must be 4 to 32 characters.", "error");
+      return;
+    }
+    setSavingPasscode(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ kitchenPasscode: next }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setPasscode("");
+      notify("Passcode changed. Keep it somewhere safe — other devices are signed out.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setSavingPasscode(false);
+    }
+  };
+
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      await kitchenFetch<{ ok: boolean }>("/api/admin/auth", { method: "DELETE" });
+    } catch {
+      // Clear local state anyway.
+    } finally {
+      setSigningOut(false);
+      onSignedOut();
+    }
+  };
+
+  return (
+    <div className="max-w-4xl">
+      <p className="micro text-raspberry-ink">Settings</p>
+      <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">Connections &amp; shop.</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
+        Connect payments and deliveries, pause orders, update the pickup address, and change the
+        kitchen passcode. Keys are stored on the server and never shown to customers.
+      </p>
+
+      <div className="mt-7 space-y-5">
+        {/* MyFatoorah */}
+        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="micro text-raspberry-ink">Payments</p>
+              <h2 className="display mt-1.5 text-2xl text-ink">MyFatoorah checkout</h2>
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+                Paste your MyFatoorah API key so customers can pay by card at checkout. The server
+                charges the live box price for their box size.
+              </p>
+            </div>
+            <StatusPill
+              ok={payments.configured}
+              okLabel={`Connected · ${payments.mode}`}
+              offLabel="Not connected"
+            />
+          </div>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="mf-key" className="micro text-ink/45">
+                MyFatoorah API key
+              </label>
+              <div className="mt-1.5">
+                <KeyInput
+                  id="mf-key"
+                  value={mfKey}
+                  onChange={setMfKey}
+                  show={showMfKey}
+                  onToggleShow={() => setShowMfKey((value) => !value)}
+                  placeholder={
+                    payments.configured
+                      ? "Saved on server - paste a new key only to replace it"
+                      : "Paste your MyFatoorah API token"
+                  }
+                />
+              </div>
+            </div>
+            <label className="block">
+              <span className="micro text-ink/45">Mode</span>
+              <select
+                className="field mt-1.5"
+                value={mode}
+                onChange={(event) => setMode(event.target.value === "live" ? "live" : "test")}
+              >
+                <option value="test">Test - no real charges</option>
+                <option value="live">Live - real payments</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="micro text-ink/45">Currency</span>
+              <input
+                className="field mt-1.5 uppercase"
+                value={currency}
+                onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+                placeholder="QAR"
+                maxLength={8}
+              />
+            </label>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={saveMyFatoorah}
+              disabled={savingMf}
+              className="btn btn-dark btn-sm"
+            >
+              {savingMf ? "Saving..." : "Save payment settings"}
+            </button>
+            <button
+              type="button"
+              onClick={testMyFatoorah}
+              disabled={!mfTestable}
+              className="btn btn-outline btn-sm"
+            >
+              {testingMf ? "Testing..." : "Test MyFatoorah connection"}
+            </button>
+          </div>
+          {mfHasUnsavedKey ? (
+            <p className="mt-2 text-[11px] font-semibold text-ink-soft">
+              You have an unsaved key. Save it first, then test the connection.
+            </p>
+          ) : null}
+          {mfResult ? (
+            <div className="mt-3">
+              <ResultNote result={mfResult} />
+            </div>
+          ) : null}
+          <p className="mt-3 text-[11px] leading-relaxed text-ink-soft">
+            Box prices come from your Menu &amp; prices tab. Use Test mode while you set things up,
+            then switch to Live when you are ready to take real orders.
+          </p>
+        </section>
+
+        {/* Shipday */}
+        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="micro text-raspberry-ink">Deliveries</p>
+              <h2 className="display mt-1.5 text-2xl text-ink">Shipday delivery push</h2>
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+                Paste your Shipday API key to send delivery orders to Shipday so a driver can be
+                assigned. Pickup orders never go to Shipday.
+              </p>
+            </div>
+            <StatusPill
+              ok={payments.shipdayConfigured}
+              okLabel="Connected"
+              offLabel="Not connected"
+            />
+          </div>
+
+          <div className="mt-5">
+            <label htmlFor="sd-key" className="micro text-ink/45">
+              Shipday API key
+            </label>
+            <div className="mt-1.5">
+              <KeyInput
+                id="sd-key"
+                value={sdKey}
+                onChange={setSdKey}
+                show={showSdKey}
+                onToggleShow={() => setShowSdKey((value) => !value)}
+                placeholder={
+                  payments.shipdayConfigured
+                    ? "Saved on server - paste a new key only to replace it"
+                    : "Paste your Shipday API key"
+                }
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={saveShipday}
+              disabled={savingSd || !sdKey.trim()}
+              className="btn btn-dark btn-sm"
+            >
+              {savingSd ? "Saving..." : "Save Shipday key"}
+            </button>
+            <button
+              type="button"
+              onClick={testShipday}
+              disabled={!payments.shipdayConfigured || savingSd || testingSd}
+              className="btn btn-outline btn-sm"
+            >
+              {testingSd ? "Testing..." : "Test Shipday connection"}
+            </button>
+          </div>
+          {sdResult ? (
+            <div className="mt-3">
+              <ResultNote result={sdResult} />
+            </div>
+          ) : null}
+
+          <div className="mt-5">
+            <SwitchRow
+              title="Send paid deliveries to Shipday automatically"
+              description="When a delivery order is paid (card or cash), it goes to Shipday by itself. Turn this off if you prefer to press “Send to Shipday” on each order."
+              checked={settings.shipdayAutoPush}
+              disabled={togglingAutoPush}
+              onToggle={() => void toggleAutoPush()}
+            />
+          </div>
+        </section>
+
+        {/* Shop & orders */}
+        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="micro text-raspberry-ink">Storefront</p>
+              <h2 className="display mt-1.5 text-2xl text-ink">Shop &amp; pickup details</h2>
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+                Customers see this pickup address and phone. Shipday also uses these pickup
+                coordinates for delivery routes.
+              </p>
+            </div>
+            <StatusPill
+              ok={settings.takingOrders}
+              okLabel="Taking orders"
+              offLabel="Orders paused"
+            />
+          </div>
+
+          <div className="mt-5">
+            <SwitchRow
+              title="Taking orders"
+              description={
+                settings.takingOrders
+                  ? "Customers can check out on the website and mobile app."
+                  : "Checkout is blocked right now. Switch this on when you're ready to bake again."
+              }
+              checked={settings.takingOrders}
+              disabled={togglingTaking}
+              onToggle={() => void toggleTakingOrders()}
+            />
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="micro text-ink/45">Shop name</span>
+              <input
+                className="field mt-1.5"
+                value={shopName}
+                onChange={(event) => setShopName(event.target.value)}
+                maxLength={80}
+              />
+            </label>
+            <label className="block">
+              <span className="micro text-ink/45">Shop phone</span>
+              <input
+                className="field mt-1.5"
+                value={shopPhone}
+                onChange={(event) => setShopPhone(event.target.value)}
+                placeholder="+974 5555 0184"
+                maxLength={40}
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="micro text-ink/45">Pickup address</span>
+              <input
+                className="field mt-1.5"
+                value={shopAddress}
+                onChange={(event) => setShopAddress(event.target.value)}
+                placeholder="Doha, Qatar"
+                maxLength={160}
+              />
+            </label>
+            <label className="block">
+              <span className="micro text-ink/45">Pickup latitude</span>
+              <input
+                className="field mt-1.5 tabular-nums"
+                value={shopLat}
+                onChange={(event) => setShopLat(event.target.value)}
+                inputMode="decimal"
+                placeholder="25.2854"
+              />
+            </label>
+            <label className="block">
+              <span className="micro text-ink/45">Pickup longitude</span>
+              <input
+                className="field mt-1.5 tabular-nums"
+                value={shopLng}
+                onChange={(event) => setShopLng(event.target.value)}
+                inputMode="decimal"
+                placeholder="51.531"
+              />
+            </label>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={saveShop}
+              disabled={savingShop}
+              className="btn btn-dark btn-sm"
+            >
+              {savingShop ? "Saving..." : "Save shop details"}
+            </button>
+            <a
+              href={`https://www.google.com/maps?q=${encodeURIComponent(`${shopLat},${shopLng}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-bold text-raspberry-ink hover:underline"
+            >
+              Check pickup pin on map ↗
+            </a>
+          </div>
+        </section>
+
+        {/* Passcode */}
+        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="micro text-raspberry-ink">Kitchen access</p>
+              <h2 className="display mt-1.5 text-2xl text-ink">Passcode &amp; sign out</h2>
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+                This is the passcode you type to open the kitchen board. Change it whenever you
+                like — changing it signs out any other device.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <label className="block">
+              <span className="micro text-ink/45">New passcode</span>
+              <div className="mt-1.5">
+                <KeyInput
+                  id="new-passcode"
+                  value={passcode}
+                  onChange={setPasscode}
+                  show={showPasscode}
+                  onToggleShow={() => setShowPasscode((value) => !value)}
+                  placeholder="4 to 32 characters"
+                />
+              </div>
+            </label>
+            <button
+              type="button"
+              onClick={changePasscode}
+              disabled={savingPasscode || !passcode.trim()}
+              className="btn btn-dark btn-sm sm:mb-0.5"
+            >
+              {savingPasscode ? "Saving..." : "Change passcode"}
+            </button>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3.5">
+            <div>
+              <p className="text-sm font-extrabold text-ink">Finished for today?</p>
+              <p className="mt-0.5 text-xs text-ink-soft">
+                Sign out on this device. Orders keep coming in on the board.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              disabled={signingOut}
+              className="btn btn-outline btn-sm"
+            >
+              {signingOut ? "Signing out..." : "Sign out"}
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

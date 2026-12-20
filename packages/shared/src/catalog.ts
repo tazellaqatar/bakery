@@ -2,9 +2,9 @@ import type { Category, Product, ShopInfo } from "./types";
 
 export const BAKERY: ShopInfo = {
   name: "Gotta Love Dough",
-  tagline: "Puddings, cookies & cinnamon rolls · baked to order in Portland",
-  address: "128 Maple Street, Portland, OR 97205",
-  phone: "(503) 555-0184",
+  tagline: "Puddings, cookies & cinnamon rolls · baked to order in Doha",
+  address: "Doha, Qatar",
+  phone: "+974 5555 0184",
   email: "hello@gottalovedough.example",
   instagram: "@gottalovedough",
   hours: [

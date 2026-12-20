@@ -3,17 +3,20 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import {
-  PUDDINGS,
-  boxPrice,
+  addDaysKey,
+  boxPriceFrom,
   formatBoxPrice,
   makeOrderCode,
   normalizeBoxItem,
   pointsFor,
+  qatarDayLabel,
+  qatarTodayKey,
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
 } from "@bakery/shared";
-import { useBoxStore, useKitchenStore, usePaymentSettingsStore, useSessionStore } from "@/lib/store";
+import { useMenu } from "@/lib/menu";
+import { useBoxStore, useKitchenStore, useSessionStore } from "@/lib/store";
 import { MapPinPicker } from "@/components/map-pin-picker";
 
 const WINDOWS = ["10am  -  12pm", "12pm  -  2pm", "2pm  -  4pm", "4pm  -  6pm"];
@@ -28,16 +31,12 @@ function redirectToPayment(url: string): void {
   window.location.assign(url);
 }
 
-function buildDays(): string[] {
-  const options: string[] = ["Today", "Tomorrow"];
-  const now = new Date();
-  for (let offset = 2; offset <= 4; offset += 1) {
-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-    options.push(
-      date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
-    );
-  }
-  return options;
+function buildDayOptions(): Array<{ key: string; label: string }> {
+  const today = qatarTodayKey();
+  return Array.from({ length: 5 }, (_, offset) => {
+    const key = addDaysKey(today, offset);
+    return { key, label: qatarDayLabel(key) };
+  });
 }
 
 interface CheckoutModalProps {
@@ -52,19 +51,20 @@ export function CheckoutModal({ open, onClose }: CheckoutModalProps) {
 }
 
 function CheckoutDialog({ onClose }: { onClose: () => void }) {
+  const menu = useMenu();
+  const { flavors, boxes, takingOrders } = menu;
   const size = useBoxStore((state) => state.size);
   const slots = useBoxStore((state) => state.slots);
   const clearBox = useBoxStore((state) => state.clear);
   const addOrder = useKitchenStore((state) => state.addOrder);
-  const takingOrders = useKitchenStore((state) => state.takingOrders);
 
   const customer = useSessionStore((state) => state.customer);
   const addPoints = useSessionStore((state) => state.addPoints);
 
-  const [days] = useState(buildDays);
+  const [dayOptions] = useState(buildDayOptions);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
-  const [day, setDay] = useState("Today");
+  const [fulfillmentDate, setFulfillmentDate] = useState(() => qatarTodayKey());
   const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
   const savedAddress = customer?.addresses?.[0];
   const [street, setStreet] = useState(savedAddress?.street ?? "");
@@ -80,7 +80,6 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
-  const { myfatoorahApiKey, mode, currencyIso } = usePaymentSettingsStore();
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -98,11 +97,14 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const chosen = slots
     .map((slot) => normalizeBoxItem(slot))
     .filter((item): item is BoxItem => item !== null);
-  const counts = PUDDINGS.map((pudding) => ({
-    pudding,
-    count: chosen.filter((item) => item.flavor === pudding.id).length,
-  })).filter((entry) => entry.count > 0);
-  const price = boxPrice(size);
+  const counts = flavors
+    .map((pudding) => ({
+      pudding,
+      count: chosen.filter((item) => item.flavor === pudding.id).length,
+    }))
+    .filter((entry) => entry.count > 0);
+  const price = boxPriceFrom(boxes, size);
+  const day = qatarDayLabel(fulfillmentDate);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -163,6 +165,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
       deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
       day,
+      fulfillmentDate,
       window: timeWindow,
       size,
       price,
@@ -180,12 +183,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          apiKey: myfatoorahApiKey || undefined,
-          mode,
-          currencyIso,
-          amount: price / 100,
+          boxSize: size,
           customerName: name.trim(),
-          customerPhone: (phone.trim() || instagram.trim()) as string,
+          customerPhone: phone.trim() || instagram.trim() || undefined,
+          customerEmail: customer?.email || undefined,
           reference: order.code,
           callbackUrl,
           errorUrl,
@@ -306,7 +307,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     {(
                       [
                         { id: "pickup", title: "Pick up", sub: "At the shop · free" },
-                        { id: "delivery", title: "Delivery", sub: "Portland metro" },
+                        { id: "delivery", title: "Delivery", sub: "Doha & around" },
                       ] as const
                     ).map((option) => {
                       const active = fulfillment === option.id;
@@ -341,13 +342,13 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   <div>
                     <p className="micro text-ink/45">Which day?</p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
-                      {days.map((option) => {
-                        const active = day === option;
+                      {dayOptions.map((option) => {
+                        const active = fulfillmentDate === option.key;
                         return (
                           <button
-                            key={option}
+                            key={option.key}
                             type="button"
-                            onClick={() => setDay(option)}
+                            onClick={() => setFulfillmentDate(option.key)}
                             aria-pressed={active}
                             className={`rounded-full px-4 py-2 text-sm font-bold transition-all duration-150 ${
                               active
@@ -355,7 +356,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                                 : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
                             }`}
                           >
-                            {option}
+                            {option.label}
                           </button>
                         );
                       })}

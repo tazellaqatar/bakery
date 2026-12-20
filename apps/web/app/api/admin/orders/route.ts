@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server";
+import { simulateBoxOrder, type TablesUpdate } from "@bakery/shared";
+import { requireAdmin } from "@/lib/admin-auth";
+import {
+  createOrderRecord,
+  getOrderById,
+  isKitchenStatus,
+  isPaymentStatus,
+  listOrders,
+  type AdminSupabase,
+} from "@/lib/orders-server";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { readStoreSettings } from "@/lib/store-settings";
+import { syncOrderToShipday } from "@/lib/shipday-sync";
+
+export async function GET() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin() as AdminSupabase | null;
+  if (!supabase) {
+    return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
+  }
+  try {
+    const orders = await listOrders(supabase);
+    return NextResponse.json({ ok: true, orders }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: error instanceof Error ? error.message : "Could not load orders." },
+      { status: 500 }
+    );
+  }
+}
+
+/** Adds a simulated order to the real board (origin "simulated"). */
+export async function POST() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+  const simulated = simulateBoxOrder(new Date());
+  const result = await createOrderRecord(simulated, { origin: "simulated" });
+  if (!result.ok) {
+    return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  }
+  return NextResponse.json({ ok: true, order: result.order });
+}
+
+export async function PATCH(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin() as AdminSupabase | null;
+  if (!supabase) {
+    return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
+  }
+
+  const body = (await request.json().catch(() => null)) as
+    | {
+        id?: string;
+        status?: string;
+        paymentStatus?: string;
+        paymentId?: string | null;
+        note?: string;
+      }
+    | null;
+  const id = typeof body?.id === "string" ? body.id.trim() : "";
+  if (!id) return NextResponse.json({ ok: false, error: "Order id is required." }, { status: 400 });
+
+  let current;
+  try {
+    current = await getOrderById(supabase, id);
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: error instanceof Error ? error.message : "Could not load order." },
+      { status: 500 }
+    );
+  }
+  if (!current) return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
+
+  const patch: TablesUpdate<"orders"> = { updated_at: new Date().toISOString() };
+  if (body?.status !== undefined) {
+    if (!isKitchenStatus(body.status)) {
+      return NextResponse.json({ ok: false, error: "Unknown order status." }, { status: 400 });
+    }
+    patch.status = body.status;
+  }
+  if (body?.paymentStatus !== undefined) {
+    if (!isPaymentStatus(body.paymentStatus)) {
+      return NextResponse.json({ ok: false, error: "Unknown payment status." }, { status: 400 });
+    }
+    patch.payment_status = body.paymentStatus;
+  }
+  if (body?.paymentId !== undefined) {
+    patch.payment_id = body.paymentId ? String(body.paymentId) : null;
+  }
+  if (body?.note !== undefined) {
+    patch.note = String(body.note).trim().slice(0, 500) || null;
+  }
+
+  const { error } = await supabase.from("orders").update(patch).eq("id", id);
+  if (error) {
+    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  }
+
+  let order = (await getOrderById(supabase, id)) ?? current;
+  let shipday: Awaited<ReturnType<typeof syncOrderToShipday>> | null = null;
+
+  const becamePaid = body?.paymentStatus === "paid" && current.paymentStatus !== "paid";
+  if (becamePaid && order.fulfillment === "delivery" && !order.shipdayOrderId) {
+    const settings = await readStoreSettings();
+    if (settings.shipdayAutoPush) {
+      shipday = await syncOrderToShipday(supabase, order);
+      order = shipday.order;
+    }
+  }
+
+  return NextResponse.json({
+    ok: true,
+    order,
+    shipday: shipday
+      ? { attempted: shipday.attempted, ok: shipday.ok, orderId: shipday.orderId, error: shipday.error }
+      : undefined,
+  });
+}

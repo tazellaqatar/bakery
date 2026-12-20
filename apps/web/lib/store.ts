@@ -68,7 +68,7 @@ export const useCartStore = create<CartState>()(
 const DEMO_CUSTOMER: Customer = {
   name: "Maya Chen",
   email: "maya@example.com",
-  phone: "(503) 555-0110",
+  phone: "+974 5555 0110",
   points: 120,
   joinedAt: "2025-03-14T09:00:00.000Z",
 };
@@ -297,7 +297,13 @@ export const useKitchenStore = create<KitchenState>()(
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === id
-              ? { ...order, status: nextKitchenStatus(order.status) }
+              ? {
+                  ...order,
+                  status:
+                    order.status === "cancelled"
+                      ? "cancelled"
+                      : nextKitchenStatus(order.status),
+                }
               : order
           ),
         }));
@@ -330,7 +336,18 @@ export const useKitchenStore = create<KitchenState>()(
           };
         }),
     }),
-    { name: "gotta-love-dough-kitchen" }
+    {
+      name: "gotta-love-dough-kitchen",
+      version: 2,
+      // Refresh old demo boxes (old location copy) while keeping real orders.
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<KitchenState>;
+        return {
+          ...state,
+          orders: (state.orders ?? []).filter((order) => order.origin !== "seed"),
+        } as KitchenState;
+      },
+    }
   )
 );
 

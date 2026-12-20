@@ -122,9 +122,9 @@ interface SeedOrderSpec {
 }
 
 const HOME_ADDRESS: DeliveryAddress = {
-  street: "412 Juniper Ave, Apt 3",
-  city: "Portland",
-  zip: "97209",
+  street: "Al Wahda Street, Building 12, Apt 3",
+  city: "Doha",
+  zip: "00000",
   instructions: "Leave with the concierge, thank you!",
 };
 
@@ -161,7 +161,7 @@ export function seedOrders(now: Date = new Date()): Order[] {
   const maya: OrderCustomer = {
     name: "Maya Chen",
     email: "maya@example.com",
-    phone: "(503) 555-0110",
+    phone: "+974 5555 0110",
   };
   const specs: SeedOrderSpec[] = [
     {
@@ -193,9 +193,9 @@ export function seedOrders(now: Date = new Date()): Order[] {
     {
       id: "BK-1040",
       status: "completed",
-      customer: { name: "Jordan Lee", email: "jordan@example.com", phone: "(503) 555-0142" },
+      customer: { name: "Jordan Lee", email: "jordan@example.com", phone: "+974 5555 0142" },
       fulfillment: "delivery",
-      deliveryAddress: { street: "89 Alder St", city: "Portland", zip: "97204" },
+      deliveryAddress: { street: "Old Airport Road, Building 8", city: "Doha", zip: "00000" },
       items: [
         { productId: "lotus", quantity: 2 },
         { productId: "almond", quantity: 1 },
@@ -206,7 +206,7 @@ export function seedOrders(now: Date = new Date()): Order[] {
     {
       id: "BK-1039",
       status: "pending",
-      customer: { name: "Sam Patel", email: "sam@example.com", phone: "(503) 555-0177" },
+      customer: { name: "Sam Patel", email: "sam@example.com", phone: "+974 5555 0177" },
       fulfillment: "pickup",
       items: [
         { productId: "oreo", quantity: 1 },

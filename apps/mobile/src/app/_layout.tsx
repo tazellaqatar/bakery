@@ -4,6 +4,7 @@ import { useFonts } from "expo-font";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BoxProvider } from "@/context/box";
+import { MenuProvider } from "@/context/menu";
 import { OrdersProvider } from "@/context/orders";
 import { SessionProvider } from "@/context/session";
 import { SplashOverlay } from "@/components/splash";
@@ -26,7 +27,8 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <BoxProvider>
+        <MenuProvider>
+          <BoxProvider>
           <OrdersProvider>
             <StatusBar style="dark" />
             <View style={{ flex: 1, backgroundColor: Colors.paper }}>
@@ -44,7 +46,8 @@ export default function RootLayout() {
             </View>
             <SplashOverlay ready={fontsLoaded || Boolean(fontError)} />
           </OrdersProvider>
-        </BoxProvider>
+          </BoxProvider>
+        </MenuProvider>
       </SessionProvider>
     </SafeAreaProvider>
   );

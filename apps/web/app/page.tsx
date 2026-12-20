@@ -2,14 +2,18 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   BAKERY,
-  BOX_SIZES,
+  boxInfoFrom,
   formatBoxPrice,
-  puddingById,
+  puddingByIdFrom,
   type BoxSize,
   type PuddingId,
 } from "@bakery/shared";
 import { IntroLoader } from "@/components/intro-loader";
 import { FlavourSpotlight } from "@/components/home/flavour-spotlight";
+import { readMenuData } from "@/lib/menu-server";
+
+// The home page reads the live menu (prices, flavours) on every request.
+export const instant = false;
 
 const SHOP_VISUALS: Record<
   BoxSize,
@@ -42,12 +46,6 @@ const SHOP_VISUALS: Record<
   },
 };
 
-const DEALS = [
-  { label: "The little box", value: "4 for 26 QAR", note: "Just right for two" },
-  { label: "Every day", value: "6 for 36 QAR", note: "6 QAR a treat" },
-  { label: "Party box", value: "12 for 66 QAR", note: "5.50 QAR a treat" },
-];
-
 const INSTAGRAM_TILES = [
   { tint: "#f5e0b5", pudding: "lotus", caption: "burnt top season", rotate: "-6deg" },
   { tint: "#f7d6e8", pudding: "oreo", caption: "cookies & cream", rotate: "4deg" },
@@ -57,7 +55,17 @@ const INSTAGRAM_TILES = [
   { tint: "#d9cfd2", pudding: "oreo", caption: "extra cookie", rotate: "-5deg" },
 ] as const;
 
-export default function HomePage() {
+export default async function HomePage() {
+  const menu = await readMenuData();
+  const pudding = (id: PuddingId) => puddingByIdFrom(menu.flavors, id);
+  const sixBox = boxInfoFrom(menu.boxes, 6);
+  const fromPrice = formatBoxPrice(Math.min(...menu.boxes.map((box) => box.price)));
+  const deals = menu.boxes.map((box) => ({
+    label: box.name,
+    value: `${box.size} for ${formatBoxPrice(box.price)}`,
+    note: box.blurb,
+  }));
+
   return (
     <>
       <IntroLoader />
@@ -89,7 +97,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="mt-5 text-xs font-semibold uppercase tracking-[0.14em] text-ink/55">
-              Boxes of 4 · 6 · 12  -  from 26 QAR · no account needed
+              Boxes of 4 · 6 · 12  -  from {fromPrice} · no account needed
             </p>
           </div>
 
@@ -99,7 +107,7 @@ export default function HomePage() {
             <div className="absolute inset-[24%] rounded-full bg-pink-deep/60 blur-2xl" />
 
             <Image
-              src={puddingById("lotus").image}
+              src={pudding("lotus").image}
               alt="Lotus Biscoff pudding seen from above"
               width={800}
               height={800}
@@ -107,7 +115,7 @@ export default function HomePage() {
               className="animate-float-slow absolute right-[3%] top-[5%] h-auto w-[67%] rounded-full shadow-[0_34px_70px_rgba(61,35,29,0.26)]"
             />
             <Image
-              src={puddingById("classic").image}
+              src={pudding("classic").image}
               alt="Classic Basque pudding seen from above"
               width={800}
               height={800}
@@ -115,7 +123,7 @@ export default function HomePage() {
               className="animate-float absolute bottom-[4%] left-[2%] h-auto w-[41%] rounded-full shadow-[0_26px_54px_rgba(61,35,29,0.24)] ring-[6px] ring-pink"
             />
             <Image
-              src={puddingById("almond").image}
+              src={pudding("almond").image}
               alt="Toasted almond pudding seen from above"
               width={800}
               height={800}
@@ -145,7 +153,7 @@ export default function HomePage() {
               <div>
                 <p className="micro text-pink/75">The everyday deal</p>
                 <h2 className="display mt-3 text-[clamp(2rem,3.7vw,3.2rem)]">
-                  Six for 36 QAR,{" "}
+                  Six for {formatBoxPrice(sixBox.price)},{" "}
                   <span className="text-raspberry">every day.</span>
                 </h2>
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
@@ -169,7 +177,7 @@ export default function HomePage() {
 
               <div className="rounded-[24px] bg-cream/[0.06] p-5 sm:p-6">
                 <dl className="divide-y divide-cream/10">
-                  {DEALS.map((deal) => (
+                  {deals.map((deal) => (
                     <div
                       key={deal.label}
                       className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
@@ -210,7 +218,7 @@ export default function HomePage() {
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-3 lg:gap-8">
-            {BOX_SIZES.map((box) => {
+            {menu.boxes.map((box) => {
               const visual = SHOP_VISUALS[box.size];
               return (
                 <Link
@@ -233,7 +241,7 @@ export default function HomePage() {
 
                   <div className="relative mx-auto my-4 flex h-44 w-full items-center justify-center sm:h-52">
                     <Image
-                      src={puddingById(visual.hero).image}
+                      src={pudding(visual.hero).image}
                       alt=""
                       width={800}
                       height={800}
@@ -247,7 +255,7 @@ export default function HomePage() {
                     />
                     {visual.second ? (
                       <Image
-                        src={puddingById(visual.second).image}
+                        src={pudding(visual.second).image}
                         alt=""
                         width={800}
                         height={800}
@@ -257,7 +265,7 @@ export default function HomePage() {
                   </div>
 
                   <div className="mt-auto">
-                    <h3 className="display text-[1.7rem] text-ink">{visual.name}</h3>
+                    <h3 className="display text-[1.7rem] text-ink">{box.name}</h3>
                     <p className="mt-1.5 text-[15px] text-ink/70">
                       {box.size} treats for{" "}
                       <span className="font-extrabold text-raspberry-ink">
@@ -300,7 +308,7 @@ export default function HomePage() {
               <span className="micro text-ink/50">01</span>
               <div className="mt-5 grid w-fit grid-cols-2 gap-1.5 rounded-2xl bg-cream/70 p-2 shadow-sm">
                 <Image
-                  src={puddingById("lotus").image}
+                  src={pudding("lotus").image}
                   alt=""
                   width={800}
                   height={800}
@@ -310,7 +318,7 @@ export default function HomePage() {
                   2
                 </div>
                 <Image
-                  src={puddingById("oreo").image}
+                  src={pudding("oreo").image}
                   alt=""
                   width={800}
                   height={800}
@@ -340,21 +348,21 @@ export default function HomePage() {
                 </div>
                 <div className="mt-2.5 flex items-center gap-1.5">
                   <Image
-                    src={puddingById("lotus").image}
+                    src={pudding("lotus").image}
                     alt=""
                     width={800}
                     height={800}
                     className="h-6 w-6 rounded-full"
                   />
                   <Image
-                    src={puddingById("classic").image}
+                    src={pudding("classic").image}
                     alt=""
                     width={800}
                     height={800}
                     className="h-6 w-6 rounded-full"
                   />
                   <Image
-                    src={puddingById("oreo").image}
+                    src={pudding("oreo").image}
                     alt=""
                     width={800}
                     height={800}
@@ -396,7 +404,7 @@ export default function HomePage() {
             {/* 04 */}
             <article className="relative flex min-h-[340px] min-w-[82%] snap-start flex-col overflow-hidden rounded-[28px] bg-brown p-7 text-cream sm:min-w-[350px] lg:min-w-0">
               <Image
-                src={puddingById("almond").image}
+                src={pudding("almond").image}
                 alt=""
                 width={800}
                 height={800}
@@ -454,11 +462,11 @@ export default function HomePage() {
                 rel="noreferrer"
                 className="group relative aspect-square overflow-hidden rounded-[24px] sm:rounded-[28px]"
                 style={{ backgroundColor: tile.tint }}
-                aria-label={`${puddingById(tile.pudding).name} on Instagram`}
+                aria-label={`${pudding(tile.pudding).name} on Instagram`}
               >
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Image
-                    src={puddingById(tile.pudding).image}
+                    src={pudding(tile.pudding).image}
                     alt=""
                     width={800}
                     height={800}
@@ -467,7 +475,7 @@ export default function HomePage() {
                   />
                 </div>
                 <span className="micro absolute left-3 top-3 rounded-full bg-cream/75 px-2.5 py-1 text-[9px] text-ink/70 sm:left-4 sm:top-4">
-                  {puddingById(tile.pudding).name}
+                  {pudding(tile.pudding).name}
                 </span>
                 <span className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-ink text-xs text-cream opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:right-4 sm:top-4">
                   ↗
@@ -494,7 +502,7 @@ export default function HomePage() {
               Or just message us.
             </h2>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
-              We&apos;re a tiny kitchen on Maple Street. Boxes go out Tuesday to
+              We&apos;re a tiny kitchen in Doha. Boxes go out Tuesday to
               Sunday  -  message us if you want something special or have an
               allergy question.
             </p>
@@ -588,7 +596,7 @@ export default function HomePage() {
                 </a>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                {["Pick-up", "Portland delivery", "Allergen chats"].map((tag) => (
+                {["Pick-up", "Doha delivery", "Allergen chats"].map((tag) => (
                   <span
                     key={tag}
                     className="rounded-full border border-ink/15 px-3 py-1.5 text-xs font-semibold text-ink/65"

@@ -3,11 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { FORMATS, formatLabel, type Flavor, type ProductFormat } from "@bakery/shared";
+import { formatLabelFrom, type Flavor, type ProductFormat } from "@bakery/shared";
+import { useMenu } from "@/lib/menu";
 import { useBoxStore } from "@/lib/store";
 
 /** Full product view for one flavour, with a format picker and add-to-box. */
 export function FlavourDetail({ flavour }: { flavour: Flavor }) {
+  const menu = useMenu();
+  const formats = menu.formats;
+  const available = flavour.available !== false;
+  const canAdd = available && menu.takingOrders;
   const slots = useBoxStore((state) => state.slots);
   const fillNext = useBoxStore((state) => state.fillNext);
   const [format, setFormat] = useState<ProductFormat>("pudding");
@@ -18,10 +23,11 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
   ).length;
 
   const add = () => {
+    if (!canAdd) return;
     const added = fillNext({ flavor: flavour.id, format });
     setMessage(
       added
-        ? `${flavour.name} ${formatLabel(format).toLowerCase()} added to your box.`
+        ? `${flavour.name} ${formatLabelFrom(formats, format).toLowerCase()} added to your box.`
         : "Your box is full - remove a treat first, or pick a bigger box."
     );
   };
@@ -57,6 +63,11 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
               {flavour.name}
             </h1>
             <p className="mt-2 text-sm font-semibold text-raspberry-ink">{flavour.tagline}</p>
+            {!available ? (
+              <p className="mt-3 inline-flex rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-cream">
+                Sold out for now
+              </p>
+            ) : null}
             <p className="mt-4 text-base leading-relaxed text-ink/75">{flavour.description}</p>
 
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -73,7 +84,7 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
             <div className="mt-6">
               <p className="micro text-ink/45">Pick a format</p>
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Choose a format">
-                {FORMATS.map((entry) => {
+                {formats.map((entry) => {
                   const active = format === entry.id;
                   return (
                     <button
@@ -93,9 +104,19 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
                 })}
               </div>
 
-              <button type="button" onClick={add} className="btn btn-dark mt-4 w-full">
-                Add {formatLabel(format).toLowerCase()} to your box
-                {count > 0 ? ` (${count} in)` : ""}
+              <button
+                type="button"
+                onClick={add}
+                disabled={!canAdd}
+                className="btn btn-dark mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {!available
+                  ? "Sold out - back soon"
+                  : !menu.takingOrders
+                    ? "Orders paused - back soon"
+                    : `Add ${formatLabelFrom(formats, format).toLowerCase()} to your box${
+                        count > 0 ? ` (${count} in)` : ""
+                      }`}
               </button>
               {message ? (
                 <p className="mt-3 rounded-2xl bg-pink/45 px-4 py-3 text-sm font-semibold text-ink">

@@ -10,22 +10,33 @@ import {
   formatLabel,
   loyaltyTier,
   normalizeBoxSlots,
-  puddingById,
+  puddingByIdFrom,
+  type BoardStatus,
   type DeliveryAddress,
-  type KitchenStatus,
 } from "@bakery/shared";
+import { useMenu } from "@/lib/menu";
 import { useKitchenStore, useSessionStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { MapPinPicker } from "@/components/map-pin-picker";
 
-const KITCHEN_BADGE: Record<KitchenStatus, string> = {
+const KITCHEN_BADGE: Record<BoardStatus, string> = {
   new: "bg-butter text-ink",
   baking: "bg-pink text-ink",
   ready: "bg-leaf-soft text-leaf",
   handed_over: "bg-ink/10 text-ink/60",
+  cancelled: "bg-ink/5 text-ink/45 line-through",
+};
+
+const KITCHEN_LABEL: Record<BoardStatus, string> = {
+  new: KITCHEN_META.new.label,
+  baking: KITCHEN_META.baking.label,
+  ready: KITCHEN_META.ready.label,
+  handed_over: KITCHEN_META.handed_over.label,
+  cancelled: "Cancelled",
 };
 
 export function AccountView() {
+  const menu = useMenu();
   const hydrated = useHydrated();
   const customer = useSessionStore((state) => state.customer);
   const signIn = useSessionStore((state) => state.signIn);
@@ -281,7 +292,7 @@ export function AccountView() {
               <div className="relative min-h-[230px] overflow-hidden rounded-[30px] bg-brown p-6 text-cream shadow-[0_34px_70px_rgba(61,35,29,0.3)] sm:min-h-[250px] sm:p-7">
                 <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-raspberry/25 blur-2xl" />
                 <Image
-                  src={puddingById("lotus").image}
+                  src={puddingByIdFrom(menu.flavors, "lotus").image}
                   alt=""
                   width={800}
                   height={800}
@@ -465,7 +476,7 @@ export function AccountView() {
                   const normalized = normalizeBoxSlots(order.slots);
                   const counts = Array.from(new Map(normalized.map((item) => [item.format + ':' + item.flavor, item])).values()).map((item) => ({
                     item,
-                    pudding: puddingById(item.flavor),
+                    pudding: puddingByIdFrom(menu.flavors, item.flavor),
                     count: normalized.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
                   }));
                   return (
@@ -490,7 +501,7 @@ export function AccountView() {
                             KITCHEN_BADGE[order.status]
                           }`}
                         >
-                          {KITCHEN_META[order.status].label}
+                          {KITCHEN_LABEL[order.status]}
                         </span>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-1.5">

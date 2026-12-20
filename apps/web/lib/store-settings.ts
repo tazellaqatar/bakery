@@ -1,0 +1,113 @@
+import type { StoreSettings } from "@bakery/shared";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+export const DEFAULT_STORE_SETTINGS: StoreSettings = {
+  takingOrders: true,
+  kitchenPasscode: "2468",
+  shopName: "Gotta Love Dough",
+  shopAddress: "Doha, Qatar",
+  shopPhone: "+974 5555 0184",
+  shopLat: 25.2854,
+  shopLng: 51.531,
+  shipdayAutoPush: true,
+};
+
+export function defaultStoreSettings(): StoreSettings {
+  return {
+    ...DEFAULT_STORE_SETTINGS,
+    kitchenPasscode: process.env.KITCHEN_PASSCODE || DEFAULT_STORE_SETTINGS.kitchenPasscode,
+  };
+}
+
+/** Reads the single store settings row, falling back to Doha defaults. */
+export async function readStoreSettings(): Promise<StoreSettings> {
+  const fallback = defaultStoreSettings();
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return fallback;
+  const { data, error } = await supabase
+    .from("store_settings")
+    .select(
+      "taking_orders, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
+    )
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) return fallback;
+  return {
+    takingOrders: data.taking_orders !== false,
+    kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
+    shopName: data.shop_name || fallback.shopName,
+    shopAddress: data.shop_address || fallback.shopAddress,
+    shopPhone: data.shop_phone || fallback.shopPhone,
+    shopLat: Number.isFinite(data.shop_lat) ? Number(data.shop_lat) : fallback.shopLat,
+    shopLng: Number.isFinite(data.shop_lng) ? Number(data.shop_lng) : fallback.shopLng,
+    shipdayAutoPush: data.shipday_auto_push !== false,
+  };
+}
+
+export type PublicStoreSettings = Omit<StoreSettings, "kitchenPasscode">;
+
+export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSettings {
+  return {
+    takingOrders: settings.takingOrders,
+    shopName: settings.shopName,
+    shopAddress: settings.shopAddress,
+    shopPhone: settings.shopPhone,
+    shopLat: settings.shopLat,
+    shopLng: settings.shopLng,
+    shipdayAutoPush: settings.shipdayAutoPush,
+  };
+}
+
+function numberOr(value: unknown, fallback: number): number {
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+/** Updates the store settings row and returns the merged result. */
+export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise<StoreSettings> {
+  const current = await readStoreSettings();
+  const next: StoreSettings = {
+    takingOrders:
+      typeof patch.takingOrders === "boolean" ? patch.takingOrders : current.takingOrders,
+    kitchenPasscode:
+      patch.kitchenPasscode !== undefined
+        ? String(patch.kitchenPasscode).trim() || current.kitchenPasscode
+        : current.kitchenPasscode,
+    shopName:
+      patch.shopName !== undefined
+        ? String(patch.shopName).trim() || current.shopName
+        : current.shopName,
+    shopAddress:
+      patch.shopAddress !== undefined
+        ? String(patch.shopAddress).trim() || current.shopAddress
+        : current.shopAddress,
+    shopPhone:
+      patch.shopPhone !== undefined
+        ? String(patch.shopPhone).trim() || current.shopPhone
+        : current.shopPhone,
+    shopLat: patch.shopLat !== undefined ? numberOr(patch.shopLat, current.shopLat) : current.shopLat,
+    shopLng: patch.shopLng !== undefined ? numberOr(patch.shopLng, current.shopLng) : current.shopLng,
+    shipdayAutoPush:
+      typeof patch.shipdayAutoPush === "boolean"
+        ? patch.shipdayAutoPush
+        : current.shipdayAutoPush,
+  };
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from("store_settings").upsert({
+      id: 1,
+      taking_orders: next.takingOrders,
+      kitchen_passcode: next.kitchenPasscode,
+      shop_name: next.shopName,
+      shop_address: next.shopAddress,
+      shop_phone: next.shopPhone,
+      shop_lat: next.shopLat,
+      shop_lng: next.shopLng,
+      shipday_auto_push: next.shipdayAutoPush,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+  }
+  return next;
+}

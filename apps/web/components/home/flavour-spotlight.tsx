@@ -3,14 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PUDDINGS, type PuddingId } from "@bakery/shared";
+import { useMenu } from "@/lib/menu";
 
-const NAME_LINES: Record<PuddingId, string[]> = {
-  lotus: ["Lotus", "Biscoff"],
-  classic: ["Classic", "Basque"],
-  oreo: ["Oreo"],
-  almond: ["Toasted", "Almond"],
-};
+function nameLines(name: string): string[] {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return words.length ? words : [name];
+  const middle = Math.ceil(words.length / 2);
+  return [words.slice(0, middle).join(" "), words.slice(middle).join(" ")];
+}
 
 /**
  * Scroll-driven flavour spotlight. Each flavour floods the whole stage with
@@ -18,6 +18,8 @@ const NAME_LINES: Record<PuddingId, string[]> = {
  * tap on a flavour that opens its product page.
  */
 export function FlavourSpotlight() {
+  const menu = useMenu();
+  const flavors = menu.flavors.filter((flavor) => flavor.available !== false);
   const [active, setActive] = useState(0);
   const [inView, setInView] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -51,9 +53,13 @@ export function FlavourSpotlight() {
       panelObserver.disconnect();
       sectionObserver.disconnect();
     };
-  }, []);
+  }, [flavors.length]);
 
-  const current = PUDDINGS[Math.min(active, PUDDINGS.length - 1)];
+  if (!flavors.length) return null;
+
+  const safeIndex = Math.min(active, flavors.length - 1);
+  const current = flavors[Math.max(0, safeIndex)];
+  const flavorsHeading = `${flavors.length} flavour${flavors.length === 1 ? "" : "s"}.`;
 
   return (
     <section id="flavours" ref={sectionRef} className="relative">
@@ -65,7 +71,7 @@ export function FlavourSpotlight() {
       >
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="display select-none text-[34vw] leading-none text-ink/[0.04]">
-            {String(active + 1).padStart(2, "0")}
+            {String(safeIndex + 1).padStart(2, "0")}
           </span>
         </div>
         <div className="absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-cream/20 blur-3xl" />
@@ -76,14 +82,14 @@ export function FlavourSpotlight() {
         <div className="wrap pt-24 text-center sm:pt-28">
           <p className="micro text-raspberry-ink">Flavours</p>
           <h2 className="display mx-auto mt-3 max-w-2xl text-[clamp(2.3rem,4.8vw,4rem)] text-ink">
-            Four flavours. Three treats.
+            {flavorsHeading} Three treats.
           </h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-ink/70 sm:text-base">
             Puddings, cookies and cinnamon rolls - keep scrolling, each one takes over the room.
           </p>
         </div>
 
-        {PUDDINGS.map((pudding, index) => (
+        {flavors.map((pudding, index) => (
           <div
             key={pudding.id}
             data-index={index}
@@ -96,7 +102,7 @@ export function FlavourSpotlight() {
               {/* Name + index */}
               <div className="flex flex-col lg:self-stretch lg:py-4">
                 <h3 className="display text-[clamp(3.6rem,8.4vw,7rem)] text-ink">
-                  {NAME_LINES[pudding.id].map((line) => (
+                  {nameLines(pudding.name).map((line) => (
                     <span key={line} className="block">
                       {line}
                     </span>
@@ -107,7 +113,7 @@ export function FlavourSpotlight() {
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="display text-xl text-ink/40 sm:text-2xl">
-                    / {String(PUDDINGS.length).padStart(2, "0")}
+                    / {String(flavors.length).padStart(2, "0")}
                   </span>
                 </div>
               </div>
@@ -166,18 +172,15 @@ export function FlavourSpotlight() {
         }`}
         aria-hidden="true"
       >
-        {PUDDINGS.map((pudding, index) => (
+        {flavors.map((pudding, index) => (
           <span
             key={pudding.id}
             className={`rounded-full transition-all duration-300 ${
-              index === active
-                ? "h-6 w-2 bg-ink"
-                : "h-2 w-2 bg-ink/30"
+              index === safeIndex ? "h-6 w-2 bg-ink" : "h-2 w-2 bg-ink/30"
             }`}
           />
         ))}
       </div>
-
     </section>
   );
 }

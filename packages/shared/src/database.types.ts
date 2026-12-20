@@ -241,6 +241,7 @@ export type Database = {
           delivery_lat: number | null
           delivery_lng: number | null
           fulfillment: string
+          fulfillment_date: string | null
           id: string
           name: string
           note: string | null
@@ -249,9 +250,14 @@ export type Database = {
           payment_status: string
           payment_url: string | null
           price: number
+          shipday_error: string | null
+          shipday_order_id: string | null
+          shipday_pushed_at: string | null
+          shipday_status: string | null
           status: string
           suburb: string | null
           time_window: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -264,6 +270,7 @@ export type Database = {
           delivery_lat?: number | null
           delivery_lng?: number | null
           fulfillment: string
+          fulfillment_date?: string | null
           id: string
           name: string
           note?: string | null
@@ -272,9 +279,14 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price: number
+          shipday_error?: string | null
+          shipday_order_id?: string | null
+          shipday_pushed_at?: string | null
+          shipday_status?: string | null
           status?: string
           suburb?: string | null
           time_window: string
+          updated_at?: string
         }
         Update: {
           box_size?: number
@@ -286,6 +298,7 @@ export type Database = {
           delivery_lat?: number | null
           delivery_lng?: number | null
           fulfillment?: string
+          fulfillment_date?: string | null
           id?: string
           name?: string
           note?: string | null
@@ -294,9 +307,14 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price?: number
+          shipday_error?: string | null
+          shipday_order_id?: string | null
+          shipday_pushed_at?: string | null
+          shipday_status?: string | null
           status?: string
           suburb?: string | null
           time_window?: string
+          updated_at?: string
         }
         Relationships: [
           {
@@ -321,6 +339,7 @@ export type Database = {
           id: number
           mode: string
           myfatoorah_api_key: string | null
+          shipday_api_key: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -329,6 +348,7 @@ export type Database = {
           id?: number
           mode?: string
           myfatoorah_api_key?: string | null
+          shipday_api_key?: string | null
           updated_at?: string
         }
         Update: {
@@ -336,6 +356,47 @@ export type Database = {
           id?: number
           mode?: string
           myfatoorah_api_key?: string | null
+          shipday_api_key?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      store_settings: {
+        Row: {
+          id: number
+          kitchen_passcode: string
+          shipday_auto_push: boolean
+          shop_address: string
+          shop_lat: number
+          shop_lng: number
+          shop_name: string
+          shop_phone: string
+          taking_orders: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          kitchen_passcode?: string
+          shipday_auto_push?: boolean
+          shop_address?: string
+          shop_lat?: number
+          shop_lng?: number
+          shop_name?: string
+          shop_phone?: string
+          taking_orders?: boolean
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          kitchen_passcode?: string
+          shipday_auto_push?: boolean
+          shop_address?: string
+          shop_lat?: number
+          shop_lng?: number
+          shop_name?: string
+          shop_phone?: string
+          taking_orders?: boolean
           updated_at?: string
         }
         Relationships: []

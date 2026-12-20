@@ -14,18 +14,25 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  BOX_SIZES,  formatBoxPrice,
-  formatLabel,
+  formatBoxPrice,
+
+  addDaysKey,
+  boxPriceFrom,
+  formatLabelFrom,
+  qatarDayLabel,
+  qatarTodayKey,
   makeOrderCode,
   normalizeBoxSlots,
   pointsFor,
-  puddingById,
+  puddingByIdFrom,
+
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
 } from "@bakery/shared";
 import { Colors, Fonts, InputStyle, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { useOrders } from "@/context/orders";
 import { useSession } from "@/context/session";
 import { PillButton } from "@/components/cta";
@@ -74,6 +81,7 @@ export default function BoxCheckoutScreen() {
     clear,
     showToast,
   } = useBox();
+  const { menu } = useMenu();
   const { placeOrder } = useOrders();
   const { customer, addPoints } = useSession();
 
@@ -110,7 +118,7 @@ export default function BoxCheckoutScreen() {
     const sentSlots = normalizeBoxSlots(sent.slots);
     const counts = Array.from(new Map(sentSlots.map((s) => [s.format + ':' + s.flavor, s])).values()).map((item) => ({
       item,
-      pudding: puddingById(item.flavor),
+      pudding: puddingByIdFrom(menu.flavors, item.flavor),
       qty: sentSlots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
     }));
 
@@ -149,7 +157,7 @@ export default function BoxCheckoutScreen() {
               <View style={styles.sentRow}>
                 <Text style={styles.sentRowLabel}>How</Text>
                 <Text style={styles.sentRowValue}>
-                  {sent.fulfillment === "pickup" ? "Pick up - Maple Street" : `Delivery - ${sent.suburb}`}
+                  {sent.fulfillment === "pickup" ? "Pick up - Doha" : `Delivery - ${sent.suburb}`}
                 </Text>
               </View>
             </View>
@@ -205,6 +213,10 @@ export default function BoxCheckoutScreen() {
   }
 
   const handleSend = async () => {
+    if (!menu.takingOrders) {
+      setError("We're not taking new orders right now. Please check back soon.");
+      return;
+    }
     if (!full) {
       setError("Fill every slot before sending your box to the kitchen.");
       return;
@@ -221,8 +233,14 @@ export default function BoxCheckoutScreen() {
       setError("Add your delivery address so we know where to go.");
       return;
     }
+    if (fulfillment === "delivery" && !pin) {
+      setError("Please pin your delivery location on the map.");
+      return;
+    }
 
     const filled = slots.filter((slot): slot is BoxItem => slot !== null);
+    const boxPrice = boxPriceFrom(menu.boxes, size);
+    const fulfillmentDate = day === "Tomorrow" ? addDaysKey(qatarTodayKey(), 1) : qatarTodayKey();
     const order: BoxOrder = {
       id: `box-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
       code: makeOrderCode(),
@@ -234,10 +252,11 @@ export default function BoxCheckoutScreen() {
       suburb: fulfillment === "delivery" ? `${street.trim()}, ${suburb.trim()}` : undefined,
       deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
       deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
-      day,
+      day: qatarDayLabel(fulfillmentDate),
+      fulfillmentDate,
       window: timeWindow,
       size,
-      price,
+      price: boxPrice,
       slots: filled,
       status: "new",
       origin: "customer",
@@ -253,8 +272,10 @@ export default function BoxCheckoutScreen() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: price / 100,
+          boxSize: size,
           customerName: name.trim(),
+          customerPhone: contact.trim(),
+          customerEmail: customer?.email || undefined,
           reference: order.code,
           callbackUrl,
           errorUrl,
@@ -273,7 +294,7 @@ export default function BoxCheckoutScreen() {
         paymentUrl: data.paymentUrl,
       };
 
-      const points = customer ? pointsFor(price) : 0;
+      const points = customer ? pointsFor(boxPrice) : 0;
       if (points > 0) addPoints(points);
       placeOrder(pendingOrder);
       clear();
@@ -312,7 +333,7 @@ export default function BoxCheckoutScreen() {
               <Text style={styles.panelPrice}>{formatBoxPrice(price)}</Text>
             </View>
             <View style={styles.sizeTabs}>
-              {BOX_SIZES.map((entry) => {
+              {menu.boxes.map((entry) => {
                 const active = entry.size === size;
                 return (
                   <Pressable
@@ -339,13 +360,13 @@ export default function BoxCheckoutScreen() {
                     </View>
                   );
                 }
-                const pudding = puddingById(slot.flavor);
+                const pudding = puddingByIdFrom(menu.flavors, slot.flavor);
                 return (
                   <Pressable
                     key={`filled-${index}`}
                     onPress={() => {
                       removeAt(index);
-                      showToast(`${pudding.name} ${formatLabel(slot.format).toLowerCase()} removed.`);
+                      showToast(`${pudding.name} ${formatLabelFrom(menu.formats, slot.format).toLowerCase()} removed.`);
                     }}
                     style={({ pressed }) => [styles.filledSlotWrap, pressed && { opacity: 0.8 }]}
                     accessibilityRole="button"
@@ -396,7 +417,7 @@ export default function BoxCheckoutScreen() {
               accessibilityState={{ selected: fulfillment === "delivery" }}
             >
               <Text style={styles.choiceTitle}>Delivery</Text>
-              <Text style={styles.choiceSub}>Portland metro</Text>
+              <Text style={styles.choiceSub}>Doha & around</Text>
             </Pressable>
           </View>
 
@@ -484,7 +505,7 @@ export default function BoxCheckoutScreen() {
           <TextInput
             value={contact}
             onChangeText={setContact}
-            placeholder="@yourhandle or (503) 555-0100"
+            placeholder="@yourhandle or +974 5555 0100"
             placeholderTextColor={Colors.inkFaint}
             style={styles.input}
             autoCapitalize="none"
@@ -509,13 +530,13 @@ export default function BoxCheckoutScreen() {
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>
-                {fulfillment === "pickup" ? "Pick up" : `Delivery - ${suburb.trim() || "Portland"}`}{" "}
+                {fulfillment === "pickup" ? "Pick up" : `Delivery - ${suburb.trim() || "Doha"}`}{" "}
                 - {day}, {timeWindow}
               </Text>
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>Payment</Text>
-              <Text style={styles.totalPay}>Sorted in the DMs</Text>
+              <Text style={styles.totalPay}>Secure card payment by MyFatoorah</Text>
             </View>
             {customer ? (
               <Text style={styles.earnNote}>
@@ -524,18 +545,33 @@ export default function BoxCheckoutScreen() {
             ) : null}
           </View>
 
+          {!menu.takingOrders ? (
+            <View style={styles.pausedNote}>
+              <Text style={styles.pausedNoteText}>
+                The kitchen has paused new orders for a moment. Checkout opens again shortly.
+              </Text>
+            </View>
+          ) : null}
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
           <PillButton
-            label={paying ? "Redirecting to payment..." : full ? "Pay & place order" : `Fill ${size - count} more slot${size - count === 1 ? "" : "s"}`}
+            label={
+              paying
+                ? "Redirecting to payment..."
+                : !menu.takingOrders
+                  ? "Orders paused"
+                  : full
+                    ? "Pay & place order"
+                    : `Fill ${size - count} more slot${size - count === 1 ? "" : "s"}`
+            }
             variant="pink"
-            disabled={!full || paying}
+            disabled={!full || paying || !menu.takingOrders}
             onPress={handleSend}
             style={{ marginTop: 14 }}
           />
           <Text style={styles.finePrint}>
-            Demo checkout - nothing is charged. Your box is saved to this device and added to the
-            kitchen clipboard.
+            Secure payment by MyFatoorah. Prices are in Qatari riyals (QAR) and your box goes to
+            the kitchen once payment is confirmed.
           </Text>
         </ScrollView>
             <MapPicker visible={mapOpen} initial={pin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setPin(c); setMapOpen(false); }} />
@@ -748,6 +784,14 @@ const styles = StyleSheet.create({
   pinBody: { fontFamily: 'Inter_400Regular', fontSize: 11.5, lineHeight: 16.5, color: '#7a5a50', marginTop: 3 },
   pinBtn: { backgroundColor: '#3d231d', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 },
   pinBtnText: { fontFamily: 'Inter_600SemiBold', fontSize: 12, color: '#eeb7d6' },
+  pausedNote: {
+    marginTop: 12,
+    backgroundColor: Colors.butter,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  pausedNoteText: { fontFamily: Fonts.sansSemi, fontSize: 12, lineHeight: 18, color: Colors.ink },
   errorText: {
     fontFamily: Fonts.sansSemi,
     fontSize: 12.5,

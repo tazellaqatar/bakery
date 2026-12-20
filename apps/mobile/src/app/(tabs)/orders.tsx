@@ -3,13 +3,15 @@ import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
-  formatBoxPrice,  normalizeBoxSlots,
-  puddingById,
+  formatBoxPrice,  puddingByIdFrom,
+  normalizeBoxSlots,
+
+  type BoardStatus,
   type BoxOrder,
-  type KitchenStatus,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { useOrders } from "@/context/orders";
 import { AppHeader } from "@/components/app-header";
 import { Eyebrow } from "@/components/eyebrow";
@@ -18,12 +20,17 @@ import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
 
-const BADGE: Record<KitchenStatus, { bg: string; fg: string }> = {
+const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
   new: { bg: Colors.butter, fg: Colors.ink },
   baking: { bg: Colors.pink, fg: Colors.ink },
   ready: { bg: Colors.leafSoft, fg: Colors.leaf },
   handed_over: { bg: Colors.blush, fg: Colors.inkSoft },
+  cancelled: { bg: Colors.blush, fg: Colors.inkFaint },
 };
+
+function statusLabel(status: BoardStatus): string {
+  return status === "cancelled" ? "Cancelled" : KITCHEN_META[status].label;
+}
 
 function formatWhen(iso: string): string {
   const date = new Date(iso);
@@ -40,12 +47,14 @@ function formatWhen(iso: string): string {
 function OrderCard({ order }: { order: BoxOrder }) {
   const router = useRouter();
   const { reorder, showToast } = useBox();
+  const { menu } = useMenu();
   const badge = BADGE[order.status];
-  const currentIndex = KITCHEN_STATUSES.indexOf(order.status);
+  const currentIndex =
+    order.status === "cancelled" ? -1 : KITCHEN_STATUSES.indexOf(order.status);
   const slots = normalizeBoxSlots(order.slots);
   const counts = Array.from(new Map(slots.map((s) => [`{s.format}:{s.flavor}`, s])).values()).map((item) => ({
     item,
-    pudding: puddingById(item.flavor),
+    pudding: puddingByIdFrom(menu.flavors, item.flavor),
     qty: slots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
   }));
 
@@ -60,7 +69,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
           <Text style={[styles.badgeText, { color: badge.fg }]}>
-            {KITCHEN_META[order.status].label}
+            {statusLabel(order.status)}
           </Text>
         </View>
       </View>
@@ -84,26 +93,32 @@ function OrderCard({ order }: { order: BoxOrder }) {
         )}
       </View>
 
-      <View style={styles.tracker}>
-        {KITCHEN_STATUSES.map((status, index) => {
-          const done = index <= currentIndex;
-          const current = index === currentIndex;
-          return (
-            <View key={status} style={styles.trackStep}>
-              <View
-                style={[
-                  styles.trackDot,
-                  done && styles.trackDotDone,
-                  current && styles.trackDotCurrent,
-                ]}
-              />
-              <Text style={[styles.trackLabel, done && styles.trackLabelDone]}>
-                {KITCHEN_META[status].label}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
+      {order.status !== "cancelled" ? (
+        <View style={styles.tracker}>
+          {KITCHEN_STATUSES.map((status, index) => {
+            const done = index <= currentIndex;
+            const current = index === currentIndex;
+            return (
+              <View key={status} style={styles.trackStep}>
+                <View
+                  style={[
+                    styles.trackDot,
+                    done && styles.trackDotDone,
+                    current && styles.trackDotCurrent,
+                  ]}
+                />
+                <Text style={[styles.trackLabel, done && styles.trackLabelDone]}>
+                  {KITCHEN_META[status].label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={styles.cancelledNote}>
+          This box was cancelled. You can order the same box again below.
+        </Text>
+      )}
 
       <PillButton
         label="Order this box again"
@@ -123,7 +138,9 @@ function OrderCard({ order }: { order: BoxOrder }) {
 export default function OrdersScreen() {
   const router = useRouter();
   const { orders, myOrders } = useOrders();
-  const openCount = orders.filter((order) => order.status !== "handed_over").length;
+  const openCount = orders.filter(
+    (order) => order.status !== "handed_over" && order.status !== "cancelled"
+  ).length;
 
   return (
     <Screen>
@@ -301,6 +318,12 @@ const styles = StyleSheet.create({
   trackDotCurrent: { backgroundColor: Colors.raspberry, borderColor: Colors.ink },
   trackLabel: { fontFamily: Fonts.sansMedium, fontSize: 9, color: Colors.inkFaint },
   trackLabelDone: { fontFamily: Fonts.sansSemi, color: Colors.ink },
+  cancelledNote: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 11.5,
+    color: Colors.inkSoft,
+    marginTop: 12,
+  },
   reorder: { alignSelf: "flex-start", marginTop: 14 },
 
   noteCard: {

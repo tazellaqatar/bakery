@@ -1,0 +1,234 @@
+import {
+  boxPriceFrom,
+  isProductFormat,
+  normalizeBoxSlots,
+  qatarDayLabel,
+  resolveFulfillmentDateKey,
+  type BoardStatus,
+  type BoxOrder,
+  type FlavorId,
+  type PaymentStatus,
+  type ProductFormat,
+  type Tables,
+  type TablesInsert,
+  type TablesUpdate,
+} from "@bakery/shared";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@bakery/shared";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { readMenuData } from "@/lib/menu-server";
+
+export type OrderRow = Tables<"orders">;
+type ItemRow = Pick<Tables<"order_items">, "flavor_id" | "format_id" | "slot_index">;
+export type OrderWithItems = OrderRow & { order_items: ItemRow[] | null };
+
+export const ORDER_SELECT = "*, order_items(flavor_id, format_id, slot_index)";
+
+export type AdminSupabase = SupabaseClient<Database>;
+
+export function toBoxOrder(row: OrderWithItems): BoxOrder {
+  return {
+    id: row.id,
+    code: row.code,
+    createdAt: row.created_at,
+    name: row.name,
+    contact: row.contact,
+    note: row.note ?? undefined,
+    fulfillment: row.fulfillment as BoxOrder["fulfillment"],
+    day: row.day,
+    window: row.time_window,
+    suburb: row.suburb ?? undefined,
+    deliveryLat: row.delivery_lat ?? undefined,
+    deliveryLng: row.delivery_lng ?? undefined,
+    size: row.box_size as BoxOrder["size"],
+    price: row.price,
+    slots: [...(row.order_items ?? [])]
+      .sort((a, b) => a.slot_index - b.slot_index)
+      .map((item) => ({
+        flavor: item.flavor_id as FlavorId,
+        format: (isProductFormat(item.format_id) ? item.format_id : "pudding") as ProductFormat,
+      })),
+    status: row.status as BoxOrder["status"],
+    origin: row.origin as BoxOrder["origin"],
+    paymentStatus: row.payment_status as BoxOrder["paymentStatus"],
+    paymentId: row.payment_id ?? undefined,
+    paymentUrl: row.payment_url ?? undefined,
+    fulfillmentDate: row.fulfillment_date ?? undefined,
+    shipdayOrderId: row.shipday_order_id ?? undefined,
+    shipdayStatus: row.shipday_status ?? undefined,
+    shipdayPushedAt: row.shipday_pushed_at ?? undefined,
+    shipdayError: row.shipday_error ?? undefined,
+    updatedAt: row.updated_at ?? undefined,
+  };
+}
+
+export function itemRowsFor(order: Pick<BoxOrder, "id" | "slots">): TablesInsert<"order_items">[] {
+  const rows: TablesInsert<"order_items">[] = [];
+  normalizeBoxSlots(order.slots).forEach((item, index) => {
+    rows.push({
+      order_id: order.id,
+      flavor_id: item.flavor,
+      format_id: item.format,
+      slot_index: index,
+    });
+  });
+  return rows;
+}
+
+export function requireOrdersSupabase(): AdminSupabase | null {
+  return getSupabaseAdmin() as AdminSupabase | null;
+}
+
+export async function listOrders(supabase: AdminSupabase, limit = 500): Promise<BoxOrder[]> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select(ORDER_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data as OrderWithItems[]).map(toBoxOrder);
+}
+
+export async function getOrderById(
+  supabase: AdminSupabase,
+  id: string
+): Promise<BoxOrder | null> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select(ORDER_SELECT)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toBoxOrder(data as OrderWithItems) : null;
+}
+
+export interface CreateOrderOptions {
+  origin: "customer" | "simulated";
+  now?: Date;
+}
+
+export type CreateOrderResult =
+  | { ok: true; order: BoxOrder; duplicate?: boolean }
+  | { ok: false; status: number; error: string };
+
+const VALID_SIZES = [4, 6, 12];
+const PUBLIC_PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "pending"];
+
+/**
+ * Validates a client/simulated order, applies server-side box pricing and the
+ * Doha fulfillment date, then inserts the order and its items.
+ */
+export async function createOrderRecord(
+  raw: Partial<BoxOrder>,
+  options: CreateOrderOptions
+): Promise<CreateOrderResult> {
+  const supabase = requireOrdersSupabase();
+  if (!supabase) return { ok: false, status: 503, error: "Supabase is not configured." };
+  const now = options.now ?? new Date();
+
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const code = typeof raw.code === "string" ? raw.code.trim() : "";
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const contact = typeof raw.contact === "string" ? raw.contact.trim() : "";
+  if (!id || !code) return { ok: false, status: 400, error: "Order id and code are required." };
+  if (!name || !contact) {
+    return { ok: false, status: 400, error: "Name and phone or Instagram handle are required." };
+  }
+
+  const size = Number(raw.size);
+  if (!VALID_SIZES.includes(size)) {
+    return { ok: false, status: 400, error: "Pick a 4, 6 or 12 box." };
+  }
+  const slots = normalizeBoxSlots(Array.isArray(raw.slots) ? raw.slots : []);
+  if (!slots.length) return { ok: false, status: 400, error: "Add at least one treat to the box." };
+  if (slots.length > size) {
+    return { ok: false, status: 400, error: "More treats than fit in that box." };
+  }
+
+  const fulfillment = raw.fulfillment === "delivery" ? "delivery" : raw.fulfillment === "pickup" ? "pickup" : null;
+  if (!fulfillment) return { ok: false, status: 400, error: "Choose pickup or delivery." };
+
+  const lat = Number(raw.deliveryLat);
+  const lng = Number(raw.deliveryLng);
+  const hasPin = Number.isFinite(lat) && Number.isFinite(lng) && raw.deliveryLat !== undefined && raw.deliveryLng !== undefined;
+  if (fulfillment === "delivery" && !hasPin) {
+    return { ok: false, status: 400, error: "Drop a pin on the map for delivery." };
+  }
+
+  const menu = await readMenuData();
+  const price = boxPriceFrom(menu.boxes, size as BoxOrder["size"]);
+
+  const fulfillmentDate = resolveFulfillmentDateKey(
+    { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
+    now
+  );
+  const dayLabel = qatarDayLabel(fulfillmentDate, now);
+
+  const requestedPayment = raw.paymentStatus as PaymentStatus | undefined;
+  const paymentStatus: PaymentStatus =
+    requestedPayment && PUBLIC_PAYMENT_STATUSES.includes(requestedPayment)
+      ? requestedPayment
+      : "unpaid";
+  const paymentUrl = typeof raw.paymentUrl === "string" && raw.paymentUrl ? raw.paymentUrl : null;
+  const paymentId = typeof raw.paymentId === "string" && raw.paymentId ? raw.paymentId : null;
+
+  const row: TablesInsert<"orders"> = {
+    id,
+    code,
+    created_at: now.toISOString(),
+    updated_at: now.toISOString(),
+    name: name.slice(0, 120),
+    contact: contact.slice(0, 120),
+    note: typeof raw.note === "string" && raw.note.trim() ? raw.note.trim().slice(0, 500) : null,
+    fulfillment,
+    day: dayLabel,
+    fulfillment_date: fulfillmentDate,
+    time_window: (typeof raw.window === "string" && raw.window.trim()) || "12pm - 2pm",
+    suburb:
+      fulfillment === "delivery" && typeof raw.suburb === "string" && raw.suburb.trim()
+        ? raw.suburb.trim().slice(0, 120)
+        : null,
+    delivery_lat: fulfillment === "delivery" && hasPin ? lat : null,
+    delivery_lng: fulfillment === "delivery" && hasPin ? lng : null,
+    box_size: size,
+    price,
+    status: "new",
+    origin: options.origin,
+    payment_status: paymentStatus,
+    payment_id: paymentId,
+    payment_url: paymentUrl,
+  };
+
+  const { error } = await supabase.from("orders").insert(row);
+  if (error) {
+    if (error.code === "23505") {
+      const existing = await getOrderById(supabase, id);
+      if (existing) return { ok: true, order: existing, duplicate: true };
+      return { ok: false, status: 409, error: "That order code is already in use. Please try again." };
+    }
+    return { ok: false, status: 500, error: error.message };
+  }
+
+  const items = itemRowsFor({ id, slots });
+  const { error: itemError } = await supabase.from("order_items").insert(items);
+  if (itemError) {
+    await supabase.from("orders").delete().eq("id", id);
+    return { ok: false, status: 500, error: itemError.message };
+  }
+
+  const created = await getOrderById(supabase, id);
+  if (!created) return { ok: false, status: 500, error: "Order was saved but could not be read back." };
+  return { ok: true, order: created };
+}
+
+const KITCHEN_STATUSES: BoardStatus[] = ["new", "baking", "ready", "handed_over", "cancelled"];
+
+export function isKitchenStatus(value: unknown): value is BoardStatus {
+  return typeof value === "string" && (KITCHEN_STATUSES as string[]).includes(value);
+}
+
+export function isPaymentStatus(value: unknown): value is PaymentStatus {
+  return value === "unpaid" || value === "pending" || value === "paid" || value === "failed";
+}
+
+export type { TablesUpdate };

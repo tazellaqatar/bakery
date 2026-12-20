@@ -3,14 +3,13 @@ import { useRouter } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   BAKERY,
-  BOX_SIZES,
-  PUDDINGS,
+  availableFlavors,
   formatBoxPrice,
   type BoxSize,
-  type PuddingId,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { useSession } from "@/context/session";
 import { AppHeader } from "@/components/app-header";
 import { Eyebrow } from "@/components/eyebrow";
@@ -33,25 +32,32 @@ const STEPS = [
   },
   {
     n: "03",
-    title: "Confirm in the DMs",
-    body: "Pay securely with MyFatoorah and your box goes straight to the kitchen.",
+    title: "Paid & on the board",
+    body: "Pay securely with MyFatoorah at checkout and your box appears on the kitchen board straight away.",
   },
 ];
 
-const HERO_IDS: PuddingId[] = ["lotus", "classic", "oreo", "almond"];
+function pricePerTreat(price: number, size: number): string {
+  const each = price / 100 / size;
+  return `${Number.isInteger(each) ? each : each.toFixed(2)} QAR each`;
+}
 
 export default function HomeScreen() {
   const router = useRouter();
   const { setSize } = useBox();
+  const { menu } = useMenu();
   const { customer } = useSession();
   const [query, setQuery] = useState("");
+  const flavors = useMemo(() => availableFlavors(menu.flavors), [menu.flavors]);
+  const sixBox = menu.boxes.find((entry) => entry.size === 6) ?? menu.boxes[0];
+  const heroFlavors = flavors.length ? flavors : menu.flavors.slice(0, 4);
 
   const firstName = customer?.name?.trim().split(/\s+/)[0] || "there";
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return PUDDINGS.filter((p) => [p.name, p.tagline, p.description].join(" ").toLowerCase().includes(q)).slice(0, 4);
-  }, [query]);
+    return flavors.filter((p) => [p.name, p.tagline, p.description].join(" ").toLowerCase().includes(q)).slice(0, 4);
+  }, [flavors, query]);
 
   const startBox = (size: BoxSize) => {
     setSize(size);
@@ -109,7 +115,7 @@ export default function HomeScreen() {
           <View style={styles.hero}>
             <View style={styles.heroBlob} />
             <Eyebrow style={{ backgroundColor: Colors.cream }}>
-              Portland, Oregon - Baked to order
+              Doha, Qatar - Baked to order
             </Eyebrow>
             <Text style={styles.heroTitle}>Burnt top. Molten middle. Join the cult.</Text>
             <Text style={styles.heroBody}>
@@ -125,18 +131,18 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.collage}>
-              {HERO_IDS.map((id, index) => (
+              {heroFlavors.map((flavor, index) => (
                 <View
-                  key={id}
+                  key={flavor.id}
                   style={[
                     styles.collageItem,
                     {
                       marginLeft: index === 0 ? 0 : -14,
-                      transform: [{ rotate: `${[-7, 5, -4, 8][index]}deg` }],
+                      transform: [{ rotate: `${[-7, 5, -4, 8][index % 4]}deg` }],
                     },
                   ]}
                 >
-                  <Image source={productImage(id)} style={styles.collageImage} resizeMode="contain" />
+                  <Image source={productImage(flavor.id)} style={styles.collageImage} resizeMode="contain" />
                 </View>
               ))}
             </View>
@@ -148,9 +154,12 @@ export default function HomeScreen() {
           <View style={styles.deal}>
             <View style={styles.dealText}>
               <Eyebrow tone="light">The everyday box</Eyebrow>
-              <Text style={styles.dealTitle}>Six for 36 QAR, every day.</Text>
+              <Text style={styles.dealTitle}>
+                Six for {sixBox ? formatBoxPrice(sixBox.price) : "36 QAR"}, every day.
+              </Text>
               <Text style={styles.dealBody}>
-                Mix and match all four flavours across puddings, cookies and cinnamon rolls.
+                {sixBox?.blurb ? `${sixBox.blurb}. ` : ""}Mix and match every flavour across puddings, cookies
+                and cinnamon rolls.
               </Text>
               <PillButton
                 label="Start a 6-box"
@@ -177,7 +186,7 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.sizeRow}
           >
-            {BOX_SIZES.map((entry) => {
+            {menu.boxes.map((entry) => {
               const hero = entry.size === 6;
               return (
                 <Pressable
@@ -189,12 +198,12 @@ export default function HomeScreen() {
                     pressed && { transform: [{ scale: 0.97 }] },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.name}, ${entry.size} puddings for ${formatBoxPrice(entry.price)}`}
+                  accessibilityLabel={`${entry.name}, ${entry.size} treats for ${formatBoxPrice(entry.price)}`}
                 >
                   <Text style={[styles.sizeName, hero && styles.darkMuted]}>{entry.name}</Text>
                   <Text style={styles.sizePrice}>{formatBoxPrice(entry.price)}</Text>
                   <Text style={[styles.sizeBlurb, hero && styles.darkMuted]}>
-                    {entry.blurb} - {entry.size === 4 ? "6.50 QAR each" : entry.size === 6 ? "6 QAR each" : "5.50 QAR each"}
+                    {entry.blurb} - {pricePerTreat(entry.price, entry.size)}
                   </Text>
                   <View style={[styles.sizeArrow, hero && styles.sizeArrowHero]}>
                     <Text style={[styles.sizeArrowText, hero && { color: Colors.ink }]}>+</Text>
@@ -208,11 +217,13 @@ export default function HomeScreen() {
         {/* The four */}
         <Reveal delay={160}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Four flavours. Three treats.</Text>
+            <Text style={styles.sectionTitle}>
+              {flavors.length === 4 ? "Four flavours." : `${flavors.length} flavour${flavors.length === 1 ? "" : "s"}.`} Three treats.
+            </Text>
             <Text style={styles.sectionNote}>Pick a format, tap + to add to your box</Text>
           </View>
           <View style={styles.grid}>
-            {PUDDINGS.map((pudding, index) => (
+            {flavors.map((pudding, index) => (
               <Reveal key={pudding.id} delay={180 + index * 45} style={styles.gridItem}>
                 <ProductCard product={pudding} />
               </Reveal>
@@ -241,7 +252,7 @@ export default function HomeScreen() {
         <Reveal delay={220}>
           <View style={styles.visit}>
             <Eyebrow tone="light">Find the cult</Eyebrow>
-            <Text style={styles.visitTitle}>Come say hi on Maple Street.</Text>
+            <Text style={styles.visitTitle}>Come say hi in Doha.</Text>
             <Text style={styles.visitLine}>{BAKERY.address}</Text>
             <Text style={styles.visitLine}>
               {BAKERY.phone} - {BAKERY.instagram}

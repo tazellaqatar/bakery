@@ -4,19 +4,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BOX_SIZES,
-  FORMATS,
-  PUDDINGS,
-  boxPrice,
+  boxPriceFrom,
   formatBoxPrice,
-  formatLabel,
+  formatLabelFrom,
   normalizeBoxItem,
-  puddingById,
+  puddingByIdFrom,
   type BoxItem,
   type BoxSize,
+  type FormatInfo,
   type ProductFormat,
   type Pudding,
 } from "@bakery/shared";
+import { useMenu } from "@/lib/menu";
 import { filledSlots, useBoxStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { CheckoutModal } from "@/components/shop/checkout-modal";
@@ -43,10 +42,12 @@ function snapshot(rect: DOMRect): RectSnapshot {
 function FlavourCard({
   pudding,
   index,
+  formats,
   onAdd,
 }: {
   pudding: Pudding;
   index: number;
+  formats: FormatInfo[];
   onAdd: (
     pudding: Pudding,
     format: ProductFormat,
@@ -99,7 +100,7 @@ function FlavourCard({
           role="group"
           aria-label={`Choose a format for ${pudding.name}`}
         >
-          {FORMATS.map((entry) => {
+          {formats.map((entry) => {
             const active = format === entry.id;
             return (
               <button
@@ -119,7 +120,7 @@ function FlavourCard({
         <button
           type="button"
           onClick={() => onAdd(pudding, format, imageRef.current)}
-          aria-label={`Add ${pudding.name} ${formatLabel(format)} to your box`}
+          aria-label={`Add ${pudding.name} ${formatLabelFrom(formats, format)} to your box`}
           className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-lg font-bold text-pink transition-transform active:scale-90"
         >
           +
@@ -130,6 +131,11 @@ function FlavourCard({
 }
 
 export function BoxBuilder() {
+  const menu = useMenu();
+  const formats = menu.formats;
+  const boxes = menu.boxes;
+  const takingOrders = menu.takingOrders;
+  const flavors = menu.flavors.filter((flavor) => flavor.available !== false);
   const hydrated = useHydrated();
   const size = useBoxStore((state) => state.size);
   const slots = useBoxStore((state) => state.slots);
@@ -227,7 +233,7 @@ export function BoxBuilder() {
 
   const filled = filledSlots(slots);
   const remaining = size - filled;
-  const price = boxPrice(size);
+  const price = boxPriceFrom(boxes, size);
 
   const showToast = (message: string) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -272,7 +278,7 @@ export function BoxBuilder() {
 
     fillNext({ flavor: pudding.id, format });
     showToast(
-      `${pudding.name} ${formatLabel(format).toLowerCase()} flew into slot ${emptyIndex + 1}.`
+      `${pudding.name} ${formatLabelFrom(formats, format).toLowerCase()} flew into slot ${emptyIndex + 1}.`
     );
   };
 
@@ -280,7 +286,7 @@ export function BoxBuilder() {
     if (!item) return;
     removeAt(index);
     showToast(
-      `${puddingById(item.flavor).name} ${formatLabel(item.format).toLowerCase()} taken back out of slot ${index + 1}.`
+      `${puddingByIdFrom(menu.flavors, item.flavor).name} ${formatLabelFrom(formats, item.format).toLowerCase()} taken back out of slot ${index + 1}.`
     );
   };
 
@@ -303,7 +309,7 @@ export function BoxBuilder() {
           <div className="rounded-[26px] bg-cream/75 p-5 backdrop-blur-sm sm:p-6">
             <p className="micro text-ink/45">Three sizes, one flat price</p>
             <dl className="mt-3 divide-y divide-ink/10">
-              {BOX_SIZES.map((box) => (
+              {boxes.map((box) => (
                 <div key={box.size} className="flex items-baseline justify-between gap-4 py-2.5">
                   <dt>
                     <span className="block text-sm font-bold text-ink">{box.name}</span>
@@ -336,7 +342,7 @@ export function BoxBuilder() {
 
               {/* Size toggles */}
               <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:mt-4 sm:gap-2">
-                {BOX_SIZES.map((box) => {
+                {boxes.map((box) => {
                   const active = box.size === size;
                   return (
                     <button
@@ -379,7 +385,7 @@ export function BoxBuilder() {
               >
                 {slots.map((slot, index) => {
                   const item = slot ? normalizeBoxItem(slot) : null;
-                  const pudding = item ? puddingById(item.flavor) : null;
+                  const pudding = item ? puddingByIdFrom(menu.flavors, item.flavor) : null;
                   return (
                     <button
                       key={index}
@@ -433,13 +439,15 @@ export function BoxBuilder() {
 
               <button
                 type="button"
-                disabled={remaining !== 0}
+                disabled={remaining !== 0 || !takingOrders}
                 onClick={openCheckout}
                 className="btn btn-raspberry mt-2.5 w-full sm:mt-5"
               >
-                {remaining === 0
-                  ? "Send to the kitchen >"
-                  : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
+                {!takingOrders
+                  ? "Orders paused - back soon"
+                  : remaining === 0
+                    ? "Send to the kitchen >"
+                    : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
               </button>
               <p className="mt-2.5 hidden text-center text-[11px] leading-relaxed text-cream/40 sm:block">
                 No account needed. Pay securely with MyFatoorah.
@@ -483,27 +491,39 @@ export function BoxBuilder() {
 
             <div className="hidden grid-cols-2 gap-3 sm:gap-4 lg:grid xl:grid-cols-4">
               {(query
-                ? PUDDINGS.filter((pudding) =>
+                ? flavors.filter((pudding) =>
                     [pudding.name, pudding.tagline, pudding.description]
                       .join(" ")
                       .toLowerCase()
-                      .includes(query)
+                      .includes(query.toLowerCase())
                   )
-                : PUDDINGS
+                : flavors
               ).map((pudding, index) => (
                 <FlavourCard
                   key={pudding.id}
                   pudding={pudding}
                   index={index}
+                  formats={formats}
                   onAdd={addPudding}
                 />
               ))}
             </div>
 
+            {flavors.length === 0 ? (
+              <p className="rounded-[22px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
+                Every flavour is sold out right now - check back soon.
+              </p>
+            ) : null}
+
             <p className="mt-5 text-xs leading-relaxed text-ink-soft">
-              Allergens: Lotus  -  milk, egg, wheat, soy · Classic Basque  -  milk, egg · Oreo  -  milk,
-              egg, wheat, soy · Toasted Almond  -  milk, egg, nuts. Tell us about allergies in your
-              note and we&apos;ll take care of it.
+              Allergens:{" "}
+              {flavors
+                .map(
+                  (flavor) =>
+                    `${flavor.name} - ${flavor.allergens.map((item) => item.toLowerCase()).join(", ")}`
+                )
+                .join(" · ")}
+              . Tell us about allergies in your note and we&apos;ll take care of it.
             </p>
           </div>
         </div>
