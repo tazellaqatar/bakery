@@ -67,6 +67,12 @@ export async function POST(request: Request) {
   if (!body) return NextResponse.json({ ok: false, error: "Invalid order." }, { status: 400 });
   const result = await createOrderRecord(body, { origin: "customer" });
   if (!result.ok) {
+    console.error("[orders] public order rejected", {
+      id: body.id,
+      code: body.code,
+      status: result.status,
+      error: result.error,
+    });
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }
   return NextResponse.json({ ok: true, order: result.order, duplicate: result.duplicate === true });

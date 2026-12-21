@@ -43,6 +43,7 @@ import { Screen } from "@/components/screen";
 import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
+import { syncOrder } from "@/lib/sync";
 
 const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
 const DAYS = ["Today", "Tomorrow"] as const;
@@ -101,6 +102,7 @@ export default function BoxCheckoutScreen() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<BoxOrder | null>(null);
+  const [syncFailed, setSyncFailed] = useState(false);
   const [earned, setEarned] = useState(0);
   const [paying, setPaying] = useState(false);
 
@@ -137,6 +139,12 @@ export default function BoxCheckoutScreen() {
             <Text style={styles.sentBody}>
               Complete payment in MyFatoorah to confirm your box. Keep this code handy.
             </Text>
+            {syncFailed ? (
+              <Text style={styles.syncNote}>
+                We couldn&apos;t reach the kitchen just now. This box is saved on your phone and
+                will be sent automatically as soon as you&apos;re back online.
+              </Text>
+            ) : null}
             <View style={styles.codeBox}>
               <Text style={styles.codeLabel}>Your order code</Text>
               <Text style={styles.codeValue}>{sent.code}</Text>
@@ -300,6 +308,11 @@ export default function BoxCheckoutScreen() {
       clear();
       setEarned(points);
       setSent(pendingOrder);
+      // Save the box to the kitchen *before* leaving for the payment page:
+      // opening the browser backgrounds the app and can cut off requests
+      // that are still in flight. If this fails, the boxes screen retries.
+      const stored = await syncOrder(pendingOrder, 8_000);
+      setSyncFailed(!stored);
       await Linking.openURL(data.paymentUrl);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start payment. Please try again.");
@@ -907,6 +920,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: Colors.pink,
+    marginTop: 16,
+  },
+  syncNote: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.butter,
     marginTop: 16,
   },
 });

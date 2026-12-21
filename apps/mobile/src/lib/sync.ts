@@ -4,6 +4,8 @@ import { WEB_API_BASE } from "@/lib/config";
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
   body?: string;
+  /** Give up after this long so a dead network can't hang the UI. */
+  timeoutMs?: number;
 }
 
 /**
@@ -12,16 +14,21 @@ interface RequestOptions {
  * so the app keeps working from local storage.
  */
 async function api<T>(path: string, options: RequestOptions = {}): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
   try {
     const response = await fetch(`${WEB_API_BASE}${path}`, {
       method: options.method ?? "GET",
       headers: { "Content-Type": "application/json" },
       body: options.body,
+      signal: controller.signal,
     });
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -58,10 +65,18 @@ export function syncAddress(customerId: string, address: DeliveryAddress): void 
   });
 }
 
-/** Saves a box order and its items. */
-export function syncOrder(order: BoxOrder): void {
-  if (order.origin === "seed") return;
-  void api("/api/orders", { method: "POST", body: JSON.stringify(order) });
+/**
+ * Saves a box order and its items. Resolves to the stored order, or null when
+ * the request did not make it - callers should keep a local copy and retry.
+ */
+export async function syncOrder(order: BoxOrder, timeoutMs = 10_000): Promise<BoxOrder | null> {
+  if (order.origin === "seed") return null;
+  const data = await api<{ ok?: boolean; order?: BoxOrder }>("/api/orders", {
+    method: "POST",
+    body: JSON.stringify(order),
+    timeoutMs,
+  });
+  return data?.order ?? null;
 }
 
 /** Updates an order row (status / payment fields). */

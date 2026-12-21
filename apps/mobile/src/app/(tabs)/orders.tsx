@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
@@ -52,7 +53,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
   const currentIndex =
     order.status === "cancelled" ? -1 : KITCHEN_STATUSES.indexOf(order.status);
   const slots = normalizeBoxSlots(order.slots);
-  const counts = Array.from(new Map(slots.map((s) => [`{s.format}:{s.flavor}`, s])).values()).map((item) => ({
+  const counts = Array.from(new Map(slots.map((s) => [`${s.format}:${s.flavor}`, s])).values()).map((item) => ({
     item,
     pudding: puddingByIdFrom(menu.flavors, item.flavor),
     qty: slots.filter((s) => s.flavor === item.flavor && s.format === item.format).length,
@@ -137,17 +138,33 @@ function OrderCard({ order }: { order: BoxOrder }) {
 
 export default function OrdersScreen() {
   const router = useRouter();
-  const { orders, myOrders } = useOrders();
+  const { orders, myOrders, unsynced, refresh } = useOrders();
+  const [pulling, setPulling] = useState(false);
   const openCount = orders.filter(
     (order) => order.status !== "handed_over" && order.status !== "cancelled"
   ).length;
+
+  const pull = async () => {
+    setPulling(true);
+    try {
+      await refresh();
+    } finally {
+      setPulling(false);
+    }
+  };
 
   return (
     <Screen>
       <View style={styles.headerWrap}>
         <AppHeader />
       </View>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={pulling} onRefresh={() => void pull()} tintColor={Colors.pink} />
+        }
+      >
         <Reveal>
           <Eyebrow>Your boxes</Eyebrow>
           <Text style={styles.title}>Boxes from this phone.</Text>
@@ -162,6 +179,14 @@ export default function OrdersScreen() {
               {openCount} box{openCount === 1 ? "" : "es"} on the board right now
             </Text>
           </View>
+          {unsynced.length > 0 ? (
+            <View style={styles.syncStrip}>
+              <Text style={styles.syncText}>
+                Sending {unsynced.length} box{unsynced.length === 1 ? "" : "es"} to the kitchen -
+                pull down to retry.
+              </Text>
+            </View>
+          ) : null}
         </Reveal>
 
         {myOrders.length === 0 ? (
@@ -233,6 +258,14 @@ const styles = StyleSheet.create({
   },
   liveDot: { width: 7, height: 7, borderRadius: 999, backgroundColor: Colors.leaf },
   liveText: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.ink },
+  syncStrip: {
+    marginTop: 10,
+    backgroundColor: Colors.butter,
+    borderRadius: 18,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  syncText: { fontFamily: Fonts.sansSemi, fontSize: 11.5, lineHeight: 16, color: Colors.ink },
 
   emptyCard: {
     marginTop: 22,
