@@ -41,8 +41,11 @@ const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
   cancelled: { bg: Colors.blush, fg: Colors.inkFaint },
 };
 
-function statusLabel(status: BoardStatus): string {
-  return status === "cancelled" ? "Cancelled" : KITCHEN_META[status].label;
+function statusLabel(order: BoxOrder): string {
+  if (order.status === "handed_over") {
+    return order.fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+  }
+  return order.status === "cancelled" ? "Cancelled" : KITCHEN_META[order.status].label;
 }
 
 function HistoryCard({ order }: { order: BoxOrder }) {
@@ -73,7 +76,7 @@ function HistoryCard({ order }: { order: BoxOrder }) {
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
           <Text style={[styles.badgeText, { color: badge.fg }]}>
-            {statusLabel(order.status)}
+            {statusLabel(order)}
           </Text>
         </View>
       </View>

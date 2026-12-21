@@ -1,8 +1,10 @@
 import { revalidateTag } from "next/cache";
 import {
   DEFAULT_ACTIVE_ORDER_DAYS,
+  DEFAULT_LAST_ORDER_TIME,
   normalizeActiveOrderDays,
   normalizeDeliveryFeeCents,
+  normalizeLastOrderTime,
   type StoreSettings,
 } from "@bakery/shared";
 import { MENU_CACHE_TAG } from "@/lib/cache-tags";
@@ -12,6 +14,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   takingOrders: true,
   deliveryFeeCents: 0,
   activeOrderDays: [...DEFAULT_ACTIVE_ORDER_DAYS],
+  lastOrderTime: DEFAULT_LAST_ORDER_TIME,
   kitchenPasscode: "2468",
   shopName: "Gotta Love Dough",
   shopAddress: "Doha, Qatar",
@@ -36,7 +39,7 @@ export async function readStoreSettings(): Promise<StoreSettings> {
   const { data, error } = await supabase
     .from("store_settings")
     .select(
-      "taking_orders, delivery_fee_cents, active_order_days, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
+      "taking_orders, delivery_fee_cents, active_order_days, last_order_time, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
     )
     .eq("id", 1)
     .maybeSingle();
@@ -47,6 +50,7 @@ export async function readStoreSettings(): Promise<StoreSettings> {
     activeOrderDays: Array.isArray(data.active_order_days)
       ? normalizeActiveOrderDays(data.active_order_days)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],
+    lastOrderTime: normalizeLastOrderTime(data.last_order_time),
     kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
     shopName: data.shop_name || fallback.shopName,
     shopAddress: data.shop_address || fallback.shopAddress,
@@ -64,6 +68,7 @@ export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSetti
     takingOrders: settings.takingOrders,
     deliveryFeeCents: settings.deliveryFeeCents,
     activeOrderDays: settings.activeOrderDays,
+    lastOrderTime: settings.lastOrderTime,
     shopName: settings.shopName,
     shopAddress: settings.shopAddress,
     shopPhone: settings.shopPhone,
@@ -91,6 +96,10 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
     activeOrderDays: Array.isArray(patch.activeOrderDays)
       ? normalizeActiveOrderDays(patch.activeOrderDays)
       : [...current.activeOrderDays],
+    lastOrderTime:
+      patch.lastOrderTime !== undefined
+        ? normalizeLastOrderTime(patch.lastOrderTime)
+        : current.lastOrderTime,
     kitchenPasscode:
       patch.kitchenPasscode !== undefined
         ? String(patch.kitchenPasscode).trim() || current.kitchenPasscode
@@ -122,6 +131,7 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       taking_orders: next.takingOrders,
       delivery_fee_cents: next.deliveryFeeCents,
       active_order_days: next.activeOrderDays,
+      last_order_time: next.lastOrderTime,
       kitchen_passcode: next.kitchenPasscode,
       shop_name: next.shopName,
       shop_address: next.shopAddress,

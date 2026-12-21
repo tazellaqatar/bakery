@@ -17,14 +17,16 @@ import {
   formatBoxPrice,
 
   REWARD_THRESHOLD,
+  ORDER_TIME_SLOTS,
   availableFlavors,
-  activeOrderDayKeys,
+  availableTimeSlots,
   boxPriceFrom,
+  daysBetweenKeys,
   formatLabelFrom,
   formatQarCents,
-  normalizeActiveOrderDays,
   normalizeDeliveryFeeCents,
   orderTotalCents,
+  orderableDayKeys,
   qatarOffsetLabel,
   qatarDayLabel,
   qatarTodayKey,
@@ -54,8 +56,6 @@ import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
 import { syncOrder } from "@/lib/sync";
-
-const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
 
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
@@ -101,25 +101,30 @@ export default function BoxCheckoutScreen() {
   const { customer, addPoints } = useSession();
 
   const [dayReference] = useState(() => new Date());
-  const activeDays = normalizeActiveOrderDays(menu.activeOrderDays);
-  const activeDayKeys = activeOrderDayKeys(activeDays, dayReference);
-  const dayOptions = activeDayKeys.length
-    ? activeDayKeys.map((key, index) => ({
-        key,
-        label: qatarOffsetLabel(activeDays[index] ?? index, dayReference),
-      }))
-    : [{ key: qatarTodayKey(dayReference), label: qatarOffsetLabel(0, dayReference) }];
+  const dayOptions = orderableDayKeys(menu.activeOrderDays, menu.lastOrderTime, dayReference).map(
+    (key) => ({
+      key,
+      label: qatarOffsetLabel(
+        daysBetweenKeys(qatarTodayKey(dayReference), key),
+        dayReference
+      ),
+    })
+  );
 
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
-  const [dayKey, setDayKey] = useState(() => dayOptions[0].key);
+  const [dayKey, setDayKey] = useState(() => dayOptions[0]?.key ?? qatarTodayKey(dayReference));
   const selectedDayKey = dayOptions.some((option) => option.key === dayKey)
     ? dayKey
-    : dayOptions[0].key;
+    : dayOptions[0]?.key ?? qatarTodayKey(dayReference);
+  const [selectedWindow, setSelectedWindow] = useState<string>(ORDER_TIME_SLOTS[1]);
+  const availableSlots = availableTimeSlots(selectedDayKey, dayReference, ORDER_TIME_SLOTS);
+  const timeWindow = availableSlots.includes(selectedWindow)
+    ? selectedWindow
+    : availableSlots[0] ?? "";
   const deliveryFee =
     fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
   const total = orderTotalCents(price, deliveryFee);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
-  const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
   const savedAddress = customer?.addresses?.[0];
   const [suburb, setSuburb] = useState(savedAddress?.city || "");
   const [street, setStreet] = useState(savedAddress?.street || "");
@@ -304,6 +309,10 @@ export default function BoxCheckoutScreen() {
   const handleSend = async () => {
     if (!menu.takingOrders) {
       setError("We're not taking new orders right now. Please check back soon.");
+      return;
+    }
+    if (!dayOptions.length || !timeWindow) {
+      setError("No more order times today. Please check back tomorrow or pick another day.");
       return;
     }
     if (!full) {
@@ -631,44 +640,54 @@ export default function BoxCheckoutScreen() {
           </View>
 
           <Text style={styles.fieldLabel}>Which day?</Text>
-          <View style={styles.windowGrid}>
-            {dayOptions.map((option) => {
-              const active = selectedDayKey === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  onPress={() => setDayKey(option.key)}
-                  style={[styles.windowChip, active && styles.windowChipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.windowText, active && styles.windowTextActive]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {dayOptions.length ? (
+            <View style={styles.windowGrid}>
+              {dayOptions.map((option) => {
+                const active = selectedDayKey === option.key;
+                return (
+                  <Pressable
+                    key={option.key}
+                    onPress={() => setDayKey(option.key)}
+                    style={[styles.windowChip, active && styles.windowChipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.windowText, active && styles.windowTextActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={styles.closedNote}>
+              We&apos;ve stopped taking orders for today. Check back tomorrow.
+            </Text>
+          )}
 
           <Text style={styles.fieldLabel}>Time window</Text>
-          <View style={styles.windowGrid}>
-            {WINDOWS.map((option) => {
-              const active = timeWindow === option;
-              return (
-                <Pressable
-                  key={option}
-                  onPress={() => setTimeWindow(option)}
-                  style={[styles.windowChip, active && styles.windowChipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.windowText, active && styles.windowTextActive]}>
-                    {option}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {availableSlots.length ? (
+            <View style={styles.windowGrid}>
+              {availableSlots.map((option) => {
+                const active = timeWindow === option;
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => setSelectedWindow(option)}
+                    style={[styles.windowChip, active && styles.windowChipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.windowText, active && styles.windowTextActive]}>
+                      {option}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={styles.closedNote}>No time windows left today. Pick another day.</Text>
+          )}
 
           {fulfillment === "delivery" ? (
             <View>
@@ -1020,6 +1039,18 @@ const styles = StyleSheet.create({
   windowChipActive: { backgroundColor: Colors.pink, borderColor: Colors.pink },
   windowText: { fontFamily: Fonts.sansSemi, fontSize: 12.5, color: Colors.inkSoft },
   windowTextActive: { color: Colors.ink, fontFamily: Fonts.sansBold },
+  closedNote: {
+    fontFamily: Fonts.sans,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: Colors.inkSoft,
+    backgroundColor: Colors.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
 
   input: { ...InputStyle },
   textArea: { height: 88, paddingTop: 12 },

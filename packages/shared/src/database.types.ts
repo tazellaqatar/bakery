@@ -385,6 +385,7 @@ export type Database = {
           delivery_fee_cents: number
           id: number
           kitchen_passcode: string
+          last_order_time: string
           shipday_auto_push: boolean
           shop_address: string
           shop_lat: number
@@ -400,6 +401,7 @@ export type Database = {
           delivery_fee_cents?: number
           id?: number
           kitchen_passcode?: string
+          last_order_time?: string
           shipday_auto_push?: boolean
           shop_address?: string
           shop_lat?: number
@@ -414,6 +416,7 @@ export type Database = {
           delivery_fee_cents?: number
           id?: number
           kitchen_passcode?: string
+          last_order_time?: string
           shipday_auto_push?: boolean
           shop_address?: string
           shop_lat?: number

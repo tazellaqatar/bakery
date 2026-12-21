@@ -128,6 +128,12 @@ export function qatarHour(value: Date | string | number = new Date()): number {
   return new Date(toDate(value).getTime() + QATAR_OFFSET_MS).getUTCHours();
 }
 
+/** Minutes since midnight (0-1439) in Doha for an instant. */
+export function qatarMinutesOfDay(value: Date | string | number = new Date()): number {
+  const shifted = new Date(toDate(value).getTime() + QATAR_OFFSET_MS);
+  return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
+}
+
 /** Milliseconds at Doha midnight for the day containing `value`. */
 export function qatarStartOfDay(value: Date | string | number = new Date()): Date {
   const shifted = new Date(toDate(value).getTime() + QATAR_OFFSET_MS);

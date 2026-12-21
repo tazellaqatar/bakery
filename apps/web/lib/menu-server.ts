@@ -125,6 +125,7 @@ async function loadMenuData(): Promise<MenuData> {
     takingOrders: store ? store.takingOrders : true,
     deliveryFeeCents: store ? store.deliveryFeeCents : 0,
     activeOrderDays: store ? store.activeOrderDays : undefined,
+    lastOrderTime: store ? store.lastOrderTime : undefined,
   });
 }
 

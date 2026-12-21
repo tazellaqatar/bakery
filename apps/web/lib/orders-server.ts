@@ -6,6 +6,7 @@ import {
   makeOrderCode,
   normalizeBoxSlots,
   normalizeDeliveryFeeCents,
+  orderTimingError,
   qatarDayLabel,
   resolveFulfillmentDateKey,
   type BoardStatus,
@@ -196,6 +197,8 @@ export async function createOrderRecord(
     { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
     now
   );
+  const timeWindow =
+    typeof raw.window === "string" && raw.window.trim() ? raw.window.trim() : "12pm - 2pm";
   if (options.origin === "customer") {
     if (!menu.takingOrders) {
       return {
@@ -211,6 +214,8 @@ export async function createOrderRecord(
         error: "We're not taking orders for that day. Pick another day.",
       };
     }
+    const timingError = orderTimingError(fulfillmentDate, timeWindow, menu.lastOrderTime, now);
+    if (timingError) return { ok: false, status: 400, error: timingError };
   }
   const dayLabel = qatarDayLabel(fulfillmentDate, now);
 
@@ -243,7 +248,7 @@ export async function createOrderRecord(
     fulfillment,
     day: dayLabel,
     fulfillment_date: fulfillmentDate,
-    time_window: (typeof raw.window === "string" && raw.window.trim()) || "12pm - 2pm",
+    time_window: timeWindow,
     suburb:
       fulfillment === "delivery" && typeof raw.suburb === "string" && raw.suburb.trim()
         ? raw.suburb.trim().slice(0, 120)

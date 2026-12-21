@@ -315,6 +315,7 @@ export function SettingsView({
   const [activeOrderDays, setActiveOrderDays] = useState<number[]>(() => [
     ...settings.activeOrderDays,
   ]);
+  const [lastOrderTime, setLastOrderTime] = useState(settings.lastOrderTime);
   const [savingShop, setSavingShop] = useState(false);
 
   const toggleTakingOrders = async () => {
@@ -367,6 +368,10 @@ export function SettingsView({
       notify("Pick at least one day customers can order for.", "error");
       return;
     }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(lastOrderTime)) {
+      notify("Pick a last order time like 21:00.", "error");
+      return;
+    }
     setSavingShop(true);
     try {
       const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
@@ -379,6 +384,7 @@ export function SettingsView({
           shopLng: lng,
           deliveryFeeCents: Math.round(fee * 100),
           activeOrderDays,
+          lastOrderTime,
         }),
       });
       onSettingsUpdated(response.settings);
@@ -390,7 +396,8 @@ export function SettingsView({
       setShopLng(String(response.settings.shopLng));
       setDeliveryFeeQar(String(response.settings.deliveryFeeCents / 100));
       setActiveOrderDays([...response.settings.activeOrderDays]);
-      notify("Shop, delivery and ordering days saved.");
+      setLastOrderTime(response.settings.lastOrderTime);
+      notify("Shop, delivery and ordering hours saved.");
     } catch (caught) {
       if (isUnauthorized(caught)) {
         unauthorized();
@@ -720,6 +727,20 @@ export function SettingsView({
               <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
                 Added to delivery orders at checkout (pickup is always free). Enter 0 for free
                 delivery.
+              </span>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="micro text-ink/45">Last order time (Doha)</span>
+              <input
+                type="time"
+                className="field mt-1.5 tabular-nums"
+                value={lastOrderTime}
+                onChange={(event) => setLastOrderTime(event.target.value)}
+              />
+              <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+                After this time, Today disappears from checkout automatically. Customers can still
+                order for the other days you have turned on. Time windows already past (with 30
+                minutes baking time) are hidden too.
               </span>
             </label>
             <div className="sm:col-span-2">

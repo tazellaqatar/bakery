@@ -31,8 +31,16 @@ const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
   cancelled: { bg: Colors.blush, fg: Colors.inkFaint },
 };
 
-function statusLabel(status: BoardStatus): string {
-  return status === "cancelled" ? "Cancelled" : KITCHEN_META[status].label;
+function stepLabel(status: BoardStatus, fulfillment: BoxOrder["fulfillment"]): string {
+  if (status === "cancelled") return "Cancelled";
+  if (status === "handed_over") {
+    return fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+  }
+  return KITCHEN_META[status].label;
+}
+
+function statusLabel(order: BoxOrder): string {
+  return stepLabel(order.status, order.fulfillment);
 }
 
 function formatWhen(iso: string): string {
@@ -73,7 +81,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
           <Text style={[styles.badgeText, { color: badge.fg }]}>
-            {statusLabel(order.status)}
+            {statusLabel(order)}
           </Text>
         </View>
       </View>
@@ -124,7 +132,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
                   ]}
                 />
                 <Text style={[styles.trackLabel, done && styles.trackLabelDone]}>
-                  {KITCHEN_META[status].label}
+                  {stepLabel(status, order.fulfillment)}
                 </Text>
               </View>
             );

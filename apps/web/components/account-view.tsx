@@ -14,6 +14,7 @@ import {
   orderTotalCents,
   puddingByIdFrom,
   type BoardStatus,
+  type BoxOrder,
   type DeliveryAddress,
 } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
@@ -37,6 +38,14 @@ const KITCHEN_LABEL: Record<BoardStatus, string> = {
   handed_over: KITCHEN_META.handed_over.label,
   cancelled: "Cancelled",
 };
+
+/** Customer-facing status: a handed-over delivery is out with the driver. */
+function customerStatusLabel(order: BoxOrder): string {
+  if (order.status === "handed_over") {
+    return order.fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+  }
+  return KITCHEN_LABEL[order.status];
+}
 
 export function AccountView() {
   const menu = useMenu();
@@ -499,7 +508,7 @@ export function AccountView() {
                             KITCHEN_BADGE[order.status]
                           }`}
                         >
-                          {KITCHEN_LABEL[order.status]}
+                          {customerStatusLabel(order)}
                         </span>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-1.5">

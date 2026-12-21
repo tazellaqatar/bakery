@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { StoreSettings } from "@bakery/shared";
+import { parseLastOrderTime, type StoreSettings } from "@bakery/shared";
 import { requireAdmin, setAdminCookie } from "@/lib/admin-auth";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings, writeStoreSettings } from "@/lib/store-settings";
@@ -73,6 +73,12 @@ export async function PUT(request: Request) {
       );
     }
   }
+  if (body.lastOrderTime !== undefined && parseLastOrderTime(String(body.lastOrderTime)) === null) {
+    return NextResponse.json(
+      { ok: false, error: "Last order time must be a time like 21:00." },
+      { status: 400 }
+    );
+  }
 
   try {
     const current = await readStoreSettings();
@@ -80,6 +86,7 @@ export async function PUT(request: Request) {
       takingOrders: body.takingOrders,
       deliveryFeeCents: body.deliveryFeeCents,
       activeOrderDays: body.activeOrderDays,
+      lastOrderTime: body.lastOrderTime,
       kitchenPasscode: body.kitchenPasscode,
       shopName: body.shopName,
       shopAddress: body.shopAddress,

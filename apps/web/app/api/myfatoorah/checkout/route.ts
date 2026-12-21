@@ -4,6 +4,7 @@ import {
   isActiveOrderDay,
   normalizeDeliveryFeeCents,
   normalizeMenu,
+  orderTimingError,
   orderTotalCents,
 } from "@bakery/shared";
 import { readMenuData } from "@/lib/menu-server";
@@ -68,6 +69,10 @@ export async function POST(request: Request) {
         { ok: false, error: "We're not taking orders for that day. Pick another day." },
         { status: 400 }
       );
+    }
+    const timingError = orderTimingError(fulfillmentDate, null, menu.lastOrderTime);
+    if (timingError) {
+      return NextResponse.json({ ok: false, error: timingError }, { status: 400 });
     }
     const normalized = normalizeMenu(menu);
     const boxCents = boxPriceFrom(normalized.boxes, boxSize as 4 | 6 | 12);

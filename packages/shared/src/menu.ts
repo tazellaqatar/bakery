@@ -1,5 +1,5 @@
 import { BOX_SIZES, FORMATS, PUDDINGS, boxInfo, boxPrice, formatInfo, isFlavorId, isProductFormat, puddingById } from "./box";
-import { addDaysKey, qatarTodayKey } from "./qatar";
+import { addDaysKey, qatarMinutesOfDay, qatarTodayKey } from "./qatar";
 import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorFormatDetails, FlavorId, FormatDetail, ProductFormat, Pudding } from "./types";
 import type { FormatInfo } from "./box";
 
@@ -18,6 +18,8 @@ export interface MenuData {
   deliveryFeeCents: number;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) open for ordering. */
   activeOrderDays: number[];
+  /** "HH:mm" in Doha: today closes for new orders after this time. */
+  lastOrderTime: string;
 }
 
 /** Highest day offset the kitchen can open for ordering (a week). */
@@ -56,6 +58,118 @@ export function isActiveOrderDay(
   now: Date = new Date()
 ): boolean {
   return activeOrderDayKeys(activeOrderDays, now).includes(fulfillmentDate);
+}
+
+/** Time windows offered at checkout, in order. */
+export const ORDER_TIME_SLOTS = [
+  "10am - 12pm",
+  "12pm - 2pm",
+  "2pm - 4pm",
+  "4pm - 6pm",
+  "6pm - 8pm",
+  "8pm - 10pm",
+] as const;
+
+/** Baking and packing time before an order can go out, in minutes. */
+export const ORDER_PREP_MINUTES = 30;
+
+/** Latest time (Doha) the shop takes orders for today, when unset in the database. */
+export const DEFAULT_LAST_ORDER_TIME = "21:00";
+
+/** "21:00" -> 1260 minutes after midnight; null when missing or invalid. */
+export function parseLastOrderTime(value: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((value || "").trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+/** Keeps the cutoff as a valid "HH:mm" string, falling back to the default. */
+export function normalizeLastOrderTime(value: unknown): string {
+  const minutes = parseLastOrderTime(typeof value === "string" ? value : "");
+  if (minutes === null) return DEFAULT_LAST_ORDER_TIME;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** "10am - 12pm" -> { start: 600, end: 720 } in minutes after midnight. */
+export function slotBounds(label: string): { start: number; end: number } | null {
+  const match =
+    /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(
+      label.replace(/\s+/g, " ").trim()
+    );
+  if (!match) return null;
+  const clock = (hour: string, minute: string | undefined, suffix: string) => {
+    let hours = Number(hour) % 12;
+    if (suffix.toLowerCase() === "pm") hours += 12;
+    return hours * 60 + Number(minute ?? 0);
+  };
+  const start = clock(match[1], match[2], match[3]);
+  const end = clock(match[4], match[5], match[6]);
+  return end > start ? { start, end } : null;
+}
+
+/**
+ * Time windows still bookable for a day. Today drops any window that would
+ * end before the box could be baked and packed (30 minutes from now).
+ */
+export function availableTimeSlots(
+  fulfillmentDate: string,
+  now: Date = new Date(),
+  slots: readonly string[] = ORDER_TIME_SLOTS
+): string[] {
+  const all = [...slots];
+  if (fulfillmentDate !== qatarTodayKey(now)) return all;
+  const readyBy = qatarMinutesOfDay(now) + ORDER_PREP_MINUTES;
+  return all.filter((slot) => {
+    const bounds = slotBounds(slot);
+    return bounds ? bounds.end > readyBy : false;
+  });
+}
+
+/** True while today can still take orders: before the cutoff and with a window left. */
+export function isTodayOrderable(
+  lastOrderTime: string | null | undefined,
+  now: Date = new Date(),
+  slots: readonly string[] = ORDER_TIME_SLOTS
+): boolean {
+  const cutoff = parseLastOrderTime(lastOrderTime);
+  if (cutoff !== null && qatarMinutesOfDay(now) >= cutoff) return false;
+  return availableTimeSlots(qatarTodayKey(now), now, slots).length > 0;
+}
+
+/** Active order days with today removed once the cutoff time or last window passes. */
+export function orderableDayKeys(
+  activeOrderDays: number[],
+  lastOrderTime: string | null | undefined,
+  now: Date = new Date()
+): string[] {
+  const keys = activeOrderDayKeys(activeOrderDays, now);
+  if (isTodayOrderable(lastOrderTime, now)) return keys;
+  const today = qatarTodayKey(now);
+  return keys.filter((key) => key !== today);
+}
+
+/** Why a day/window cannot be ordered right now, or null when it can. */
+export function orderTimingError(
+  fulfillmentDate: string,
+  windowLabel: string | null | undefined,
+  lastOrderTime: string | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (fulfillmentDate !== qatarTodayKey(now)) return null;
+  if (!isTodayOrderable(lastOrderTime, now)) {
+    return "We've stopped taking orders for today. Pick another day.";
+  }
+  const bounds = slotBounds(windowLabel || "");
+  if (bounds) {
+    const readyBy = qatarMinutesOfDay(now) + ORDER_PREP_MINUTES;
+    if (bounds.end <= readyBy) {
+      return "That time window has passed. Pick a later window or another day.";
+    }
+  }
+  return null;
 }
 
 export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];
@@ -110,6 +224,7 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
     activeOrderDays: Array.isArray(input?.activeOrderDays)
       ? normalizeActiveOrderDays(input.activeOrderDays)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],
+    lastOrderTime: normalizeLastOrderTime(input?.lastOrderTime),
   };
 }
 

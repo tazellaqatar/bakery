@@ -5,17 +5,19 @@ import { useEffect, useMemo, useState } from "react";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   REWARD_THRESHOLD,
-  activeOrderDayKeys,
+  ORDER_TIME_SLOTS,
   availableFlavors,
+  availableTimeSlots,
   boxPriceFrom,
+  daysBetweenKeys,
   formatBoxPrice,
   formatLabelFrom,
   formatQarCents,
   makeOrderCode,
-  normalizeActiveOrderDays,
   normalizeBoxItem,
   normalizeDeliveryFeeCents,
   orderTotalCents,
+  orderableDayKeys,
   pointsFor,
   puddingByIdFrom,
   qatarDayLabel,
@@ -32,8 +34,6 @@ import { useMenu } from "@/lib/menu";
 import { useBoxStore, useKitchenStore, useSessionStore } from "@/lib/store";
 import { MapPinPicker } from "@/components/map-pin-picker";
 
-const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
-
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
   return `box-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
@@ -44,15 +44,16 @@ function redirectToPayment(url: string): void {
   window.location.assign(url);
 }
 
-function buildDayOptions(activeOrderDays: number[], now: Date): Array<{ key: string; label: string }> {
-  const offsets = normalizeActiveOrderDays(activeOrderDays);
-  const keys = activeOrderDayKeys(offsets, now);
-  if (!keys.length) {
-    return [{ key: qatarTodayKey(now), label: qatarOffsetLabel(0, now) }];
-  }
-  return keys.map((key, index) => ({
+/** Active days minus today once the last-order time or last window has passed. */
+function buildDayOptions(
+  activeOrderDays: number[],
+  lastOrderTime: string,
+  now: Date
+): Array<{ key: string; label: string }> {
+  const today = qatarTodayKey(now);
+  return orderableDayKeys(activeOrderDays, lastOrderTime, now).map((key) => ({
     key,
-    label: qatarOffsetLabel(offsets[index] ?? index, now),
+    label: qatarOffsetLabel(daysBetweenKeys(today, key), now),
   }));
 }
 
@@ -80,8 +81,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
 
   const [dayReference] = useState(() => new Date());
   const dayOptions = useMemo(
-    () => buildDayOptions(menu.activeOrderDays, dayReference),
-    [menu.activeOrderDays, dayReference]
+    () => buildDayOptions(menu.activeOrderDays, menu.lastOrderTime, dayReference),
+    [menu.activeOrderDays, menu.lastOrderTime, dayReference]
   );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
@@ -93,7 +94,11 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     : dayOptions[0]?.key ?? qatarTodayKey();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const [placedOrder, setPlacedOrder] = useState<BoxOrder | null>(null);
-  const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
+  const [selectedWindow, setSelectedWindow] = useState<string>(ORDER_TIME_SLOTS[1]);
+  const availableSlots = availableTimeSlots(fulfillmentDate, dayReference, ORDER_TIME_SLOTS);
+  const timeWindow = availableSlots.includes(selectedWindow)
+    ? selectedWindow
+    : availableSlots[0] ?? "";
   const savedAddress = customer?.addresses?.[0];
   const [street, setStreet] = useState(savedAddress?.street ?? "");
   const [suburb, setSuburb] = useState(savedAddress?.city ?? "");
@@ -151,6 +156,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     event.preventDefault();
 
     if (step === 1) {
+      if (!dayOptions.length || !timeWindow) {
+        setError("No more order times today. Please check back tomorrow or pick another day.");
+        return;
+      }
       if (fulfillment === "delivery" && (!street.trim() || !suburb.trim())) {
         setError("Add your street and house number/zone so we know where we're heading.");
         return;
@@ -489,50 +498,62 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
 
                   <div>
                     <p className="micro text-ink/45">Which day?</p>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {dayOptions.map((option) => {
-                        const active = fulfillmentDate === option.key;
-                        return (
-                          <button
-                            key={option.key}
-                            type="button"
-                            onClick={() => setSelectedDate(option.key)}
-                            aria-pressed={active}
-                            className={`rounded-full px-4 py-2 text-sm font-bold transition-all duration-150 ${
-                              active
-                                ? "bg-raspberry text-ink shadow-sm"
-                                : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
-                            }`}
-                          >
-                            {option.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {dayOptions.length ? (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {dayOptions.map((option) => {
+                          const active = fulfillmentDate === option.key;
+                          return (
+                            <button
+                              key={option.key}
+                              type="button"
+                              onClick={() => setSelectedDate(option.key)}
+                              aria-pressed={active}
+                              className={`rounded-full px-4 py-2 text-sm font-bold transition-all duration-150 ${
+                                active
+                                  ? "bg-raspberry text-ink shadow-sm"
+                                  : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
+                              }`}
+                            >
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="mt-2.5 rounded-2xl bg-paper px-4 py-3 text-sm font-semibold text-ink-soft ring-1 ring-ink/5">
+                        We&apos;ve stopped taking orders for today. Check back tomorrow.
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <p className="micro text-ink/45">Time window</p>
-                    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {WINDOWS.map((option) => {
-                        const active = timeWindow === option;
-                        return (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => setTimeWindow(option)}
-                            aria-pressed={active}
-                            className={`rounded-full px-2 py-2.5 text-xs font-bold transition-all duration-150 ${
-                              active
-                                ? "bg-ink text-cream"
-                                : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
-                            }`}
-                          >
-                            {option}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {availableSlots.length ? (
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {availableSlots.map((option) => {
+                          const active = timeWindow === option;
+                          return (
+                            <button
+                              key={option}
+                              type="button"
+                              onClick={() => setSelectedWindow(option)}
+                              aria-pressed={active}
+                              className={`rounded-full px-2 py-2.5 text-xs font-bold transition-all duration-150 ${
+                                active
+                                  ? "bg-ink text-cream"
+                                  : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
+                              }`}
+                            >
+                              {option}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="mt-2.5 rounded-2xl bg-paper px-4 py-3 text-sm font-semibold text-ink-soft ring-1 ring-ink/5">
+                        No time windows left today. Pick another day.
+                      </p>
+                    )}
                   </div>
 
                   {fulfillment === "delivery" ? (

@@ -265,6 +265,8 @@ export interface StoreSettings {
   deliveryFeeCents: number;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) customers may order for. */
   activeOrderDays: number[];
+  /** "HH:mm" in Doha: no more orders for today after this time. */
+  lastOrderTime: string;
   /** Only returned to signed-in kitchen sessions. */
   kitchenPasscode?: string;
   shopName: string;
