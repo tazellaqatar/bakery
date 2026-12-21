@@ -85,21 +85,38 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     const refresh = async () => {
-      const ids = ordersRef.current
-        .filter((order) => order.origin === "customer")
-        .map((order) => order.id);
-      if (!ids.length) return;
-      const updates = await pullOrderStatuses(ids);
-      if (cancelled || !updates?.length) return;
+      const customerOrders = ordersRef.current.filter(
+        (order) => order.origin === "customer"
+      );
+      if (!customerOrders.length) return;
+      const updates = await pullOrderStatuses(customerOrders.map((order) => order.id));
+      if (cancelled || !updates) return;
+
+      // Heal boxes that never reached the kitchen (a dropped request, a
+      // redeploy in the middle of checkout): send them again until the
+      // server knows them. The API ignores duplicates by order id.
+      for (const order of customerOrders) {
+        if (!updates.some((update) => update.id === order.id)) syncOrder(order);
+      }
+
+      if (!updates.length) return;
       setOrders((current) =>
         current.map((order) => {
           const update = updates.find((entry) => entry.id === order.id);
           if (!update) return order;
           const status = asBoardStatus(update.status) ?? order.status;
           const paymentStatus = asPaymentStatus(update.paymentStatus) ?? order.paymentStatus;
-          if (status === order.status && paymentStatus === order.paymentStatus) return order;
+          const code = update.code || order.code;
+          if (
+            status === order.status &&
+            paymentStatus === order.paymentStatus &&
+            code === order.code
+          ) {
+            return order;
+          }
           return {
             ...order,
+            code,
             status,
             paymentStatus,
             updatedAt: update.updatedAt ?? order.updatedAt,

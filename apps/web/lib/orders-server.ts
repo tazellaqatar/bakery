@@ -2,6 +2,7 @@ import {
   boxPriceFrom,
   isFlavorId,
   isProductFormat,
+  makeOrderCode,
   normalizeBoxSlots,
   qatarDayLabel,
   resolveFulfillmentDateKey,
@@ -203,14 +204,17 @@ export async function createOrderRecord(
     payment_url: paymentUrl,
   };
 
-  const { error } = await supabase.from("orders").insert(row);
-  if (error) {
-    if (error.code === "23505") {
-      const existing = await getOrderById(supabase, id);
-      if (existing) return { ok: true, order: existing, duplicate: true };
-      return { ok: false, status: 409, error: "That order code is already in use. Please try again." };
-    }
-    return { ok: false, status: 500, error: error.message };
+  let insertError = (await supabase.from("orders").insert(row)).error;
+  // A random order code can collide with an older box. Keep the order but
+  // give it a fresh code instead of dropping it.
+  for (let attempt = 0; insertError?.code === "23505" && attempt < 5; attempt++) {
+    const existing = await getOrderById(supabase, id);
+    if (existing) return { ok: true, order: existing, duplicate: true };
+    row.code = makeOrderCode();
+    insertError = (await supabase.from("orders").insert(row)).error;
+  }
+  if (insertError) {
+    return { ok: false, status: 500, error: insertError.message };
   }
 
   const items = itemRowsFor({ id, slots });
