@@ -134,6 +134,20 @@ export function qatarMinutesOfDay(value: Date | string | number = new Date()): n
   return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
 }
 
+/**
+ * Qatar mobile numbers are +974 followed by 8 digits starting 3, 5, 6 or 7.
+ * Accepts "+974 5555 1234", "00974...", "974..." or the bare 8 digits and
+ * returns "+974 5555 1234"; null when it is not a Qatar mobile number.
+ */
+export function normalizeQatarPhone(value: string): string | null {
+  const digits = (value || "").replace(/\D/g, "");
+  let local = digits;
+  if (local.startsWith("00974")) local = local.slice(5);
+  else if (local.startsWith("974")) local = local.slice(3);
+  if (!/^[3567]\d{7}$/.test(local)) return null;
+  return `+974 ${local.slice(0, 4)} ${local.slice(4)}`;
+}
+
 /** Milliseconds at Doha midnight for the day containing `value`. */
 export function qatarStartOfDay(value: Date | string | number = new Date()): Date {
   const shifted = new Date(toDate(value).getTime() + QATAR_OFFSET_MS);

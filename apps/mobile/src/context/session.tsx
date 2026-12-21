@@ -9,18 +9,26 @@ import {
   type ReactNode,
 } from "react";
 import type { Customer, DeliveryAddress } from "@bakery/shared";
-import { pullCustomer, syncAddress, syncAvatar, syncCustomer, syncPoints } from "@/lib/sync";
+import { WEB_API_BASE } from "@/lib/config";
+import { pullCustomer, syncAddress, syncAvatar, syncPoints } from "@/lib/sync";
 
-export interface SignUpInput {
-  name: string;
+export type AuthMode = "signin" | "signup";
+
+export interface VerifyCodeInput {
   email: string;
-  phone: string;
-  /** Optional at sign-up; can be added later from the account page or checkout. */
-  address?: DeliveryAddress;
+  token: string;
+  mode: AuthMode;
+  name?: string;
+  phone?: string;
+}
+
+interface AuthResponse {
+  ok?: boolean;
+  error?: string;
+  customer?: Customer;
 }
 
 const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
-const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 /** The demo profile older builds shipped with - never restored. */
 const LEGACY_DEMO_EMAIL = "maya@example.com";
 
@@ -33,14 +41,34 @@ function mergeProfile(saved: Customer, local?: Customer | null): Customer {
   };
 }
 
+/** Calls the OTP endpoints on the web API and never throws. */
+async function postAuth(path: string, body: unknown): Promise<AuthResponse> {
+  try {
+    const response = await fetch(`${WEB_API_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await response.json().catch(() => null)) as AuthResponse | null;
+    if (!response.ok || !data?.ok) {
+      return { ok: false, error: data?.error || "Something went wrong. Please try again." };
+    }
+    return data;
+  } catch {
+    return {
+      ok: false,
+      error: "Couldn't reach the kitchen server. Check your connection and try again.",
+    };
+  }
+}
 
 interface SessionContextValue {
   ready: boolean;
   customer: Customer | null;
-  /** Resolves to an error message, or null when signed in. */
-  signIn: (email: string) => Promise<string | null>;
-  /** Resolves to an error message, or null when the account was created. */
-  signUp: (input: SignUpInput) => Promise<string | null>;
+  /** Emails a 6-digit code. Resolves to an error message, or null when sent. */
+  requestCode: (email: string, mode: AuthMode) => Promise<string | null>;
+  /** Checks the code, then signs in or creates the profile. */
+  verifyCode: (input: VerifyCodeInput) => Promise<string | null>;
   signOut: () => void;
   addPoints: (points: number) => void;
   addAddress: (address: DeliveryAddress) => void;
@@ -50,7 +78,6 @@ interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [accounts, setAccounts] = useState<Record<string, Customer>>({});
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -61,30 +88,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (cancelled || !raw) return;
         try {
-          const parsed = JSON.parse(raw) as {
-            accounts?: Record<string, Customer>;
-            customer?: Customer | null;
-          };
-          if (parsed.accounts && typeof parsed.accounts === "object") {
-            const restored = { ...parsed.accounts };
-            // The old demo member is not a real account.
-            delete restored[LEGACY_DEMO_EMAIL];
-            setAccounts((current) => ({ ...current, ...restored }));
-          }
-          if (parsed.customer && parsed.customer.email !== LEGACY_DEMO_EMAIL) {
-            setCustomer(parsed.customer);
-            const email = parsed.customer.email;
-            void pullCustomer(email).then((saved) => {
-              if (!saved) return;
-              setCustomer((current) =>
-                current && current.email === email ? mergeProfile(saved, current) : current
-              );
-              setAccounts((current) => ({
-                ...current,
-                [email]: mergeProfile(saved, current[email] ?? parsed.customer),
-              }));
-            });
-          }
+          const parsed = JSON.parse(raw) as { customer?: Customer | null };
+          const restored = parsed.customer;
+          if (!restored || restored.email === LEGACY_DEMO_EMAIL) return;
+          setCustomer(restored);
+          void pullCustomer(restored.email).then((saved) => {
+            if (!saved) return;
+            setCustomer((current) =>
+              current && current.email === restored.email
+                ? mergeProfile(saved, current)
+                : current
+            );
+          });
         } catch {
           // Corrupt data: start signed out.
         }
@@ -99,79 +114,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ accounts, customer })).catch(() => {});
-  }, [accounts, customer, ready]);
+    AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer })).catch(() => {});
+  }, [customer, ready]);
 
-  const signIn = useCallback(
-    async (email: string): Promise<string | null> => {
-      const normalized = email.trim().toLowerCase();
-      if (!EMAIL_PATTERN.test(normalized)) return "Enter a valid email address.";
-      const existing = accounts[normalized];
-      if (existing) {
-        setCustomer(existing);
-        void pullCustomer(normalized).then((saved) => {
-          if (!saved) return;
-          setAccounts((current) => ({
-            ...current,
-            [normalized]: mergeProfile(saved, current[normalized] ?? existing),
-          }));
-          setCustomer((current) =>
-            current?.email === normalized ? mergeProfile(saved, current) : current
-          );
-        });
-        return null;
-      }
-      // No copy on this phone - look the profile up before saying no.
-      const saved = await pullCustomer(normalized);
-      if (!saved) return "No account found for that email. Create one first.";
-      const profile = mergeProfile(saved, null);
-      setAccounts((current) => ({ ...current, [normalized]: profile }));
-      setCustomer(profile);
-      return null;
-    },
-    [accounts]
-  );
+  const requestCode = useCallback(async (email: string, mode: AuthMode) => {
+    const data = await postAuth("/api/auth/otp", { email, mode });
+    return data.ok ? null : data.error ?? "Could not send the code.";
+  }, []);
 
-  const signUp = useCallback(
-    async (input: SignUpInput): Promise<string | null> => {
-      const normalized = input.email.trim().toLowerCase();
-      const name = input.name.trim();
-      const phone = input.phone.trim();
-      if (!name) return "Enter your name.";
-      if (!EMAIL_PATTERN.test(normalized)) return "Enter a valid email address.";
-      if (phone.replace(/\D/g, "").length < 7) {
-        return "Enter a phone number we can reach you on.";
-      }
-      if (accounts[normalized]) {
-        return "An account with this email already exists. Sign in instead.";
-      }
-      // Don't overwrite a profile that already exists on another device.
-      const existing = await pullCustomer(normalized);
-      if (existing) return "An account with this email already exists. Sign in instead.";
-      const next: Customer = {
-        name,
-        email: normalized,
-        phone,
-        points: 0,
-        joinedAt: new Date().toISOString(),
-        addresses: input.address ? [input.address] : undefined,
-      };
-      setAccounts((current) => ({ ...current, [normalized]: next }));
-      setCustomer(next);
-      void syncCustomer(next).then((saved) => {
-        if (!saved) return;
-        setAccounts((current) => ({
-          ...current,
-          [normalized]: mergeProfile(saved, current[normalized] ?? next),
-        }));
-        setCustomer((current) =>
-          current?.email === normalized ? mergeProfile(saved, current) : current
-        );
-      });
-      return null;
-    },
-    [accounts]
-  );
+  const verifyCode = useCallback(async (input: VerifyCodeInput) => {
+    const data = await postAuth("/api/auth/verify", input);
+    if (!data.ok || !data.customer) {
+      return data.error ?? "Could not verify that code.";
+    }
+    setCustomer(data.customer);
+    return null;
+  }, []);
 
   const signOut = useCallback(() => setCustomer(null), []);
 
@@ -180,7 +138,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!customer) return;
       const next = { ...customer, points: Math.max(0, customer.points + points) };
       setCustomer(next);
-      setAccounts((current) => ({ ...current, [next.email]: next }));
       if (next.id) syncPoints(next.id, next.points);
     },
     [customer]
@@ -194,7 +151,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else addresses.push(address);
       const next = { ...customer, addresses };
       setCustomer(next);
-      setAccounts((current) => ({ ...current, [next.email]: next }));
       if (next.id) syncAddress(next.id, address);
     },
     [customer]
@@ -205,15 +161,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!customer) return;
       const next = { ...customer, avatar };
       setCustomer(next);
-      setAccounts((current) => ({ ...current, [next.email]: next }));
       if (next.id) syncAvatar(next.id, avatar);
     },
     [customer]
   );
 
   const value = useMemo(
-    () => ({ ready, customer, signIn, signUp, signOut, addPoints, addAddress, setAvatar }),
-    [ready, customer, signIn, signUp, signOut, addPoints, addAddress, setAvatar]
+    () => ({ ready, customer, requestCode, verifyCode, signOut, addPoints, addAddress, setAvatar }),
+    [ready, customer, requestCode, verifyCode, signOut, addPoints, addAddress, setAvatar]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

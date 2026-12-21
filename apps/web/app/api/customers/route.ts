@@ -1,34 +1,10 @@
 import { NextResponse } from "next/server";
-import type { Customer, DeliveryAddress, Tables } from "@bakery/shared";
+import type { Customer, DeliveryAddress } from "@bakery/shared";
+import {
+  toCustomer,
+  type CustomerWithAddresses,
+} from "@/lib/customer-profile";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-
-type CustomerRow = Tables<"customers">;
-type AddressRow = Tables<"customer_addresses">;
-type CustomerWithAddresses = CustomerRow & { customer_addresses: AddressRow[] | null };
-
-function toCustomer(row: CustomerWithAddresses): Customer {
-  const addresses: DeliveryAddress[] = [...(row.customer_addresses ?? [])]
-    .sort((a, b) => Number(b.is_default) - Number(a.is_default))
-    .map((address) => ({
-      label: address.label,
-      street: address.street,
-      city: address.city,
-      zip: address.zip ?? "",
-      instructions: address.instructions ?? undefined,
-      lat: address.lat ?? undefined,
-      lng: address.lng ?? undefined,
-    }));
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    phone: row.phone ?? undefined,
-    points: row.points,
-    joinedAt: row.joined_at,
-    addresses,
-    avatar: row.avatar ?? undefined,
-  };
-}
 
 const AVATAR_MAX_LENGTH = 32;
 

@@ -17,6 +17,7 @@ import {
   isShipdayDelivered,
   loyaltyTier,
   normalizeBoxSlots,
+  normalizeQatarPhone,
   orderTotalCents,
   puddingByIdFrom,
   type BoardStatus,
@@ -107,12 +108,19 @@ function HistoryCard({ order }: { order: BoxOrder }) {
 export default function AccountScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ mode?: string }>();
-  const { ready, customer, signIn, signUp, signOut, addAddress } = useSession();
+  const { ready, customer, requestCode, verifyCode, signOut, addAddress } = useSession();
   const { myOrders } = useOrders();
 
   const [email, setEmail] = useState("");
-  const [signingIn, setSigningIn] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [pending, setPending] = useState<{
+    email: string;
+    mode: "signin" | "signup";
+    name?: string;
+    phone?: string;
+  } | null>(null);
+  const [otp, setOtp] = useState("");
 
   const [suName, setSuName] = useState("");
   const [suEmail, setSuEmail] = useState("");
@@ -137,23 +145,87 @@ export default function AccountScreen() {
 
   const handleSignUp = async () => {
     setFormError(null);
-    setCreating(true);
+    if (!suName.trim()) {
+      setFormError("Enter your name.");
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(suEmail.trim())) {
+      setFormError("Enter a valid email address.");
+      return;
+    }
+    const phone = normalizeQatarPhone(suPhone);
+    if (!phone) {
+      setFormError("Enter a Qatar mobile number like +974 5555 1234.");
+      return;
+    }
+    setSending(true);
     try {
-      const err = await signUp({ name: suName, email: suEmail, phone: suPhone });
-      if (err) setFormError(err);
+      const normalized = suEmail.trim().toLowerCase();
+      const err = await requestCode(normalized, "signup");
+      if (err) {
+        setFormError(err);
+        return;
+      }
+      setPending({ email: normalized, mode: "signup", name: suName.trim(), phone });
+      setOtp("");
     } finally {
-      setCreating(false);
+      setSending(false);
     }
   };
 
   const handleSignIn = async () => {
     setFormError(null);
-    setSigningIn(true);
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setFormError("Enter a valid email address.");
+      return;
+    }
+    setSending(true);
     try {
-      const err = await signIn(email);
+      const normalized = email.trim().toLowerCase();
+      const err = await requestCode(normalized, "signin");
+      if (err) {
+        setFormError(err);
+        return;
+      }
+      setPending({ email: normalized, mode: "signin" });
+      setOtp("");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pending) return;
+    setFormError(null);
+    setSending(true);
+    try {
+      const err = await requestCode(pending.email, pending.mode);
       if (err) setFormError(err);
     } finally {
-      setSigningIn(false);
+      setSending(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    if (!pending) return;
+    setFormError(null);
+    setVerifying(true);
+    try {
+      const err = await verifyCode({
+        email: pending.email,
+        token: otp,
+        mode: pending.mode,
+        name: pending.name,
+        phone: pending.phone,
+      });
+      if (err) {
+        setFormError(err);
+        return;
+      }
+      setPending(null);
+      setOtp("");
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -206,63 +278,108 @@ export default function AccountScreen() {
 
           <Reveal delay={70}>
             <View style={styles.signInCard}>
-              <View style={styles.modeRow}>
-                <Pressable onPress={() => setMode("signup")} style={[styles.modeChip, mode === "signup" && styles.modeChipActive]}>
-                  <Text style={[styles.modeChipText, mode === "signup" && styles.modeChipTextActive]}>Create account</Text>
-                </Pressable>
-                <Pressable onPress={() => setMode("signin")} style={[styles.modeChip, mode === "signin" && styles.modeChipActive]}>
-                  <Text style={[styles.modeChipText, mode === "signin" && styles.modeChipTextActive]}>Sign in</Text>
-                </Pressable>
-              </View>
-
-              {mode === "signup" ? (
+              {pending ? (
                 <>
-                  <Text style={styles.signInTitle}>Create your profile.</Text>
+                  <Text style={styles.signInTitle}>Check your email.</Text>
                   <Text style={styles.signInBody}>
-                    Three details and you can order. You can add an address after.
+                    We sent a 6-digit code to{" "}
+                    <Text style={{ fontFamily: Fonts.sansBold }}>{pending.email}</Text>. It may take
+                    a minute to arrive.
                   </Text>
-                  <Text style={styles.fieldLabel}>Name</Text>
-                  <TextInput value={suName} onChangeText={setSuName} placeholder="Your name" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
-                  <Text style={styles.fieldLabel}>Email</Text>
-                  <TextInput value={suEmail} onChangeText={setSuEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
-                  <Text style={styles.fieldLabel}>Phone</Text>
-                  <TextInput value={suPhone} onChangeText={setSuPhone} placeholder="+974 ..." placeholderTextColor={Colors.inkFaint} style={styles.input} keyboardType="phone-pad" />
-
+                  <Text style={styles.fieldLabel}>6-digit code</Text>
+                  <TextInput
+                    value={otp}
+                    onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                    placeholderTextColor={Colors.inkFaint}
+                    style={styles.input}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    textContentType="oneTimeCode"
+                  />
                   {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
                   <PillButton
-                    label={creating ? "Creating..." : "Create account"}
-                    disabled={creating || !suName.trim() || !suEmail.trim() || !suPhone.trim()}
-                    onPress={() => void handleSignUp()}
+                    label={verifying ? "Checking..." : "Verify & continue"}
+                    disabled={verifying || otp.length !== 6}
+                    onPress={() => void handleVerify()}
                     style={{ marginTop: 14 }}
                   />
+                  <View style={styles.codeActions}>
+                    <Pressable disabled={sending} onPress={() => void handleResend()}>
+                      <Text style={styles.linkText}>{sending ? "Sending..." : "Resend code"}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setPending(null);
+                        setOtp("");
+                        setFormError(null);
+                      }}
+                    >
+                      <Text style={styles.linkText}>Use a different email</Text>
+                    </Pressable>
+                  </View>
                 </>
               ) : (
                 <>
-                  <Text style={styles.signInTitle}>Welcome back.</Text>
-                  <Text style={styles.signInBody}>Sign in with the email you signed up with.</Text>
-                  <Text style={styles.fieldLabel}>Email</Text>
-                  <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
-                  {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-                  <PillButton
-                    label={signingIn ? "Signing in..." : "Sign in"}
-                    disabled={signingIn || !email.trim()}
-                    onPress={() => void handleSignIn()}
-                    style={{ marginTop: 14 }}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      setFormError(null);
-                      setMode("signup");
-                    }}
-                    style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}
-                  >
-                    <Text style={styles.demoButtonText}>New here? Create an account</Text>
-                  </Pressable>
+                  <View style={styles.modeRow}>
+                    <Pressable onPress={() => setMode("signup")} style={[styles.modeChip, mode === "signup" && styles.modeChipActive]}>
+                      <Text style={[styles.modeChipText, mode === "signup" && styles.modeChipTextActive]}>Create account</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setMode("signin")} style={[styles.modeChip, mode === "signin" && styles.modeChipActive]}>
+                      <Text style={[styles.modeChipText, mode === "signin" && styles.modeChipTextActive]}>Sign in</Text>
+                    </Pressable>
+                  </View>
+
+                  {mode === "signup" ? (
+                    <>
+                      <Text style={styles.signInTitle}>Create your profile.</Text>
+                      <Text style={styles.signInBody}>
+                        We&apos;ll email you a code to confirm it&apos;s you. You can add an address after.
+                      </Text>
+                      <Text style={styles.fieldLabel}>Name</Text>
+                      <TextInput value={suName} onChangeText={setSuName} placeholder="Your name" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
+                      <Text style={styles.fieldLabel}>Email</Text>
+                      <TextInput value={suEmail} onChangeText={setSuEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
+                      <Text style={styles.fieldLabel}>Phone</Text>
+                      <TextInput value={suPhone} onChangeText={setSuPhone} placeholder="+974 5555 1234" placeholderTextColor={Colors.inkFaint} style={styles.input} keyboardType="phone-pad" />
+
+                      {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+                      <PillButton
+                        label={sending ? "Sending code..." : "Create account"}
+                        disabled={sending || !suName.trim() || !suEmail.trim() || !suPhone.trim()}
+                        onPress={() => void handleSignUp()}
+                        style={{ marginTop: 14 }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.signInTitle}>Welcome back.</Text>
+                      <Text style={styles.signInBody}>We&apos;ll email you a code to sign in.</Text>
+                      <Text style={styles.fieldLabel}>Email</Text>
+                      <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
+                      {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+                      <PillButton
+                        label={sending ? "Sending code..." : "Sign in"}
+                        disabled={sending || !email.trim()}
+                        onPress={() => void handleSignIn()}
+                        style={{ marginTop: 14 }}
+                      />
+                      <Pressable
+                        onPress={() => {
+                          setFormError(null);
+                          setMode("signup");
+                        }}
+                        style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}
+                      >
+                        <Text style={styles.demoButtonText}>New here? Create an account</Text>
+                      </Pressable>
+                    </>
+                  )}
+                  <Text style={styles.finePrint}>
+                    Your profile is linked to your email, so it follows you between devices.
+                  </Text>
                 </>
               )}
-              <Text style={styles.finePrint}>
-                Your profile is linked to your email, so it follows you between devices.
-              </Text>
             </View>
           </Reveal>
         </ScrollView>
@@ -460,6 +577,8 @@ const styles = StyleSheet.create({
   errorText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.danger, marginTop: 10 },
   demoButton: { marginTop: 10, height: 44, borderRadius: Radius.pill, borderWidth: 1.5, borderColor: Colors.ink, alignItems: "center", justifyContent: "center" },
   demoButtonText: { fontFamily: Fonts.sansSemi, fontSize: 13, color: Colors.ink },
+  codeActions: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 },
+  linkText: { fontFamily: Fonts.sansSemi, fontSize: 12.5, color: Colors.ink, textDecorationLine: "underline" },
   demoNote: { fontFamily: Fonts.sansSemi, fontSize: 11, color: Colors.inkSoft, textAlign: "center", marginTop: 8 },
   finePrint: { fontFamily: Fonts.sans, fontSize: 10.5, lineHeight: 15, color: Colors.inkFaint, textAlign: "center", marginTop: 10 },
   memberHero: { backgroundColor: Colors.pink, borderRadius: 34, padding: 18, overflow: "hidden" },
