@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { Customer, DeliveryAddress } from "@bakery/shared";
+import { normalizeQatarPhone, type Customer, type DeliveryAddress } from "@bakery/shared";
 import {
   toCustomer,
   type CustomerWithAddresses,
@@ -79,6 +79,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Name and email are required." }, { status: 400 });
   }
 
+  const phone = customer.phone ? normalizeQatarPhone(customer.phone) : null;
+  if (customer.phone && !phone) {
+    return NextResponse.json(
+      { ok: false, error: "Enter a Qatar mobile number like +974 5555 1234." },
+      { status: 400 }
+    );
+  }
+
   const avatar = cleanAvatar(customer.avatar);
   const { data, error } = await supabase
     .from("customers")
@@ -86,7 +94,7 @@ export async function POST(request: Request) {
       {
         name: customer.name.trim(),
         email,
-        phone: customer.phone ?? null,
+        phone,
         points: customer.points ?? 0,
         joined_at: customer.joinedAt || new Date().toISOString(),
         // Only touch the avatar when one is sent, so profile upserts keep it.
@@ -97,6 +105,12 @@ export async function POST(request: Request) {
     .select("*")
     .single();
   if (error || !data) {
+    if (error?.code === "23505") {
+      return NextResponse.json(
+        { ok: false, error: "That phone number is already linked to another account." },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ ok: false, error: error?.message ?? "Could not save customer." }, { status: 500 });
   }
 

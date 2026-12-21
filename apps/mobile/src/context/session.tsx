@@ -66,7 +66,7 @@ interface SessionContextValue {
   ready: boolean;
   customer: Customer | null;
   /** Emails a 6-digit code. Resolves to an error message, or null when sent. */
-  requestCode: (email: string, mode: AuthMode) => Promise<string | null>;
+  requestCode: (email: string, mode: AuthMode, phone?: string) => Promise<string | null>;
   /** Checks the code, then signs in or creates the profile. */
   verifyCode: (input: VerifyCodeInput) => Promise<string | null>;
   signOut: () => void;
@@ -117,8 +117,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer })).catch(() => {});
   }, [customer, ready]);
 
-  const requestCode = useCallback(async (email: string, mode: AuthMode) => {
-    const data = await postAuth("/api/auth/otp", { email, mode });
+  const requestCode = useCallback(async (email: string, mode: AuthMode, phone?: string) => {
+    const data = await postAuth("/api/auth/otp", { email, mode, phone });
     return data.ok ? null : data.error ?? "Could not send the code.";
   }, []);
 

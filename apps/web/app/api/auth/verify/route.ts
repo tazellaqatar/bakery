@@ -74,6 +74,17 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const { data: phoneOwner } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("phone", phone)
+    .maybeSingle();
+  if (phoneOwner) {
+    return NextResponse.json(
+      { ok: false, error: "That phone number is already linked to another account." },
+      { status: 409 }
+    );
+  }
 
   const { data: created, error: insertError } = await supabase
     .from("customers")
@@ -81,6 +92,19 @@ export async function POST(request: Request) {
     .select("*, customer_addresses(*)")
     .single();
   if (insertError || !created) {
+    // The unique indexes are the final guard against double accounts.
+    if (insertError?.code === "23505") {
+      const phoneConflict = /phone/i.test(insertError.message);
+      return NextResponse.json(
+        {
+          ok: false,
+          error: phoneConflict
+            ? "That phone number is already linked to another account."
+            : "An account with this email already exists. Sign in instead.",
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { ok: false, error: insertError?.message ?? "Could not create your profile." },
       { status: 500 }

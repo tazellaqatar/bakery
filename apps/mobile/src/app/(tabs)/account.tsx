@@ -161,7 +161,7 @@ export default function AccountScreen() {
     setSending(true);
     try {
       const normalized = suEmail.trim().toLowerCase();
-      const err = await requestCode(normalized, "signup");
+      const err = await requestCode(normalized, "signup", phone);
       if (err) {
         setFormError(err);
         return;
@@ -199,7 +199,7 @@ export default function AccountScreen() {
     setFormError(null);
     setSending(true);
     try {
-      const err = await requestCode(pending.email, pending.mode);
+      const err = await requestCode(pending.email, pending.mode, pending.phone);
       if (err) setFormError(err);
     } finally {
       setSending(false);

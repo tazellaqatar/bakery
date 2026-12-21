@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeQatarPhone } from "@bakery/shared";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
@@ -9,7 +10,7 @@ const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as
-    | { email?: string; mode?: string }
+    | { email?: string; mode?: string; phone?: string }
     | null;
   const email = (body?.email || "").trim().toLowerCase();
   if (!EMAIL_PATTERN.test(email)) {
@@ -40,6 +41,26 @@ export async function POST(request: Request) {
       { ok: false, error: "An account with this email already exists. Sign in instead." },
       { status: 409 }
     );
+  }
+  if (mode === "signup") {
+    const phone = normalizeQatarPhone(body?.phone || "");
+    if (!phone) {
+      return NextResponse.json(
+        { ok: false, error: "Enter a Qatar mobile number like +974 5555 1234." },
+        { status: 400 }
+      );
+    }
+    const { data: phoneOwner } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("phone", phone)
+      .maybeSingle();
+    if (phoneOwner) {
+      return NextResponse.json(
+        { ok: false, error: "That phone number is already linked to another account." },
+        { status: 409 }
+      );
+    }
   }
 
   const { error } = await supabase.auth.signInWithOtp({
