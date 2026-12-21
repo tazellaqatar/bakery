@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import {
   MAX_ACTIVE_ORDER_DAY_OFFSET,
+  normalizeQatarPhone,
   qatarOffsetLabel,
   type StoreSettings,
 } from "@bakery/shared";
@@ -316,6 +317,11 @@ export function SettingsView({
     ...settings.activeOrderDays,
   ]);
   const [lastOrderTime, setLastOrderTime] = useState(settings.lastOrderTime);
+  const [drivers, setDrivers] = useState<string[]>(() => [...settings.drivers]);
+  const [newDriver, setNewDriver] = useState("");
+  const [autoAssignDriver, setAutoAssignDriver] = useState(settings.autoAssignDriver);
+  const [kitchenWhatsapp, setKitchenWhatsapp] = useState(settings.kitchenWhatsapp);
+  const [savingDrivers, setSavingDrivers] = useState(false);
   const [savingShop, setSavingShop] = useState(false);
 
   const toggleTakingOrders = async () => {
@@ -406,6 +412,36 @@ export function SettingsView({
       notify(errorMessage(caught), "error");
     } finally {
       setSavingShop(false);
+    }
+  };
+
+  /* ------------------------------- Drivers ------------------------------- */
+  const saveDriverSettings = async () => {
+    const whatsapp = kitchenWhatsapp.trim();
+    if (whatsapp && !normalizeQatarPhone(whatsapp)) {
+      notify("Enter a Qatar WhatsApp number like +974 5555 1234.", "error");
+      return;
+    }
+    setSavingDrivers(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ drivers, autoAssignDriver, kitchenWhatsapp: whatsapp }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setDrivers([...response.settings.drivers]);
+      setAutoAssignDriver(response.settings.autoAssignDriver);
+      setKitchenWhatsapp(response.settings.kitchenWhatsapp);
+      notify("Driver settings saved.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setSavingDrivers(false);
     }
   };
 
@@ -795,6 +831,123 @@ export function SettingsView({
             >
               Check pickup pin on map ↗
             </a>
+          </div>
+        </section>
+
+        {/* Drivers & WhatsApp */}
+        <section className="mt-6 rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <p className="micro text-raspberry-ink">Delivery team</p>
+          <h2 className="display mt-1.5 text-2xl text-ink">Drivers &amp; WhatsApp</h2>
+          <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+            Assign drivers to delivery orders and know who should hand in cash. The auto-print
+            button lives on the Orders page.
+          </p>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {drivers.length ? (
+              drivers.map((driver) => (
+                <span
+                  key={driver}
+                  className="inline-flex items-center gap-2 rounded-full bg-cream px-3.5 py-2 text-xs font-bold text-ink ring-1 ring-ink/5"
+                >
+                  {driver}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${driver}`}
+                    onClick={() =>
+                      setDrivers((current) => current.filter((entry) => entry !== driver))
+                    }
+                    className="grid h-4 w-4 place-items-center rounded-full bg-ink/10 text-[10px] text-ink/60 transition-colors hover:bg-ink/20"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))
+            ) : (
+              <p className="text-xs text-ink-soft">No drivers yet - add your first one below.</p>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input
+              className="field max-w-xs"
+              value={newDriver}
+              onChange={(event) => setNewDriver(event.target.value)}
+              placeholder="Driver name"
+              maxLength={60}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                const name = newDriver.trim();
+                if (!name) return;
+                setDrivers((current) => (current.includes(name) ? current : [...current, name]));
+                setNewDriver("");
+              }}
+            />
+            <button
+              type="button"
+              disabled={!newDriver.trim()}
+              onClick={() => {
+                const name = newDriver.trim();
+                if (!name) return;
+                setDrivers((current) => (current.includes(name) ? current : [...current, name]));
+                setNewDriver("");
+              }}
+              className="btn btn-outline btn-sm"
+            >
+              Add driver
+            </button>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoAssignDriver}
+            onClick={() => setAutoAssignDriver((value) => !value)}
+            className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl bg-cream p-3.5 text-left ring-1 ring-ink/5 transition-colors hover:ring-ink/15"
+          >
+            <span>
+              <span className="block text-sm font-bold text-ink">Assign drivers automatically</span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-soft">
+                New delivery orders go to the driver with the fewest active orders.
+              </span>
+            </span>
+            <span
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                autoAssignDriver ? "bg-leaf" : "bg-ink/15"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-cream shadow transition-transform ${
+                  autoAssignDriver ? "translate-x-[22px]" : "translate-x-0.5"
+                }`}
+              />
+            </span>
+          </button>
+
+          <label className="mt-4 block max-w-sm">
+            <span className="micro text-ink/45">Kitchen WhatsApp number</span>
+            <input
+              className="field mt-1.5"
+              value={kitchenWhatsapp}
+              onChange={(event) => setKitchenWhatsapp(event.target.value)}
+              placeholder="+974 5555 1234"
+              inputMode="tel"
+            />
+            <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+              The &quot;Send on WhatsApp&quot; button on an order opens a chat with this number.
+              Leave it empty to use the shop phone.
+            </span>
+          </label>
+
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => void saveDriverSettings()}
+              disabled={savingDrivers}
+              className="btn btn-dark btn-sm"
+            >
+              {savingDrivers ? "Saving..." : "Save driver settings"}
+            </button>
           </div>
         </section>
 

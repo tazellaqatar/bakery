@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { parseLastOrderTime, type StoreSettings } from "@bakery/shared";
+import { normalizeQatarPhone, parseLastOrderTime, type StoreSettings } from "@bakery/shared";
 import { requireAdmin, setAdminCookie } from "@/lib/admin-auth";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings, writeStoreSettings } from "@/lib/store-settings";
@@ -79,6 +79,22 @@ export async function PUT(request: Request) {
       { status: 400 }
     );
   }
+  if (body.drivers !== undefined && !Array.isArray(body.drivers)) {
+    return NextResponse.json(
+      { ok: false, error: "Drivers must be a list of names." },
+      { status: 400 }
+    );
+  }
+  if (
+    body.kitchenWhatsapp !== undefined &&
+    String(body.kitchenWhatsapp).trim() &&
+    !normalizeQatarPhone(String(body.kitchenWhatsapp))
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "Enter a Qatar mobile number like +974 5555 1234." },
+      { status: 400 }
+    );
+  }
 
   try {
     const current = await readStoreSettings();
@@ -87,6 +103,9 @@ export async function PUT(request: Request) {
       deliveryFeeCents: body.deliveryFeeCents,
       activeOrderDays: body.activeOrderDays,
       lastOrderTime: body.lastOrderTime,
+      drivers: body.drivers,
+      autoAssignDriver: body.autoAssignDriver,
+      kitchenWhatsapp: body.kitchenWhatsapp,
       kitchenPasscode: body.kitchenPasscode,
       shopName: body.shopName,
       shopAddress: body.shopAddress,

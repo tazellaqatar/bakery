@@ -401,9 +401,12 @@ export type Database = {
       store_settings: {
         Row: {
           active_order_days: number[]
+          auto_assign_driver: boolean
           delivery_fee_cents: number
+          drivers: string[]
           id: number
           kitchen_passcode: string
+          kitchen_whatsapp: string
           last_order_time: string
           shipday_auto_push: boolean
           shop_address: string
@@ -417,9 +420,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active_order_days?: number[]
+          auto_assign_driver?: boolean
           delivery_fee_cents?: number
+          drivers?: string[]
           id?: number
           kitchen_passcode?: string
+          kitchen_whatsapp?: string
           last_order_time?: string
           shipday_auto_push?: boolean
           shop_address?: string
@@ -432,9 +438,12 @@ export type Database = {
         }
         Update: {
           active_order_days?: number[]
+          auto_assign_driver?: boolean
           delivery_fee_cents?: number
+          drivers?: string[]
           id?: number
           kitchen_passcode?: string
+          kitchen_whatsapp?: string
           last_order_time?: string
           shipday_auto_push?: boolean
           shop_address?: string

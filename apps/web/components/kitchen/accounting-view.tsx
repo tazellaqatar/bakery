@@ -177,10 +177,12 @@ function CashOrderRow({
 
 export function AccountingView({
   orders,
+  drivers: configuredDrivers,
   clock,
   onSetDriver,
 }: {
   orders: BoxOrder[];
+  drivers: string[];
   clock: Date;
   onSetDriver: (orderId: string, driver: string) => Promise<void>;
 }) {
@@ -221,7 +223,7 @@ export function AccountingView({
   })();
 
   const drivers = (() => {
-    const names = new Set<string>();
+    const names = new Set<string>(configuredDrivers);
     for (const order of activeOrders) {
       const name = order.driver?.trim();
       if (name) names.add(name);

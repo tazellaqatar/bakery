@@ -267,6 +267,12 @@ export interface StoreSettings {
   activeOrderDays: number[];
   /** "HH:mm" in Doha: no more orders for today after this time. */
   lastOrderTime: string;
+  /** Driver names the kitchen can assign to delivery orders. */
+  drivers: string[];
+  /** Assign a driver automatically to new delivery orders. */
+  autoAssignDriver: boolean;
+  /** WhatsApp number that receives new order summaries (empty = shop phone). */
+  kitchenWhatsapp: string;
   /** Only returned to signed-in kitchen sessions. */
   kitchenPasscode?: string;
   shopName: string;

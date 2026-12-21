@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import {
@@ -257,15 +258,13 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function printTicket(
+function ticketHtml(
   order: BoxOrder,
   menu: MenuData,
   settings: StoreSettings,
-  items: AggregatedItem[]
-): boolean {
-  const win = window.open("", "_blank", "width=440,height=700");
-  if (!win) return false;
-
+  items: AggregatedItem[],
+  autoPrint: boolean
+): string {
   const dayKey = orderDayKey(order);
   const total = orderTotalCents(order.price, order.deliveryFee ?? 0);
   const payment = `${PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label} · ${
@@ -335,13 +334,56 @@ function printTicket(
   ${order.note ? `<h2>Note</h2><div class="note">${escapeHtml(order.note)}</div>` : ""}
   <hr />
   <p class="meta">${escapeHtml(settings.shopName)} · ${escapeHtml(settings.shopPhone)} · ${escapeHtml(settings.shopAddress)}</p>
-  <script>window.onload = function () { window.focus(); window.print(); };</script>
+  ${autoPrint ? "<script>window.onload = function () { window.focus(); window.print(); };</script>" : ""}
 </body>
 </html>`;
 
+  return html;
+}
+
+/** Opens the ticket in a window (needs a click, pop-ups must be allowed). */
+function printTicket(
+  order: BoxOrder,
+  menu: MenuData,
+  settings: StoreSettings,
+  items: AggregatedItem[]
+): boolean {
+  const win = window.open("", "_blank", "width=440,height=700");
+  if (!win) return false;
   win.document.open();
-  win.document.write(html);
+  win.document.write(ticketHtml(order, menu, settings, items, true));
   win.document.close();
+  return true;
+}
+
+/** Prints through a hidden iframe so the browser allows it without a click. */
+function printTicketSilently(
+  order: BoxOrder,
+  menu: MenuData,
+  settings: StoreSettings,
+  items: AggregatedItem[]
+): boolean {
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    iframe.remove();
+    return false;
+  }
+  doc.open();
+  doc.write(ticketHtml(order, menu, settings, items, false));
+  doc.close();
+  window.setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } catch {
+      // The next new order still gets its own ticket.
+    }
+    window.setTimeout(() => iframe.remove(), 60_000);
+  }, 350);
   return true;
 }
 
@@ -409,6 +451,65 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ------------------------------ Auto print ------------------------------- */
+
+const AUTO_PRINT_KEY = "gotta-love-dough-auto-print";
+const autoPrintListeners = new Set<() => void>();
+
+function subscribeAutoPrint(listener: () => void): () => void {
+  autoPrintListeners.add(listener);
+  return () => {
+    autoPrintListeners.delete(listener);
+  };
+}
+
+function readAutoPrint(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_PRINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeAutoPrint(value: boolean): void {
+  try {
+    window.localStorage.setItem(AUTO_PRINT_KEY, value ? "1" : "0");
+  } catch {
+    // The toggle still works for this page view.
+  }
+  for (const listener of autoPrintListeners) listener();
+}
+
+/* -------------------------------- WhatsApp ------------------------------- */
+
+/** wa.me link with the order summary, to the kitchen number (or the shop). */
+function whatsappOrderUrl(
+  order: BoxOrder,
+  settings: StoreSettings,
+  items: AggregatedItem[]
+): string {
+  const total = orderTotalCents(order.price, order.deliveryFee ?? 0);
+  const lines = [
+    `New order ${order.code} · ${order.size}-box${order.reward ? " + free treat" : ""}`,
+    `${order.name} · ${order.contact}`,
+    `${dayHeading(orderDayKey(order), new Date())} · ${order.window}`,
+    order.fulfillment === "delivery"
+      ? `Delivery: ${order.suburb ? `${order.suburb}, ` : ""}Doha${
+          order.driver ? ` · Driver: ${order.driver}` : ""
+        }`
+      : "Pickup",
+    "",
+    ...items.map((item) => `${item.count}x ${item.label}`),
+    "",
+    order.paymentMethod === "cash"
+      ? `Total: ${formatQarCents(total)} - collect cash`
+      : `Total: ${formatQarCents(total)} - paid online`,
+  ];
+  if (order.note) lines.push(`Note: ${order.note}`);
+  const number = (settings.kitchenWhatsapp || settings.shopPhone).replace(/\D/g, "");
+  return `https://wa.me/${number}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 /* ------------------------------- Small parts ------------------------------ */
@@ -600,6 +701,8 @@ function OrderDrawer({
   onClose,
   onSetStatus,
   onSetPaid,
+  onSetDriver,
+  onWhatsapp,
   onShipday,
   onPrint,
 }: {
@@ -610,6 +713,8 @@ function OrderDrawer({
   onClose: () => void;
   onSetStatus: (status: BoardStatus) => Promise<void>;
   onSetPaid: (paid: boolean) => Promise<void>;
+  onSetDriver: (driver: string) => Promise<void>;
+  onWhatsapp: () => void;
   onShipday: () => Promise<void>;
   onPrint: () => void;
 }) {
@@ -875,6 +980,34 @@ function OrderDrawer({
                 </a>
               </>
             )}
+            {order.fulfillment === "delivery" ? (
+              <label className="mt-4 block">
+                <span className="micro text-ink/45">Driver</span>
+                <select
+                  className="field mt-1.5"
+                  value={order.driver ?? ""}
+                  disabled={pending === "driver"}
+                  onChange={(event) =>
+                    void run("driver", () => onSetDriver(event.target.value))
+                  }
+                >
+                  <option value="">Unassigned</option>
+                  {settings.drivers.map((driver) => (
+                    <option key={driver} value={driver}>
+                      {driver}
+                    </option>
+                  ))}
+                  {order.driver && !settings.drivers.includes(order.driver) ? (
+                    <option value={order.driver}>{order.driver}</option>
+                  ) : null}
+                </select>
+                {settings.drivers.length === 0 ? (
+                  <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+                    Add drivers in Settings to assign them here.
+                  </span>
+                ) : null}
+              </label>
+            ) : null}
           </section>
 
           {/* Box contents */}
@@ -1044,6 +1177,9 @@ function OrderDrawer({
             <button type="button" onClick={onPrint} className="btn btn-outline btn-sm">
               Print ticket
             </button>
+            <button type="button" onClick={onWhatsapp} className="btn btn-green btn-sm">
+              Send on WhatsApp
+            </button>
             {order.status === "handed_over" ? (
               <button
                 type="button"
@@ -1104,6 +1240,7 @@ function OrdersView({
   dayFilter,
   statusFilter,
   search,
+  autoPrint,
   onDayFilter,
   onStatusFilter,
   onSearch,
@@ -1111,6 +1248,7 @@ function OrdersView({
   onAdvance,
   onSimulate,
   onRefresh,
+  onToggleAutoPrint,
 }: {
   orders: BoxOrder[];
   menu: MenuData;
@@ -1120,6 +1258,7 @@ function OrdersView({
   dayFilter: DayFilter;
   statusFilter: StatusFilter;
   search: string;
+  autoPrint: boolean;
   onDayFilter: (value: DayFilter) => void;
   onStatusFilter: (value: StatusFilter) => void;
   onSearch: (value: string) => void;
@@ -1127,6 +1266,7 @@ function OrdersView({
   onAdvance: (order: BoxOrder) => void;
   onSimulate: () => void;
   onRefresh: () => void;
+  onToggleAutoPrint: () => void;
 }) {
   const todayKey = qatarTodayKey(clock);
   const tomorrowKey = addDaysKey(todayKey, 1);
@@ -1222,7 +1362,7 @@ function OrdersView({
             Tap any order to see contact, map, note and payment.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold",
@@ -1238,6 +1378,26 @@ function OrdersView({
             />
             {pollError ? "Offline - retrying" : "Live"}
           </span>
+          <button
+            type="button"
+            aria-pressed={autoPrint}
+            onClick={onToggleAutoPrint}
+            title="Prints a ticket for every new order for today when it lands."
+            className={cx(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors",
+              autoPrint
+                ? "bg-ink text-cream"
+                : "bg-paper text-ink/60 ring-1 ring-ink/10 hover:text-ink"
+            )}
+          >
+            <span
+              className={cx(
+                "h-1.5 w-1.5 rounded-full",
+                autoPrint ? "bg-pink" : "bg-ink/30"
+              )}
+            />
+            Auto-print {autoPrint ? "on" : "off"}
+          </button>
           <button type="button" onClick={onRefresh} className="btn btn-outline btn-sm">
             Refresh
           </button>
@@ -1784,6 +1944,11 @@ export function KitchenBoard() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
 
+  /** Opt-in auto-print, remembered in this browser. */
+  const autoPrint = useSyncExternalStore(subscribeAutoPrint, readAutoPrint, () => false);
+  const autoPrintSeen = useRef<Set<string> | null>(null);
+  const toggleAutoPrint = useCallback(() => writeAutoPrint(!autoPrint), [autoPrint]);
+
   /* ------------------------------ Callbacks ------------------------------ */
 
   const notify = useCallback((message: string, tone: ToastTone = "ok") => {
@@ -1977,6 +2142,29 @@ export function KitchenBoard() {
     };
   }, [auth, mergeOrders, unauthorized]);
 
+  // Opt-in: print a ticket for each new order for today as it lands.
+  useEffect(() => {
+    if (!autoPrint) {
+      autoPrintSeen.current = null;
+      return;
+    }
+    if (!clock || !menu || !settings) return;
+    if (autoPrintSeen.current === null) {
+      // Just turned on (or first load): don't reprint what is already there.
+      autoPrintSeen.current = new Set(orders.map((order) => order.id));
+      return;
+    }
+    if (document.visibilityState === "hidden") return;
+    const todayKey = qatarTodayKey(clock);
+    const seen = autoPrintSeen.current;
+    for (const order of orders) {
+      if (seen.has(order.id)) continue;
+      seen.add(order.id);
+      if (order.status !== "new" || orderDayKey(order) !== todayKey) continue;
+      printTicketSilently(order, menu, settings, aggregateItems(order, menu));
+    }
+  }, [autoPrint, orders, clock, menu, settings]);
+
   /* ------------------------------ Actions -------------------------------- */
 
   const refreshOrders = useCallback(async () => {
@@ -2082,6 +2270,18 @@ export function KitchenBoard() {
       }
     },
     [applyOrder, notify, unauthorized]
+  );
+
+  const sendWhatsapp = useCallback(
+    (order: BoxOrder) => {
+      if (!settings || !menu) return;
+      window.open(
+        whatsappOrderUrl(order, settings, aggregateItems(order, menu)),
+        "_blank",
+        "noopener,noreferrer"
+      );
+    },
+    [settings, menu]
   );
 
   const advanceOrder = useCallback(
@@ -2432,6 +2632,7 @@ export function KitchenBoard() {
               dayFilter={dayFilter}
               statusFilter={statusFilter}
               search={search}
+              autoPrint={autoPrint}
               onDayFilter={setDayFilter}
               onStatusFilter={setStatusFilter}
               onSearch={setSearch}
@@ -2439,6 +2640,7 @@ export function KitchenBoard() {
               onAdvance={(order) => void advanceOrder(order)}
               onSimulate={() => void simulateOrder()}
               onRefresh={() => void refreshOrders()}
+              onToggleAutoPrint={toggleAutoPrint}
             />
           ) : null}
 
@@ -2451,6 +2653,7 @@ export function KitchenBoard() {
           {view === "accounting" ? (
             <AccountingView
               orders={orders}
+              drivers={settings.drivers}
               clock={clock}
               onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
             />
@@ -2478,6 +2681,8 @@ export function KitchenBoard() {
             onClose={closeDrawer}
             onSetStatus={(status) => setStatus(selectedOrder.id, status)}
             onSetPaid={(paid) => setPaid(selectedOrder.id, paid)}
+            onSetDriver={(driver) => setDriver(selectedOrder.id, driver)}
+            onWhatsapp={() => sendWhatsapp(selectedOrder)}
             onShipday={() => sendToShipday(selectedOrder.id)}
             onPrint={() => {
               const ok = printTicket(

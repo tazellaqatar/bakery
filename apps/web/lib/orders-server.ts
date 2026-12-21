@@ -23,6 +23,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@bakery/shared";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { readMenuData } from "@/lib/menu-server";
+import { readStoreSettings } from "@/lib/store-settings";
 
 export type OrderRow = Tables<"orders">;
 type ItemRow = Pick<Tables<"order_items">, "flavor_id" | "format_id" | "slot_index">;
@@ -193,6 +194,28 @@ export async function createOrderRecord(
   const deliveryFee =
     fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
 
+  // Auto-assign the delivery driver with the fewest active orders, if the
+  // kitchen turned that on and has a driver list.
+  let driver: string | null = null;
+  if (fulfillment === "delivery") {
+    const store = await readStoreSettings();
+    if (store.autoAssignDriver && store.drivers.length) {
+      const { data: activeRows } = await supabase
+        .from("orders")
+        .select("driver")
+        .neq("status", "cancelled")
+        .neq("status", "handed_over")
+        .not("driver", "is", null);
+      const load = new Map(store.drivers.map((name) => [name, 0]));
+      for (const row of activeRows ?? []) {
+        if (row.driver && load.has(row.driver)) {
+          load.set(row.driver, (load.get(row.driver) ?? 0) + 1);
+        }
+      }
+      driver = [...load.entries()].sort((a, b) => a[1] - b[1])[0]?.[0] ?? null;
+    }
+  }
+
   const fulfillmentDate = resolveFulfillmentDateKey(
     { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
     now
@@ -258,6 +281,7 @@ export async function createOrderRecord(
     box_size: size,
     price,
     delivery_fee: deliveryFee,
+    driver,
     reward,
     status: "new",
     origin: options.origin,

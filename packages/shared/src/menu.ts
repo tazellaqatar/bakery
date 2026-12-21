@@ -172,6 +172,17 @@ export function orderTimingError(
   return null;
 }
 
+/** Keeps unique, trimmed driver names in the order they were added. */
+export function normalizeDrivers(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const names = new Set<string>();
+  for (const entry of value) {
+    const name = typeof entry === "string" ? entry.trim().slice(0, 60) : "";
+    if (name) names.add(name);
+  }
+  return [...names];
+}
+
 export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];
 
 /** Keeps only valid per-format picture/description entries. */
