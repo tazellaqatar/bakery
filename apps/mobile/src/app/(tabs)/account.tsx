@@ -14,6 +14,7 @@ import {
   LOYALTY_TIERS,
   REWARD_THRESHOLD,
   formatQarCents,
+  isShipdayDelivered,
   loyaltyTier,
   normalizeBoxSlots,
   orderTotalCents,
@@ -43,7 +44,8 @@ const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
 
 function statusLabel(order: BoxOrder): string {
   if (order.status === "handed_over") {
-    return order.fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+    if (order.fulfillment !== "delivery") return "Picked up";
+    return isShipdayDelivered(order.shipdayStatus) ? "Delivered" : "Out for delivery";
   }
   return order.status === "cancelled" ? "Cancelled" : KITCHEN_META[order.status].label;
 }

@@ -17,6 +17,7 @@ import {
   formatBoxPrice,
   formatLabelFrom,
   formatQarCents,
+  isShipdayDelivered,
   normalizeBoxSlots,
   orderTotalCents,
   puddingByIdFrom,
@@ -27,6 +28,7 @@ import {
   qatarShortDate,
   qatarTimeLabel,
   qatarTodayKey,
+  shipdayStatusLabel,
   type BoardStatus,
   type BoxOrder,
   type AnyFlavor,
@@ -504,6 +506,11 @@ function OrderCard({
             >
               {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}
             </span>
+            {order.fulfillment === "delivery" && isShipdayDelivered(order.shipdayStatus) ? (
+              <span className="rounded-full bg-leaf-soft px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap text-leaf">
+                Delivered
+              </span>
+            ) : null}
             {order.origin === "simulated" ? (
               <span className="rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold text-ink/45">
                 Demo
@@ -973,7 +980,7 @@ function OrderDrawer({
                   <p className="micro text-raspberry-ink">Shipday delivery</p>
                   {order.shipdayOrderId ? (
                     <span className="rounded-full bg-leaf-soft px-2.5 py-1 text-[11px] font-extrabold text-leaf">
-                      Sent
+                      {isShipdayDelivered(order.shipdayStatus) ? "Delivered" : "Sent"}
                     </span>
                   ) : order.shipdayError ? (
                     <span className="rounded-full bg-raspberry/20 px-2.5 py-1 text-[11px] font-extrabold text-raspberry-ink">
@@ -990,6 +997,9 @@ function OrderDrawer({
                   <p className="mt-2 text-xs leading-relaxed text-ink/70">
                     Sent to Shipday
                     {order.shipdayOrderId !== "created" ? ` · #${order.shipdayOrderId}` : ""}
+                    {order.shipdayStatus
+                      ? ` · ${shipdayStatusLabel(order.shipdayStatus)}`
+                      : ""}
                     {order.shipdayPushedAt
                       ? ` · ${qatarTimeLabel(order.shipdayPushedAt)}`
                       : ""}

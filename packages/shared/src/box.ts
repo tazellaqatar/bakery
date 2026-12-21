@@ -280,6 +280,20 @@ export function formatBoxPrice(cents: number): string {
 
 export const KITCHEN_STATUSES: KitchenStatus[] = ["new", "baking", "ready", "handed_over"];
 
+/** Shipday order statuses that mean the driver already delivered the order. */
+export function isShipdayDelivered(status: string | null | undefined): boolean {
+  const value = (status ?? "").trim().toUpperCase().replace(/\s+/g, "_");
+  return value === "ALREADY_DELIVERED" || value === "DELIVERED" || value === "COMPLETED";
+}
+
+/** "ALREADY_DELIVERED" -> "Already delivered" for admin labels. */
+export function shipdayStatusLabel(status: string | null | undefined): string {
+  const value = (status ?? "").trim();
+  if (!value) return "";
+  const words = value.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const KITCHEN_META: Record<
   KitchenStatus,
   { label: string; blurb: string }

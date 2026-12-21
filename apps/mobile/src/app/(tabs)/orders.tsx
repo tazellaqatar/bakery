@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
+  isShipdayDelivered,
   formatQarCents,
   orderTotalCents,  puddingByIdFrom,
   normalizeBoxSlots,
@@ -31,16 +32,17 @@ const BADGE: Record<BoardStatus, { bg: string; fg: string }> = {
   cancelled: { bg: Colors.blush, fg: Colors.inkFaint },
 };
 
-function stepLabel(status: BoardStatus, fulfillment: BoxOrder["fulfillment"]): string {
+function stepLabel(order: BoxOrder, status: BoardStatus): string {
   if (status === "cancelled") return "Cancelled";
   if (status === "handed_over") {
-    return fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+    if (order.fulfillment !== "delivery") return "Picked up";
+    return isShipdayDelivered(order.shipdayStatus) ? "Delivered" : "Out for delivery";
   }
   return KITCHEN_META[status].label;
 }
 
 function statusLabel(order: BoxOrder): string {
-  return stepLabel(order.status, order.fulfillment);
+  return stepLabel(order, order.status);
 }
 
 function formatWhen(iso: string): string {
@@ -132,7 +134,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
                   ]}
                 />
                 <Text style={[styles.trackLabel, done && styles.trackLabelDone]}>
-                  {stepLabel(status, order.fulfillment)}
+                  {stepLabel(order, status)}
                 </Text>
               </View>
             );

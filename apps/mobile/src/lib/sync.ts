@@ -106,7 +106,10 @@ export interface OrderStatusUpdate {
   code: string;
   status: string;
   paymentStatus: string | null;
+  shipdayStatus: string | null;
   updatedAt: string | null;
+  /** The order was deleted in the kitchen; drop the local copy. */
+  deleted: boolean;
 }
 
 /**
@@ -121,7 +124,9 @@ export async function pullOrderStatuses(ids: string[]): Promise<OrderStatusUpdat
       code: string;
       status: string;
       payment_status: string | null;
+      shipday_status: string | null;
       updated_at: string | null;
+      deleted?: boolean;
     }[];
   }>(`/api/orders?ids=${encodeURIComponent(ids.join(","))}`);
   if (!data?.statuses) return null;
@@ -130,6 +135,8 @@ export async function pullOrderStatuses(ids: string[]): Promise<OrderStatusUpdat
     code: row.code,
     status: row.status,
     paymentStatus: row.payment_status,
+    shipdayStatus: row.shipday_status,
     updatedAt: row.updated_at,
+    deleted: row.deleted === true,
   }));
 }

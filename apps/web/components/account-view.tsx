@@ -8,6 +8,7 @@ import {
   LOYALTY_TIERS,
   REWARD_THRESHOLD,
   formatQarCents,
+  isShipdayDelivered,
   formatLabel,
   loyaltyTier,
   normalizeBoxSlots,
@@ -42,7 +43,8 @@ const KITCHEN_LABEL: Record<BoardStatus, string> = {
 /** Customer-facing status: a handed-over delivery is out with the driver. */
 function customerStatusLabel(order: BoxOrder): string {
   if (order.status === "handed_over") {
-    return order.fulfillment === "delivery" ? "Out for delivery" : "Picked up";
+    if (order.fulfillment !== "delivery") return "Picked up";
+    return isShipdayDelivered(order.shipdayStatus) ? "Delivered" : "Out for delivery";
   }
   return KITCHEN_LABEL[order.status];
 }

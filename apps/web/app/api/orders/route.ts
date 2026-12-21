@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     }
     const { data, error } = await supabase
       .from("orders")
-      .select("id, code, status, payment_status, updated_at")
+      .select("id, code, status, payment_status, shipday_status, updated_at")
       .in("id", ids);
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
@@ -61,7 +61,9 @@ export async function GET(request: Request) {
             code: row.code ?? "",
             status: "cancelled",
             payment_status: null,
+            shipday_status: null,
             updated_at: row.deleted_at,
+            deleted: true,
           })),
         ],
       },

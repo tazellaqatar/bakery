@@ -86,6 +86,13 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       setUnsynced(missingIds);
     }
 
+    // Boxes deleted in the kitchen are gone for good - drop the local copy
+    // instead of showing (or retrying) them.
+    const deletedIds = new Set(updates.filter((update) => update.deleted).map((update) => update.id));
+    if (deletedIds.size) {
+      setOrders((current) => current.filter((order) => !deletedIds.has(order.id)));
+    }
+
     if (!updates.length) return;
     setOrders((current) =>
       current.map((order) => {
@@ -93,10 +100,12 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         if (!update) return order;
         const status = asBoardStatus(update.status) ?? order.status;
         const paymentStatus = asPaymentStatus(update.paymentStatus) ?? order.paymentStatus;
+        const shipdayStatus = update.shipdayStatus ?? order.shipdayStatus;
         const code = update.code || order.code;
         if (
           status === order.status &&
           paymentStatus === order.paymentStatus &&
+          shipdayStatus === order.shipdayStatus &&
           code === order.code
         ) {
           return order;
@@ -106,6 +115,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
           code,
           status,
           paymentStatus,
+          shipdayStatus,
           updatedAt: update.updatedAt ?? order.updatedAt,
         };
       })
