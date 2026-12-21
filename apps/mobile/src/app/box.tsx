@@ -307,6 +307,7 @@ export default function BoxCheckoutScreen() {
       placeOrder(pendingOrder);
       clear();
       setEarned(points);
+      setSyncFailed(false);
       setSent(pendingOrder);
       // Save the box to the kitchen *before* leaving for the payment page:
       // opening the browser backgrounds the app and can cut off requests
