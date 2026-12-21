@@ -19,7 +19,10 @@ import {
 import { pullOrderStatuses, syncOrder } from "@/lib/sync";
 
 const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
+const SYNCED_STORAGE_KEY = "gotta-love-dough/mobile-synced";
 const STATUS_POLL_MS = 30_000;
+/** Boxes this young are still retried; older local copies are treated as settled. */
+const HEAL_WINDOW_MS = 60 * 60_000;
 
 const BOARD_STATUSES: BoardStatus[] = ["new", "baking", "ready", "handed_over", "cancelled"];
 const PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "pending", "paid", "failed"];
@@ -56,6 +59,8 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
   const [unsynced, setUnsynced] = useState<string[]>([]);
   const ordersRef = useRef(orders);
   const unsyncedRef = useRef<string[]>([]);
+  /** Ids the kitchen has confirmed at least once; never re-uploaded. */
+  const syncedRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     ordersRef.current = orders;
@@ -74,23 +79,68 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     // Offline or the API is down: leave everything as it is and try again later.
     if (!updates) return;
 
-    // Heal boxes that never reached the kitchen (a dropped request, or the app
-    // being backgrounded for payment mid-flight). The API ignores duplicates.
-    const missing = customerOrders.filter(
-      (order) => !updates.some((update) => update.id === order.id)
-    );
-    for (const order of missing) void syncOrder(order);
-    const missingIds = missing.map((order) => order.id);
-    if (missingIds.join("|") !== unsyncedRef.current.join("|")) {
-      unsyncedRef.current = missingIds;
-      setUnsynced(missingIds);
+    // Remember every box the kitchen has confirmed. On the first run after
+    // this update, older boxes already on the phone count as confirmed, so
+    // deleted ones are cleared instead of being uploaded again.
+    if (!syncedRef.current) {
+      const raw = await AsyncStorage.getItem(SYNCED_STORAGE_KEY);
+      if (raw !== null) {
+        try {
+          syncedRef.current = new Set(JSON.parse(raw) as string[]);
+        } catch {
+          syncedRef.current = new Set();
+        }
+      } else {
+        const cutoff = Date.now() - HEAL_WINDOW_MS;
+        syncedRef.current = new Set(
+          customerOrders
+            .filter((order) => Date.parse(order.createdAt) < cutoff)
+            .map((order) => order.id)
+        );
+        await AsyncStorage.setItem(
+          SYNCED_STORAGE_KEY,
+          JSON.stringify([...syncedRef.current])
+        );
+      }
+    }
+    const synced = syncedRef.current;
+    let syncedChanged = false;
+    for (const update of updates) {
+      if (!update.deleted && !synced.has(update.id)) {
+        synced.add(update.id);
+        syncedChanged = true;
+      }
+    }
+    if (syncedChanged) {
+      await AsyncStorage.setItem(SYNCED_STORAGE_KEY, JSON.stringify([...synced]));
     }
 
-    // Boxes deleted in the kitchen are gone for good - drop the local copy
-    // instead of showing (or retrying) them.
-    const deletedIds = new Set(updates.filter((update) => update.deleted).map((update) => update.id));
-    if (deletedIds.size) {
-      setOrders((current) => current.filter((order) => !deletedIds.has(order.id)));
+    const updateIds = new Set(updates.map((update) => update.id));
+    // Boxes deleted in the kitchen are gone for good - drop the local copy.
+    const deletedIds = new Set(
+      updates.filter((update) => update.deleted).map((update) => update.id)
+    );
+    // A box the kitchen had but no longer knows about was deleted: never put
+    // it back. Only boxes we were never able to confirm get another try.
+    const staleIds = new Set(
+      customerOrders
+        .filter((order) => !updateIds.has(order.id) && synced.has(order.id))
+        .map((order) => order.id)
+    );
+    const retry = customerOrders.filter(
+      (order) => !updateIds.has(order.id) && !synced.has(order.id)
+    );
+    for (const order of retry) void syncOrder(order);
+    const retryIds = retry.map((order) => order.id);
+    if (retryIds.join("|") !== unsyncedRef.current.join("|")) {
+      unsyncedRef.current = retryIds;
+      setUnsynced(retryIds);
+    }
+
+    if (deletedIds.size || staleIds.size) {
+      setOrders((current) =>
+        current.filter((order) => !deletedIds.has(order.id) && !staleIds.has(order.id))
+      );
     }
 
     if (!updates.length) return;
