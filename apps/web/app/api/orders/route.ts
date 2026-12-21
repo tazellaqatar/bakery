@@ -39,8 +39,32 @@ export async function GET(request: Request) {
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
+    // Deleted boxes are tombstoned so phones that still hold a local copy
+    // stop "healing" them back onto the board. They come back as cancelled.
+    const found = new Set((data ?? []).map((row) => row.id));
+    const missingIds = ids.filter((id) => !found.has(id));
+    let tombstones: Array<{ id: string; code: string | null; deleted_at: string }> = [];
+    if (missingIds.length) {
+      const { data: deleted } = await supabase
+        .from("deleted_orders")
+        .select("id, code, deleted_at")
+        .in("id", missingIds);
+      tombstones = deleted ?? [];
+    }
     return NextResponse.json(
-      { ok: true, statuses: data ?? [] },
+      {
+        ok: true,
+        statuses: [
+          ...(data ?? []),
+          ...tombstones.map((row) => ({
+            id: row.id,
+            code: row.code ?? "",
+            status: "cancelled",
+            payment_status: null,
+            updated_at: row.deleted_at,
+          })),
+        ],
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }

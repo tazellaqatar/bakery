@@ -124,6 +124,25 @@ export type Database = {
         }
         Relationships: []
       }
+      deleted_orders: {
+        Row: {
+          code: string | null
+          deleted_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string | null
+          deleted_at?: string
+          id: string
+        }
+        Update: {
+          code?: string | null
+          deleted_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
       flavors: {
         Row: {
           allergens: string[]
