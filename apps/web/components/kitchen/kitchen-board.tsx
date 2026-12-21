@@ -1382,7 +1382,7 @@ function OrdersView({
             type="button"
             aria-pressed={autoPrint}
             onClick={onToggleAutoPrint}
-            title="Prints a ticket for every new order for today when it lands."
+            title="Prints a ticket for every new order for today when it lands. Tomorrow's orders print on their day."
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors",
               autoPrint
@@ -2160,7 +2160,8 @@ export function KitchenBoard() {
     for (const order of orders) {
       if (seen.has(order.id)) continue;
       seen.add(order.id);
-      if (order.status !== "new" || orderDayKey(order) !== todayKey) continue;
+      // Only today's orders - a box for tomorrow prints on its own day.
+      if (order.status !== "new" || order.fulfillmentDate !== todayKey) continue;
       printTicketSilently(order, menu, settings, aggregateItems(order, menu));
     }
   }, [autoPrint, orders, clock, menu, settings]);
