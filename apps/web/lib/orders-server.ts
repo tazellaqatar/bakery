@@ -91,6 +91,22 @@ export async function listOrders(supabase: AdminSupabase, limit = 500): Promise<
   return (data as OrderWithItems[]).map(toBoxOrder);
 }
 
+/** Only the orders changed after an ISO time, oldest change first. */
+export async function listOrdersSince(
+  supabase: AdminSupabase,
+  since: string,
+  limit = 200
+): Promise<BoxOrder[]> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select(ORDER_SELECT)
+    .gt("updated_at", since)
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data as OrderWithItems[]).map(toBoxOrder);
+}
+
 export async function getOrderById(
   supabase: AdminSupabase,
   id: string

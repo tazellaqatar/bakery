@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
-import { HERO_IMAGE } from "@/lib/product-images";
+import { SPLASH_IMAGE } from "@/lib/product-images";
 
 const LOGO_BADGE = require("../../assets/images/logo-badge.png");
 
@@ -37,7 +37,7 @@ export function SplashOverlay({ ready = true }: { ready?: boolean }) {
       </View>
 
       <View style={styles.table} />
-      <Image source={HERO_IMAGE} style={styles.hero} resizeMode="contain" />
+      <Image source={SPLASH_IMAGE} style={styles.hero} resizeMode="contain" />
     </Animated.View>
   );
 }

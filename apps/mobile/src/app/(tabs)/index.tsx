@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image } from "expo-image";
 import {
   BAKERY,
   availableFlavors,
@@ -142,7 +143,7 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Image source={productImage(flavor.id, flavor.image)} style={styles.collageImage} resizeMode="contain" />
+                  <Image cachePolicy="memory-disk" source={productImage(flavor.id, flavor.image, "thumb")} style={styles.collageImage} contentFit="contain" />
                 </View>
               ))}
             </View>
@@ -169,7 +170,7 @@ export default function HomeScreen() {
                 style={styles.dealButton}
               />
             </View>
-            <Image source={productImage("biscoff")} style={styles.dealImage} resizeMode="contain" />
+            <Image cachePolicy="memory-disk" source={productImage("biscoff", undefined, "thumb")} style={styles.dealImage} contentFit="contain" />
           </View>
         </Reveal>
 
@@ -216,7 +217,7 @@ export default function HomeScreen() {
 
         {/* All flavours */}
         <Reveal delay={160}>
-          <View style={styles.sectionHead}>
+          <View style={styles.flavourHead}>
             <Text style={styles.sectionTitle}>
               {flavors.length} flavour{flavors.length === 1 ? "" : "s"}. Three treats.
             </Text>
@@ -384,9 +385,16 @@ const styles = StyleSheet.create({
     fontSize: 23,
     letterSpacing: -0.7,
     color: Colors.ink,
+    flexShrink: 1,
   },
-  sectionLink: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.raspberryInk },
-  sectionNote: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft, flexShrink: 1 },
+  sectionLink: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.raspberryInk, flexShrink: 0 },
+  sectionNote: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft },
+  flavourHead: {
+    paddingHorizontal: 20,
+    marginTop: 30,
+    marginBottom: 12,
+    gap: 4,
+  },
 
   sizeRow: { paddingHorizontal: 20, gap: 11 },
   sizeCard: {

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
@@ -85,7 +86,15 @@ function OrderCard({ order }: { order: BoxOrder }) {
         {counts.map(({ item, pudding, qty }) =>
           pudding ? (
             <View key={pudding.id} style={styles.chip}>
-              <Image source={productImage(pudding.id, pudding.formatDetails?.[item.format]?.image ?? pudding.image)} style={styles.chipImage} />
+              <Image
+                cachePolicy="memory-disk"
+                source={productImage(
+                  pudding.id,
+                  pudding.formatDetails?.[item.format]?.image ?? pudding.image,
+                  "list"
+                )}
+                style={styles.chipImage}
+              />
               <Text style={styles.chipText}>
                 {qty}x {pudding.name}
               </Text>

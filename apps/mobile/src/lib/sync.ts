@@ -49,6 +49,14 @@ export async function pullCustomer(email: string): Promise<Customer | null> {
   return data?.customer ?? null;
 }
 
+/** Persists the chosen profile avatar for a synced customer. */
+export function syncAvatar(customerId: string, avatar: string): void {
+  void api("/api/customers", {
+    method: "PATCH",
+    body: JSON.stringify({ id: customerId, avatar }),
+  });
+}
+
 /** Persists a points balance change for a synced customer. */
 export function syncPoints(customerId: string, points: number): void {
   void api("/api/customers", {

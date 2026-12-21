@@ -76,6 +76,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
     maxWidth: "100%",
+    flexShrink: 0,
     borderRadius: Radius.pill,
   },
   regular: { paddingVertical: 9, paddingLeft: 20, paddingRight: 8, minHeight: 46 },
@@ -84,5 +85,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   label: { fontFamily: Fonts.sansSemi, fontSize: 14, letterSpacing: 0.1, flexShrink: 0 },
   labelSmall: { fontSize: 12 },
-  circle: { alignItems: "center", justifyContent: "center", borderRadius: Radius.pill },
+  circle: { alignItems: "center", justifyContent: "center", borderRadius: Radius.pill, flexShrink: 0 },
 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { availableFlavors, formatLabelFrom, type ProductFormat } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
@@ -67,7 +68,12 @@ export default function ProductScreen() {
       >
         <View style={[styles.heroCard, { backgroundColor: flavor.tint }]}>
           <View style={styles.heroGlow} />
-          <Image source={productImage(flavor.id, formatDetail?.image ?? flavor.image)} style={styles.heroImage} resizeMode="contain" />
+          <Image
+            cachePolicy="memory-disk"
+            source={productImage(flavor.id, formatDetail?.image ?? flavor.image, "hero")}
+            style={styles.heroImage}
+            contentFit="contain"
+          />
           <View style={styles.taglinePill}>
             <Text style={styles.taglineText}>{flavor.tagline}</Text>
           </View>
@@ -138,7 +144,7 @@ export default function ProductScreen() {
                 accessibilityLabel={`Open ${entry.name}`}
               >
                 <View style={[styles.otherImageWrap, { backgroundColor: entry.tint }]}>
-                  <Image source={productImage(entry.id, entry.image)} style={styles.otherImage} resizeMode="contain" />
+                  <Image cachePolicy="memory-disk" source={productImage(entry.id, entry.image, "list")} style={styles.otherImage} contentFit="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.otherName}>{entry.name}</Text>

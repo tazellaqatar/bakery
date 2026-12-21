@@ -16,6 +16,7 @@ import {
   type Pudding,
 } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { filledSlots, useBoxStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { CheckoutModal } from "@/components/shop/checkout-modal";
@@ -79,6 +80,7 @@ function FlavourCard({
           <Image
             ref={imageRef}
             src={pudding.image}
+            unoptimized={isBundledPuddingImage(pudding.image)}
             alt={`${pudding.name}, seen from above`}
             width={800}
             height={800}
@@ -408,7 +410,10 @@ export function BoxBuilder() {
                       {pudding && item ? (
                         <>
                           <Image
-                            src={pudding.image}
+                            src={pudding.formatDetails?.[item.format]?.image ?? pudding.image}
+                            unoptimized={isBundledPuddingImage(
+                              pudding.formatDetails?.[item.format]?.image ?? pudding.image
+                            )}
                             alt=""
                             fill
                             sizes="96px"

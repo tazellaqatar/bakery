@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatLabelFrom, type Flavor, type ProductFormat } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { useBoxStore } from "@/lib/store";
 
 /** Full product view for one flavour, with a format picker and add-to-box. */
@@ -53,6 +54,7 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
           >
             <Image
               src={heroImage}
+              unoptimized={isBundledPuddingImage(heroImage)}
               alt={`${flavour.name}, seen from above`}
               width={1000}
               height={1000}

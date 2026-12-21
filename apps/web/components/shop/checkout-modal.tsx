@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   addDaysKey,
   boxPriceFrom,
@@ -98,10 +99,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     .map((slot) => normalizeBoxItem(slot))
     .filter((item): item is BoxItem => item !== null);
   const counts = flavors
-    .map((pudding) => ({
-      pudding,
-      count: chosen.filter((item) => item.flavor === pudding.id).length,
-    }))
+    .map((pudding) => {
+      const matching = chosen.filter((item) => item.flavor === pudding.id);
+      const first = matching[0];
+      const image = (first && pudding.formatDetails?.[first.format]?.image) || pudding.image;
+      return { pudding, count: matching.length, image };
+    })
     .filter((entry) => entry.count > 0);
   const price = boxPriceFrom(boxes, size);
   const day = qatarDayLabel(fulfillmentDate);
@@ -495,13 +498,14 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {counts.map(({ pudding, count }) => (
+                      {counts.map(({ pudding, count, image }) => (
                         <span
                           key={pudding.id}
                           className="flex items-center gap-1.5 rounded-full bg-cream/10 py-1 pl-1 pr-3 text-xs font-semibold text-cream/90"
                         >
                           <Image
-                            src={pudding.image}
+                            src={image}
+                            unoptimized={isBundledPuddingImage(image)}
                             alt=""
                             width={800}
                             height={800}

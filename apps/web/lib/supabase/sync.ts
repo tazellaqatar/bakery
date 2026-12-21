@@ -52,6 +52,14 @@ export async function pullCustomer(email: string): Promise<Customer | null> {
   return data?.customer ?? null;
 }
 
+/** Persists a customer's chosen profile avatar. */
+export function pushAvatar(customerId: string, avatar: string): void {
+  void api("/api/customers", {
+    method: "PATCH",
+    body: JSON.stringify({ id: customerId, avatar }),
+  });
+}
+
 /** Persists the latest points balance for a customer. */
 export function pushPoints(customerId: string, points: number): void {
   void api("/api/customers", {

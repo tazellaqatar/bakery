@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useMenu } from "@/lib/menu";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 
 function nameLines(name: string): string[] {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -127,6 +128,7 @@ export function FlavourSpotlight() {
                 <div className="absolute inset-[10%] rounded-full bg-cream/40 blur-2xl" />
                 <Image
                   src={pudding.image}
+                  unoptimized={isBundledPuddingImage(pudding.image)}
                   alt={`${pudding.name} pudding, seen from above`}
                   width={800}
                   height={800}

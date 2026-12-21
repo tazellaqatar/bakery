@@ -26,7 +26,18 @@ function toCustomer(row: CustomerWithAddresses): Customer {
     points: row.points,
     joinedAt: row.joined_at,
     addresses,
+    avatar: row.avatar ?? undefined,
   };
+}
+
+const AVATAR_MAX_LENGTH = 32;
+
+/** Returns a cleaned avatar, null to clear it, or undefined when the request does not change it. */
+function cleanAvatar(value: unknown): string | null | undefined {
+  if (typeof value !== "string") return undefined;
+  const avatar = value.trim();
+  if (avatar.length > AVATAR_MAX_LENGTH) return undefined;
+  return avatar || null;
 }
 
 async function saveAddress(
@@ -92,6 +103,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Name and email are required." }, { status: 400 });
   }
 
+  const avatar = cleanAvatar(customer.avatar);
   const { data, error } = await supabase
     .from("customers")
     .upsert(
@@ -101,6 +113,8 @@ export async function POST(request: Request) {
         phone: customer.phone ?? null,
         points: customer.points ?? 0,
         joined_at: customer.joinedAt || new Date().toISOString(),
+        // Only touch the avatar when one is sent, so profile upserts keep it.
+        ...(avatar ? { avatar } : {}),
       },
       { onConflict: "email" }
     )
@@ -131,16 +145,22 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, configured: false }, { status: 503 });
   }
   const body = (await request.json().catch(() => null)) as
-    | { id?: string; points?: number; address?: DeliveryAddress }
+    | { id?: string; points?: number; avatar?: string; address?: DeliveryAddress }
     | null;
   if (!body?.id) {
     return NextResponse.json({ ok: false, error: "Customer id is required." }, { status: 400 });
   }
+  if (typeof body.avatar === "string" && body.avatar.trim().length > AVATAR_MAX_LENGTH) {
+    return NextResponse.json({ ok: false, error: "Avatar is too long." }, { status: 400 });
+  }
+  const patch: { points?: number; avatar?: string | null } = {};
   if (typeof body.points === "number") {
-    const { error } = await supabase
-      .from("customers")
-      .update({ points: Math.max(0, Math.round(body.points)) })
-      .eq("id", body.id);
+    patch.points = Math.max(0, Math.round(body.points));
+  }
+  const avatar = cleanAvatar(body.avatar);
+  if (avatar !== undefined) patch.avatar = avatar;
+  if (Object.keys(patch).length) {
+    const { error } = await supabase.from("customers").update(patch).eq("id", body.id);
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }

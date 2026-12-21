@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BoxSize, FlavorFormatDetails, FlavorId, MenuData, ProductFormat } from "@bakery/shared";
 import { FORMATS } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type { MenuResponse } from "@/components/kitchen/types";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 
 type FormatDraft = Record<ProductFormat, { image: string; description: string }>;
 
@@ -57,6 +58,29 @@ interface MenuDraft {
 
 function priceToRiyals(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+}
+
+/** Every picture URL currently saved in the menu (main pictures and per-format ones). */
+function savedPictureUrls(menu: MenuData): Set<string> {
+  const urls = new Set<string>();
+  for (const flavor of menu.flavors) {
+    if (flavor.image) urls.add(flavor.image);
+    for (const detail of Object.values(flavor.formatDetails ?? {})) {
+      if (detail?.image) urls.add(detail.image);
+    }
+  }
+  return urls;
+}
+
+/** Removes uploaded pictures that were never saved from the flavours bucket. */
+async function deleteUploads(urls: string[], keepalive = false): Promise<void> {
+  if (!urls.length) return;
+  await fetch("/api/admin/menu/image", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ urls }),
+    keepalive,
+  }).catch(() => undefined);
 }
 
 function toDraft(menu: MenuData): MenuDraft {
@@ -114,6 +138,18 @@ export function MenuEditor({
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  // Upload URLs from this editing session that are not saved yet.
+  const pendingUploads = useRef(new Set<string>());
+
+  useEffect(
+    () => () => {
+      // The page is closing or the editor is left; clean up in the background.
+      const urls = [...pendingUploads.current];
+      pendingUploads.current.clear();
+      void deleteUploads(urls, true);
+    },
+    []
+  );
 
   const dirty = useMemo(
     () => serializeDraft(draft) !== serializeDraft(toDraft(menu)),
@@ -157,7 +193,15 @@ export function MenuEditor({
     }));
   };
 
+  /** Deletes pending uploads that are not in `keep`, such as pictures now saved or discarded. */
+  const discardPending = (keep: Set<string>) => {
+    const urls = [...pendingUploads.current].filter((url) => !keep.has(url));
+    pendingUploads.current.clear();
+    void deleteUploads(urls);
+  };
+
   const discard = () => {
+    discardPending(new Set());
     setDraft(toDraft(menu));
     setError(null);
     setImageError(null);
@@ -165,6 +209,8 @@ export function MenuEditor({
 
   const uploadImage = async (id: FlavorId, file: File, format?: ProductFormat) => {
     const uploadKey = format ? `${id}:${format}` : id;
+    const current = draft.flavors.find((flavor) => flavor.id === id);
+    const previousImage = format ? current?.formatDetails[format]?.image : current?.image;
     setImageError(null);
     setUploading(uploadKey);
     try {
@@ -183,6 +229,11 @@ export function MenuEditor({
       if (!response.ok || !data?.ok || !data.url) {
         throw new Error(data?.error || "Could not upload that picture.");
       }
+      // A newer upload replaces the pending one, so remove the pending files.
+      if (previousImage && pendingUploads.current.delete(previousImage)) {
+        void deleteUploads([previousImage]);
+      }
+      pendingUploads.current.add(data.url);
       if (format) updateFormatDetail(id, format, { image: data.url });
       else updateFlavor(id, { image: data.url });
       notify("Picture uploaded - save changes to publish it.");
@@ -249,6 +300,7 @@ export function MenuEditor({
           })),
         }),
       });
+      discardPending(savedPictureUrls(response.menu));
       setDraft(toDraft(response.menu));
       onMenuUpdated(response.menu);
       notify("Menu saved. The website and app show the new version right away.");
@@ -438,6 +490,7 @@ export function MenuEditor({
                   >
                     <Image
                       src={flavor.image}
+                      unoptimized={isBundledPuddingImage(flavor.image)}
                       alt=""
                       width={96}
                       height={96}
@@ -496,16 +549,16 @@ export function MenuEditor({
                     }}
                   />
                 </label>
-                {flavor.image !== `/puddings/${flavor.id}.png` ? (
+                {flavor.image !== `/puddings/${flavor.id}.webp` ? (
                   <button
                     type="button"
-                    onClick={() => updateFlavor(flavor.id, { image: `/puddings/${flavor.id}.png` })}
+                    onClick={() => updateFlavor(flavor.id, { image: `/puddings/${flavor.id}.webp` })}
                     className="rounded-full px-3 py-2 text-xs font-semibold text-ink/55 transition-colors hover:bg-cream hover:text-ink"
                   >
                     Use default picture
                   </button>
                 ) : null}
-                <span className="text-[11px] text-ink/40">Default picture · PNG, JPG or WebP up to 4 MB</span>
+                <span className="text-[11px] text-ink/40">PNG, JPG or WebP up to 4 MB - resized for web and app</span>
               </div>
 
               <div className="mt-3 rounded-[20px] bg-cream p-3">
@@ -518,6 +571,7 @@ export function MenuEditor({
                   {FORMATS.map((format) => {
                     const detail = flavor.formatDetails[format.id];
                     const uploadKey = `${flavor.id}:${format.id}`;
+                    const previewImage = detail.image || flavor.image;
                     return (
                       <div
                         key={format.id}
@@ -529,7 +583,8 @@ export function MenuEditor({
                             style={{ backgroundColor: flavor.tint || "#f3e2d8" }}
                           >
                             <Image
-                              src={detail.image || flavor.image}
+                              src={previewImage}
+                              unoptimized={isBundledPuddingImage(previewImage)}
                               alt=""
                               width={72}
                               height={72}

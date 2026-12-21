@@ -114,6 +114,7 @@ export function PageTransition() {
       <div className="stamp">
         <Image
           src="/logo.png"
+          unoptimized
           alt=""
           width={84}
           height={84}

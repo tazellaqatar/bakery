@@ -81,6 +81,7 @@ export function IntroLoader() {
         <div className="absolute h-40 w-40 rounded-full border border-ink/10 sm:h-52 sm:w-52" />
         <Image
           src="/logo.png"
+          unoptimized
           alt=""
           width={160}
           height={160}

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import {
   KITCHEN_META,
   LOYALTY_TIERS,
@@ -75,7 +75,15 @@ function HistoryCard({ order }: { order: BoxOrder }) {
       <View style={styles.chips}>
         {counts.map(({ item, pudding, qty }) => (
           <View key={item.format + ":" + item.flavor} style={styles.chip}>
-            <Image source={productImage(item.flavor, pudding?.formatDetails?.[item.format]?.image ?? pudding?.image)} style={styles.chipImage} />
+            <Image
+              cachePolicy="memory-disk"
+              source={productImage(
+                item.flavor,
+                pudding?.formatDetails?.[item.format]?.image ?? pudding?.image,
+                "list"
+              )}
+              style={styles.chipImage}
+            />
             <Text style={styles.chipText}>
               {qty}x {pudding.name}
             </Text>
