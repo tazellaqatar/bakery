@@ -1,6 +1,6 @@
 import { BOX_SIZES, FORMATS, PUDDINGS, boxInfo, boxPrice, formatInfo, isFlavorId, isProductFormat, puddingById } from "./box";
-import { addDaysKey, qatarMinutesOfDay, qatarTodayKey } from "./qatar";
-import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorFormatDetails, FlavorId, FormatDetail, ProductFormat, Pudding } from "./types";
+import { addDaysKey, normalizeQatarPhone, qatarMinutesOfDay, qatarTodayKey } from "./qatar";
+import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, Driver, FlavorFormatDetails, FlavorId, FormatDetail, ProductFormat, Pudding } from "./types";
 import type { FormatInfo } from "./box";
 
 /**
@@ -93,6 +93,21 @@ export function normalizeLastOrderTime(value: unknown): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** Keeps only known time windows with a valid "HH:mm" print time. */
+export function normalizeSlotPrintTimes(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const slot of ORDER_TIME_SLOTS) {
+    const raw = (value as Record<string, unknown>)[slot];
+    const minutes = parseLastOrderTime(typeof raw === "string" ? raw : "");
+    if (minutes === null) continue;
+    result[slot] = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(
+      minutes % 60
+    ).padStart(2, "0")}`;
+  }
+  return result;
+}
+
 /** "10am - 12pm" -> { start: 600, end: 720 } in minutes after midnight. */
 export function slotBounds(label: string): { start: number; end: number } | null {
   const match =
@@ -172,15 +187,26 @@ export function orderTimingError(
   return null;
 }
 
-/** Keeps unique, trimmed driver names in the order they were added. */
-export function normalizeDrivers(value: unknown): string[] {
+/** Keeps unique, trimmed drivers in the order they were added. */
+export function normalizeDrivers(value: unknown): Driver[] {
   if (!Array.isArray(value)) return [];
-  const names = new Set<string>();
+  const byName = new Map<string, Driver>();
   for (const entry of value) {
-    const name = typeof entry === "string" ? entry.trim().slice(0, 60) : "";
-    if (name) names.add(name);
+    const raw = (typeof entry === "string" ? { name: entry } : entry) as Record<string, unknown> | null;
+    if (!raw || typeof raw !== "object") continue;
+    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 60) : "";
+    if (!name) continue;
+    const email = typeof raw.email === "string" ? raw.email.trim().slice(0, 120) : "";
+    const phone = normalizeQatarPhone(typeof raw.phone === "string" ? raw.phone : "") ?? "";
+    const shipdayId = typeof raw.shipdayId === "string" ? raw.shipdayId.trim() : "";
+    byName.set(name, {
+      name,
+      ...(email ? { email } : {}),
+      ...(phone ? { phone } : {}),
+      ...(shipdayId ? { shipdayId } : {}),
+    });
   }
-  return [...names];
+  return [...byName.values()];
 }
 
 export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];

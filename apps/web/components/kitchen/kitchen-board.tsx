@@ -21,11 +21,13 @@ import {
   isShipdayDelivered,
   normalizeBoxSlots,
   orderTotalCents,
+  parseLastOrderTime,
   puddingByIdFrom,
   qatarDateKey,
   qatarDayLabel,
   qatarHour,
   qatarLongDate,
+  qatarMinutesOfDay,
   qatarShortDate,
   qatarTimeLabel,
   qatarTodayKey,
@@ -361,7 +363,8 @@ function printTicketSilently(
   order: BoxOrder,
   menu: MenuData,
   settings: StoreSettings,
-  items: AggregatedItem[]
+  items: AggregatedItem[],
+  delayMs = 350
 ): boolean {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
@@ -382,8 +385,8 @@ function printTicketSilently(
     } catch {
       // The next new order still gets its own ticket.
     }
-    window.setTimeout(() => iframe.remove(), 60_000);
-  }, 350);
+    window.setTimeout(() => iframe.remove(), 60_000 + delayMs);
+  }, delayMs);
   return true;
 }
 
@@ -480,6 +483,29 @@ function writeAutoPrint(value: boolean): void {
     // The toggle still works for this page view.
   }
   for (const listener of autoPrintListeners) listener();
+}
+
+/** Orders already sent to the printer, so a reload never prints twice. */
+const PRINTED_ORDERS_KEY = "gotta-love-dough-printed-orders";
+
+function readPrintedOrderIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(PRINTED_ORDERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(
+      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function writePrintedOrderIds(ids: Set<string>): void {
+  try {
+    window.localStorage.setItem(PRINTED_ORDERS_KEY, JSON.stringify([...ids].slice(-500)));
+  } catch {
+    // Printing still works; it may repeat after a reload.
+  }
 }
 
 /* -------------------------------- WhatsApp ------------------------------- */
@@ -993,11 +1019,12 @@ function OrderDrawer({
                 >
                   <option value="">Unassigned</option>
                   {settings.drivers.map((driver) => (
-                    <option key={driver} value={driver}>
-                      {driver}
+                    <option key={driver.name} value={driver.name}>
+                      {driver.name}
                     </option>
                   ))}
-                  {order.driver && !settings.drivers.includes(order.driver) ? (
+                  {order.driver &&
+                  !settings.drivers.some((driver) => driver.name === order.driver) ? (
                     <option value={order.driver}>{order.driver}</option>
                   ) : null}
                 </select>
@@ -1241,6 +1268,7 @@ function OrdersView({
   statusFilter,
   search,
   autoPrint,
+  printTimesCount,
   onDayFilter,
   onStatusFilter,
   onSearch,
@@ -1259,6 +1287,7 @@ function OrdersView({
   statusFilter: StatusFilter;
   search: string;
   autoPrint: boolean;
+  printTimesCount: number;
   onDayFilter: (value: DayFilter) => void;
   onStatusFilter: (value: StatusFilter) => void;
   onSearch: (value: string) => void;
@@ -1382,7 +1411,7 @@ function OrdersView({
             type="button"
             aria-pressed={autoPrint}
             onClick={onToggleAutoPrint}
-            title="Prints a ticket for every new order for today when it lands. Tomorrow's orders print on their day."
+            title="Prints each order for today at the time set for its window in Settings. Windows without a time never print."
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors",
               autoPrint
@@ -1396,7 +1425,7 @@ function OrdersView({
                 autoPrint ? "bg-pink" : "bg-ink/30"
               )}
             />
-            Auto-print {autoPrint ? "on" : "off"}
+            Auto-print {autoPrint ? (printTimesCount ? "on" : ": set times") : "off"}
           </button>
           <button type="button" onClick={onRefresh} className="btn btn-outline btn-sm">
             Refresh
@@ -2142,28 +2171,35 @@ export function KitchenBoard() {
     };
   }, [auth, mergeOrders, unauthorized]);
 
-  // Opt-in: print a ticket for each new order for today as it lands.
+  // Opt-in: print each window's tickets at the time set for it, so the
+  // kitchen only cooks what that window needs.
   useEffect(() => {
-    if (!autoPrint) {
-      autoPrintSeen.current = null;
-      return;
-    }
-    if (!clock || !menu || !settings) return;
-    if (autoPrintSeen.current === null) {
-      // Just turned on (or first load): don't reprint what is already there.
-      autoPrintSeen.current = new Set(orders.map((order) => order.id));
-      return;
-    }
+    if (!autoPrint || !clock || !menu || !settings) return;
     if (document.visibilityState === "hidden") return;
-    const todayKey = qatarTodayKey(clock);
+    if (autoPrintSeen.current === null) autoPrintSeen.current = readPrintedOrderIds();
     const seen = autoPrintSeen.current;
+    const todayKey = qatarTodayKey(clock);
+    const nowMinutes = qatarMinutesOfDay(clock);
+    let printed = false;
+    let index = 0;
     for (const order of orders) {
-      if (seen.has(order.id)) continue;
-      seen.add(order.id);
       // Only today's orders - a box for tomorrow prints on its own day.
       if (order.status !== "new" || order.fulfillmentDate !== todayKey) continue;
-      printTicketSilently(order, menu, settings, aggregateItems(order, menu));
+      const printAt = parseLastOrderTime(settings.slotPrintTimes[order.window]);
+      if (printAt === null || nowMinutes < printAt) continue;
+      if (seen.has(order.id)) continue;
+      seen.add(order.id);
+      printed = true;
+      printTicketSilently(
+        order,
+        menu,
+        settings,
+        aggregateItems(order, menu),
+        350 + index * 900
+      );
+      index += 1;
     }
+    if (printed) writePrintedOrderIds(seen);
   }, [autoPrint, orders, clock, menu, settings]);
 
   /* ------------------------------ Actions -------------------------------- */
@@ -2634,6 +2670,7 @@ export function KitchenBoard() {
               statusFilter={statusFilter}
               search={search}
               autoPrint={autoPrint}
+              printTimesCount={Object.keys(settings.slotPrintTimes).length}
               onDayFilter={setDayFilter}
               onStatusFilter={setStatusFilter}
               onSearch={setSearch}
@@ -2654,7 +2691,7 @@ export function KitchenBoard() {
           {view === "accounting" ? (
             <AccountingView
               orders={orders}
-              drivers={settings.drivers}
+              drivers={settings.drivers.map((driver) => driver.name)}
               clock={clock}
               onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
             />

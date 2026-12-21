@@ -403,7 +403,7 @@ export type Database = {
           active_order_days: number[]
           auto_assign_driver: boolean
           delivery_fee_cents: number
-          drivers: string[]
+          drivers: Json
           id: number
           kitchen_passcode: string
           kitchen_whatsapp: string
@@ -414,6 +414,7 @@ export type Database = {
           shop_lng: number
           shop_name: string
           shop_phone: string
+          slot_print_times: Json
           taking_orders: boolean
           updated_at: string
         }
@@ -422,7 +423,7 @@ export type Database = {
           active_order_days?: number[]
           auto_assign_driver?: boolean
           delivery_fee_cents?: number
-          drivers?: string[]
+          drivers?: Json
           id?: number
           kitchen_passcode?: string
           kitchen_whatsapp?: string
@@ -433,6 +434,7 @@ export type Database = {
           shop_lng?: number
           shop_name?: string
           shop_phone?: string
+          slot_print_times?: Json
           taking_orders?: boolean
           updated_at?: string
         }
@@ -440,7 +442,7 @@ export type Database = {
           active_order_days?: number[]
           auto_assign_driver?: boolean
           delivery_fee_cents?: number
-          drivers?: string[]
+          drivers?: Json
           id?: number
           kitchen_passcode?: string
           kitchen_whatsapp?: string
@@ -451,6 +453,7 @@ export type Database = {
           shop_lng?: number
           shop_name?: string
           shop_phone?: string
+          slot_print_times?: Json
           taking_orders?: boolean
           updated_at?: string
         }

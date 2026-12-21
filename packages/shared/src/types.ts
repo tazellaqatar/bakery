@@ -259,6 +259,16 @@ export interface BoxOrder {
   updatedAt?: string;
 }
 
+export interface Driver {
+  name: string;
+  /** Needed to create the driver in Shipday. */
+  email?: string;
+  /** Qatar mobile number, normalized. */
+  phone?: string;
+  /** Shipday carrier id once the driver exists there. */
+  shipdayId?: string;
+}
+
 export interface StoreSettings {
   takingOrders: boolean;
   /** Flat delivery price in cents, set by the kitchen. */
@@ -267,10 +277,12 @@ export interface StoreSettings {
   activeOrderDays: number[];
   /** "HH:mm" in Doha: no more orders for today after this time. */
   lastOrderTime: string;
-  /** Driver names the kitchen can assign to delivery orders. */
-  drivers: string[];
+  /** Drivers the kitchen can assign to delivery orders. */
+  drivers: Driver[];
   /** Assign a driver automatically to new delivery orders. */
   autoAssignDriver: boolean;
+  /** When each time window's tickets print, e.g. { "2pm - 4pm": "13:00" }. */
+  slotPrintTimes: Record<string, string>;
   /** WhatsApp number that receives new order summaries (empty = shop phone). */
   kitchenWhatsapp: string;
   /** Only returned to signed-in kitchen sessions. */

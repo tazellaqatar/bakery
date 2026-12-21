@@ -14,4 +14,5 @@ export type {
   TablesUpdate,
   Enums,
   CompositeTypes,
+  Json,
 } from "./database.types";

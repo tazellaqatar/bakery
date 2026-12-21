@@ -143,6 +143,51 @@ export async function pushOrderToShipday(order: BoxOrder): Promise<ShipdayResult
   }
 }
 
+/** Creates a driver (carrier) in Shipday. Never throws. */
+export async function createShipdayCarrier(input: {
+  name: string;
+  email: string;
+  phone: string;
+}): Promise<{ ok: boolean; carrierId?: string; error?: string }> {
+  try {
+    const payment = await readPaymentSettings();
+    const apiKey = payment.shipdayApiKey.trim();
+    if (!apiKey) return { ok: false, error: "Add your Shipday API key in Settings first." };
+    const response = await fetch(`${SHIPDAY_BASE}/carriers`, {
+      method: "POST",
+      headers: {
+        Authorization: shipdayAuthHeader(apiKey),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: input.name,
+        email: input.email,
+        phoneNumber: input.phone,
+      }),
+      cache: "no-store",
+    });
+    const data = (await response.json().catch(() => null)) as
+      | { carrierId?: number | string; message?: string }
+      | null;
+    if (!response.ok || data?.carrierId === undefined) {
+      return {
+        ok: false,
+        error:
+          data?.message ||
+          (response.status === 401
+            ? "Shipday rejected the API key (401)."
+            : `Shipday request failed (${response.status}).`),
+      };
+    }
+    return { ok: true, carrierId: String(data.carrierId) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Could not reach Shipday.",
+    };
+  }
+}
+
 /** Verifies a Shipday API key by listing carriers. Never throws. */
 export async function testShipdayConnection(
   apiKey?: string

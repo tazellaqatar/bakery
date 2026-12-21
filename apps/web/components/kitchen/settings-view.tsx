@@ -3,8 +3,10 @@
 import { useState, type ReactNode } from "react";
 import {
   MAX_ACTIVE_ORDER_DAY_OFFSET,
+  ORDER_TIME_SLOTS,
   normalizeQatarPhone,
   qatarOffsetLabel,
+  type Driver,
   type StoreSettings,
 } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
@@ -317,10 +319,19 @@ export function SettingsView({
     ...settings.activeOrderDays,
   ]);
   const [lastOrderTime, setLastOrderTime] = useState(settings.lastOrderTime);
-  const [drivers, setDrivers] = useState<string[]>(() => [...settings.drivers]);
-  const [newDriver, setNewDriver] = useState("");
+  const [drivers, setDrivers] = useState<Driver[]>(() =>
+    settings.drivers.map((driver) => ({ ...driver }))
+  );
+  const [newDriverName, setNewDriverName] = useState("");
+  const [newDriverEmail, setNewDriverEmail] = useState("");
+  const [newDriverPhone, setNewDriverPhone] = useState("");
+  const [addingDriver, setAddingDriver] = useState(false);
   const [autoAssignDriver, setAutoAssignDriver] = useState(settings.autoAssignDriver);
   const [kitchenWhatsapp, setKitchenWhatsapp] = useState(settings.kitchenWhatsapp);
+  const [slotPrintTimes, setSlotPrintTimes] = useState<Record<string, string>>(() => ({
+    ...settings.slotPrintTimes,
+  }));
+  const [savingPrintTimes, setSavingPrintTimes] = useState(false);
   const [savingDrivers, setSavingDrivers] = useState(false);
   const [savingShop, setSavingShop] = useState(false);
 
@@ -416,6 +427,134 @@ export function SettingsView({
   };
 
   /* ------------------------------- Drivers ------------------------------- */
+  /** Creates the carrier in Shipday, then stores the driver with its id. */
+  const addDriver = async () => {
+    const name = newDriverName.trim();
+    const email = newDriverEmail.trim().toLowerCase();
+    const phone = normalizeQatarPhone(newDriverPhone);
+    if (!name) {
+      notify("Enter the driver's name.", "error");
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      notify("Enter the driver's email address.", "error");
+      return;
+    }
+    if (!phone) {
+      notify("Enter a Qatar mobile number like +974 5555 1234.", "error");
+      return;
+    }
+    if (drivers.some((driver) => driver.name.toLowerCase() === name.toLowerCase())) {
+      notify("That driver is already on the list.", "error");
+      return;
+    }
+    setAddingDriver(true);
+    try {
+      let carrierId: string | undefined;
+      let carrierError: string | null = null;
+      try {
+        const carrier = await kitchenFetch<{ ok: boolean; carrierId?: string }>(
+          "/api/admin/shipday",
+          {
+            method: "POST",
+            body: JSON.stringify({ action: "create-driver", name, email, phone }),
+          }
+        );
+        carrierId = carrier.carrierId;
+      } catch (caught) {
+        if (isUnauthorized(caught)) throw caught;
+        carrierError = errorMessage(caught);
+      }
+      const nextDrivers: Driver[] = [
+        ...drivers,
+        { name, email, phone, ...(carrierId ? { shipdayId: carrierId } : {}) },
+      ];
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ drivers: nextDrivers }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setDrivers(response.settings.drivers.map((driver) => ({ ...driver })));
+      setNewDriverName("");
+      setNewDriverEmail("");
+      setNewDriverPhone("");
+      if (carrierError) {
+        notify(`Driver saved, but Shipday didn't accept them: ${carrierError}`, "error");
+      } else {
+        notify(`${name} added to Shipday.`);
+      }
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setAddingDriver(false);
+    }
+  };
+
+  /** Retries the Shipday carrier for a driver saved without one. */
+  const pushDriverToShipday = async (driver: Driver) => {
+    if (!driver.email || !driver.phone) {
+      notify("That driver has no email or phone saved - remove and add them again.", "error");
+      return;
+    }
+    try {
+      const carrier = await kitchenFetch<{ ok: boolean; carrierId?: string }>(
+        "/api/admin/shipday",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: "create-driver",
+            name: driver.name,
+            email: driver.email,
+            phone: driver.phone,
+          }),
+        }
+      );
+      const nextDrivers = drivers.map((entry) =>
+        entry.name === driver.name ? { ...entry, shipdayId: carrier.carrierId } : entry
+      );
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ drivers: nextDrivers }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setDrivers(response.settings.drivers.map((entry) => ({ ...entry })));
+      notify(`${driver.name} added to Shipday.`);
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    }
+  };
+
+  const removeDriver = async (name: string) => {
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          drivers: drivers.filter((driver) => driver.name !== name),
+        }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setDrivers(response.settings.drivers.map((driver) => ({ ...driver })));
+      notify(`${name} removed.`);
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    }
+  };
+
   const saveDriverSettings = async () => {
     const whatsapp = kitchenWhatsapp.trim();
     if (whatsapp && !normalizeQatarPhone(whatsapp)) {
@@ -430,7 +569,7 @@ export function SettingsView({
       });
       onSettingsUpdated(response.settings);
       onPaymentsUpdated(response.payments);
-      setDrivers([...response.settings.drivers]);
+      setDrivers(response.settings.drivers.map((driver) => ({ ...driver })));
       setAutoAssignDriver(response.settings.autoAssignDriver);
       setKitchenWhatsapp(response.settings.kitchenWhatsapp);
       notify("Driver settings saved.");
@@ -442,6 +581,36 @@ export function SettingsView({
       notify(errorMessage(caught), "error");
     } finally {
       setSavingDrivers(false);
+    }
+  };
+
+  /* ---------------------------- Print schedule --------------------------- */
+  const savePrintTimes = async () => {
+    const invalid = Object.entries(slotPrintTimes).some(
+      ([, time]) => time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+    );
+    if (invalid) {
+      notify("Print times must be times like 13:00.", "error");
+      return;
+    }
+    setSavingPrintTimes(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ slotPrintTimes }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setSlotPrintTimes({ ...response.settings.slotPrintTimes });
+      notify("Print schedule saved.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setSavingPrintTimes(false);
     }
   };
 
@@ -847,16 +1016,30 @@ export function SettingsView({
             {drivers.length ? (
               drivers.map((driver) => (
                 <span
-                  key={driver}
+                  key={driver.name}
                   className="inline-flex items-center gap-2 rounded-full bg-cream px-3.5 py-2 text-xs font-bold text-ink ring-1 ring-ink/5"
                 >
-                  {driver}
+                  {driver.name}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] ${
+                      driver.shipdayId ? "bg-leaf-soft text-leaf" : "bg-butter text-ink"
+                    }`}
+                  >
+                    {driver.shipdayId ? `Shipday #${driver.shipdayId}` : "Not in Shipday"}
+                  </span>
+                  {!driver.shipdayId && driver.email && driver.phone ? (
+                    <button
+                      type="button"
+                      onClick={() => void pushDriverToShipday(driver)}
+                      className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-cream"
+                    >
+                      Send to Shipday
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    aria-label={`Remove ${driver}`}
-                    onClick={() =>
-                      setDrivers((current) => current.filter((entry) => entry !== driver))
-                    }
+                    aria-label={`Remove ${driver.name}`}
+                    onClick={() => void removeDriver(driver.name)}
                     className="grid h-4 w-4 place-items-center rounded-full bg-ink/10 text-[10px] text-ink/60 transition-colors hover:bg-ink/20"
                   >
                     ×
@@ -867,34 +1050,38 @@ export function SettingsView({
               <p className="text-xs text-ink-soft">No drivers yet - add your first one below.</p>
             )}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <input
-              className="field max-w-xs"
-              value={newDriver}
-              onChange={(event) => setNewDriver(event.target.value)}
+              className="field"
+              value={newDriverName}
+              onChange={(event) => setNewDriverName(event.target.value)}
               placeholder="Driver name"
               maxLength={60}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                const name = newDriver.trim();
-                if (!name) return;
-                setDrivers((current) => (current.includes(name) ? current : [...current, name]));
-                setNewDriver("");
-              }}
             />
+            <input
+              className="field"
+              value={newDriverEmail}
+              onChange={(event) => setNewDriverEmail(event.target.value)}
+              placeholder="driver@email.com"
+              inputMode="email"
+              autoCapitalize="none"
+            />
+            <input
+              className="field"
+              value={newDriverPhone}
+              onChange={(event) => setNewDriverPhone(event.target.value)}
+              placeholder="+974 5555 1234"
+              inputMode="tel"
+            />
+          </div>
+          <div className="mt-2">
             <button
               type="button"
-              disabled={!newDriver.trim()}
-              onClick={() => {
-                const name = newDriver.trim();
-                if (!name) return;
-                setDrivers((current) => (current.includes(name) ? current : [...current, name]));
-                setNewDriver("");
-              }}
+              disabled={addingDriver}
+              onClick={() => void addDriver()}
               className="btn btn-outline btn-sm"
             >
-              Add driver
+              {addingDriver ? "Adding..." : "Add driver to Shipday"}
             </button>
           </div>
 
@@ -947,6 +1134,51 @@ export function SettingsView({
               className="btn btn-dark btn-sm"
             >
               {savingDrivers ? "Saving..." : "Save driver settings"}
+            </button>
+          </div>
+        </section>
+
+        {/* Print schedule */}
+        <section className="mt-6 rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <p className="micro text-raspberry-ink">Printing</p>
+          <h2 className="display mt-1.5 text-2xl text-ink">When each window prints.</h2>
+          <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+            Set the time each time window&apos;s tickets should print, so the kitchen only starts
+            cooking what is needed for that window. Leave a window empty to never print it
+            automatically. The Auto-print button on the Orders page must also be on.
+          </p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {ORDER_TIME_SLOTS.map((slot) => (
+              <label
+                key={slot}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-cream px-3.5 py-2.5"
+              >
+                <span className="text-xs font-bold text-ink">{slot}</span>
+                <input
+                  type="time"
+                  className="field w-auto py-1.5"
+                  value={slotPrintTimes[slot] ?? ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSlotPrintTimes((current) => {
+                      const next = { ...current };
+                      if (value) next[slot] = value;
+                      else delete next[slot];
+                      return next;
+                    });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => void savePrintTimes()}
+              disabled={savingPrintTimes}
+              className="btn btn-dark btn-sm"
+            >
+              {savingPrintTimes ? "Saving..." : "Save print times"}
             </button>
           </div>
         </section>

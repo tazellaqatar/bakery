@@ -7,6 +7,8 @@ import {
   normalizeDrivers,
   normalizeLastOrderTime,
   normalizeQatarPhone,
+  normalizeSlotPrintTimes,
+  type Json,
   type StoreSettings,
 } from "@bakery/shared";
 import { MENU_CACHE_TAG } from "@/lib/cache-tags";
@@ -19,6 +21,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   lastOrderTime: DEFAULT_LAST_ORDER_TIME,
   drivers: [],
   autoAssignDriver: false,
+  slotPrintTimes: {},
   kitchenWhatsapp: "",
   kitchenPasscode: "2468",
   shopName: "Gotta Love Dough",
@@ -44,7 +47,7 @@ export async function readStoreSettings(): Promise<StoreSettings> {
   const { data, error } = await supabase
     .from("store_settings")
     .select(
-      "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
+      "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
     )
     .eq("id", 1)
     .maybeSingle();
@@ -58,6 +61,7 @@ export async function readStoreSettings(): Promise<StoreSettings> {
     lastOrderTime: normalizeLastOrderTime(data.last_order_time),
     drivers: normalizeDrivers(data.drivers),
     autoAssignDriver: data.auto_assign_driver === true,
+    slotPrintTimes: normalizeSlotPrintTimes(data.slot_print_times),
     kitchenWhatsapp: normalizeQatarPhone(data.kitchen_whatsapp || "") ?? "",
     kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
     shopName: data.shop_name || fallback.shopName,
@@ -71,7 +75,7 @@ export async function readStoreSettings(): Promise<StoreSettings> {
 
 export type PublicStoreSettings = Omit<
   StoreSettings,
-  "kitchenPasscode" | "drivers" | "autoAssignDriver" | "kitchenWhatsapp"
+  "kitchenPasscode" | "drivers" | "autoAssignDriver" | "slotPrintTimes" | "kitchenWhatsapp"
 >;
 
 export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSettings {
@@ -112,11 +116,17 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
         ? normalizeLastOrderTime(patch.lastOrderTime)
         : current.lastOrderTime,
     drivers:
-      patch.drivers !== undefined ? normalizeDrivers(patch.drivers) : [...current.drivers],
+      patch.drivers !== undefined
+        ? normalizeDrivers(patch.drivers)
+        : normalizeDrivers(current.drivers),
     autoAssignDriver:
       typeof patch.autoAssignDriver === "boolean"
         ? patch.autoAssignDriver
         : current.autoAssignDriver,
+    slotPrintTimes:
+      patch.slotPrintTimes !== undefined
+        ? normalizeSlotPrintTimes(patch.slotPrintTimes)
+        : { ...current.slotPrintTimes },
     kitchenWhatsapp:
       patch.kitchenWhatsapp !== undefined
         ? normalizeQatarPhone(patch.kitchenWhatsapp) ?? ""
@@ -153,8 +163,9 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       delivery_fee_cents: next.deliveryFeeCents,
       active_order_days: next.activeOrderDays,
       last_order_time: next.lastOrderTime,
-      drivers: next.drivers,
+      drivers: next.drivers as unknown as Json,
       auto_assign_driver: next.autoAssignDriver,
+      slot_print_times: next.slotPrintTimes as unknown as Json,
       kitchen_whatsapp: next.kitchenWhatsapp,
       kitchen_passcode: next.kitchenPasscode,
       shop_name: next.shopName,

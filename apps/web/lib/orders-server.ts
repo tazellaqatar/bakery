@@ -206,7 +206,7 @@ export async function createOrderRecord(
         .neq("status", "cancelled")
         .neq("status", "handed_over")
         .not("driver", "is", null);
-      const load = new Map(store.drivers.map((name) => [name, 0]));
+      const load = new Map(store.drivers.map((driver) => [driver.name, 0]));
       for (const row of activeRows ?? []) {
         if (row.driver && load.has(row.driver)) {
           load.set(row.driver, (load.get(row.driver) ?? 0) + 1);

@@ -85,6 +85,27 @@ export async function PUT(request: Request) {
       { status: 400 }
     );
   }
+  if (body.slotPrintTimes !== undefined) {
+    if (
+      !body.slotPrintTimes ||
+      typeof body.slotPrintTimes !== "object" ||
+      Array.isArray(body.slotPrintTimes)
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Print times must map time windows to times." },
+        { status: 400 }
+      );
+    }
+    const invalid = Object.values(body.slotPrintTimes).some(
+      (time) => String(time).trim() && parseLastOrderTime(String(time)) === null
+    );
+    if (invalid) {
+      return NextResponse.json(
+        { ok: false, error: "Print times must be times like 13:00." },
+        { status: 400 }
+      );
+    }
+  }
   if (
     body.kitchenWhatsapp !== undefined &&
     String(body.kitchenWhatsapp).trim() &&
@@ -105,6 +126,7 @@ export async function PUT(request: Request) {
       lastOrderTime: body.lastOrderTime,
       drivers: body.drivers,
       autoAssignDriver: body.autoAssignDriver,
+      slotPrintTimes: body.slotPrintTimes,
       kitchenWhatsapp: body.kitchenWhatsapp,
       kitchenPasscode: body.kitchenPasscode,
       shopName: body.shopName,
