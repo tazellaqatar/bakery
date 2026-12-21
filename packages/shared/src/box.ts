@@ -44,7 +44,7 @@ export const PUDDINGS: Pudding[] = [
       "Silky custard steeped with hibiscus - tart, floral and blushing pink, with a bright berry glaze on top.",
     allergens: ["Milk", "Egg"],
     tint: "#F4CBDD",
-    image: "/puddings/hibiscus.png",
+    image: "/puddings/hibiscus.webp",
   },
   {
     id: "biscoff",
@@ -54,7 +54,7 @@ export const PUDDINGS: Pudding[] = [
       "Deep caramelised custard with Lotus Biscoff baked through - warm spice, burnt sugar, and that biscuit snap.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#E8C6A2",
-    image: "/puddings/biscoff.png",
+    image: "/puddings/biscoff.webp",
   },
   {
     id: "kinder-bueno",
@@ -64,7 +64,7 @@ export const PUDDINGS: Pudding[] = [
       "Hazelnut cream and milk chocolate folded through vanilla custard, finished with a crisp Kinder Bueno piece.",
     allergens: ["Milk", "Egg", "Wheat", "Soy", "Nuts"],
     tint: "#EBD3BE",
-    image: "/puddings/kinder-bueno.png",
+    image: "/puddings/kinder-bueno.webp",
   },
   {
     id: "creme-brulee",
@@ -74,7 +74,7 @@ export const PUDDINGS: Pudding[] = [
       "Deeply caramelised on top, silky vanilla custard in the middle - just egg, cream and sugar, with a crackly burnt sugar lid.",
     allergens: ["Milk", "Egg"],
     tint: "#EFD3B8",
-    image: "/puddings/creme-brulee.png",
+    image: "/puddings/creme-brulee.webp",
   },
   {
     id: "cookies-cream",
@@ -84,7 +84,7 @@ export const PUDDINGS: Pudding[] = [
       "Vanilla-rich custard loaded with crushed chocolate sandwich cookies - crumbly, creamy, impossible to split fairly.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#E3D9DC",
-    image: "/puddings/cookies-cream.png",
+    image: "/puddings/cookies-cream.webp",
   },
   {
     id: "oreo",
@@ -94,7 +94,7 @@ export const PUDDINGS: Pudding[] = [
       "Vanilla-rich and loaded with crushed Oreo - familiar, messy, impossible to split fairly.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#D9CFD2",
-    image: "/puddings/oreo.png",
+    image: "/puddings/oreo.webp",
   },
   {
     id: "tiramisu",
@@ -104,7 +104,7 @@ export const PUDDINGS: Pudding[] = [
       "Espresso-soaked custard with a whisper of cocoa and mascarpone cream - the coffee one, all grown up.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#E7D3C3",
-    image: "/puddings/tiramisu.png",
+    image: "/puddings/tiramisu.webp",
   },
   {
     id: "peanut-butter",
@@ -114,7 +114,7 @@ export const PUDDINGS: Pudding[] = [
       "Roasted peanut butter swirled through custard, finished with a generous peanut crumble.",
     allergens: ["Milk", "Egg", "Peanuts"],
     tint: "#F0D9B5",
-    image: "/puddings/peanut-butter.png",
+    image: "/puddings/peanut-butter.webp",
   },
   {
     id: "corn-flakes",
@@ -124,7 +124,7 @@ export const PUDDINGS: Pudding[] = [
       "Creamy vanilla custard topped with golden, crunchy corn flakes - a little nostalgic, very moreish.",
     allergens: ["Milk", "Egg", "Wheat"],
     tint: "#F3E2B8",
-    image: "/puddings/corn-flakes.png",
+    image: "/puddings/corn-flakes.webp",
   },
   {
     id: "chocolate-fudge",
@@ -134,7 +134,7 @@ export const PUDDINGS: Pudding[] = [
       "Dark chocolate custard with a gooey fudge centre and a glossy chocolate top.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#DCC5BD",
-    image: "/puddings/chocolate-fudge.png",
+    image: "/puddings/chocolate-fudge.webp",
   },
 ];
 
@@ -151,7 +151,7 @@ export const LEGACY_PUDDINGS: Record<LegacyFlavorId, LegacyFlavor> = {
       "Deep caramelised custard with Lotus Biscoff baked through - warm spice, burnt sugar, and that biscuit snap.",
     allergens: ["Milk", "Egg", "Wheat", "Soy"],
     tint: "#E8C6A2",
-    image: "/puddings/lotus.png",
+    image: "/puddings/lotus.webp",
   },
   classic: {
     id: "classic",
@@ -161,7 +161,7 @@ export const LEGACY_PUDDINGS: Record<LegacyFlavorId, LegacyFlavor> = {
       "Deeply caramelised on top, silky in the middle. Just egg, cream and sugar - nothing hiding.",
     allergens: ["Milk", "Egg", "Wheat"],
     tint: "#EFD3B8",
-    image: "/puddings/classic.png",
+    image: "/puddings/classic.webp",
   },
   almond: {
     id: "almond",
@@ -171,7 +171,7 @@ export const LEGACY_PUDDINGS: Record<LegacyFlavorId, LegacyFlavor> = {
       "Toasted flaked almonds and a whisper of amaretto. Nutty, golden, a little bit grown-up.",
     allergens: ["Milk", "Egg", "Wheat", "Nuts"],
     tint: "#F0DECC",
-    image: "/puddings/almond.png",
+    image: "/puddings/almond.webp",
   },
 };
 

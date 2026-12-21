@@ -1,4 +1,6 @@
+import { revalidateTag } from "next/cache";
 import type { StoreSettings } from "@bakery/shared";
+import { MENU_CACHE_TAG } from "@/lib/cache-tags";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -108,6 +110,8 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       updated_at: new Date().toISOString(),
     });
     if (error) throw new Error(error.message);
+    // takingOrders is part of the cached menu, so drop that cache too.
+    revalidateTag(MENU_CACHE_TAG, { expire: 0 });
   }
   return next;
 }

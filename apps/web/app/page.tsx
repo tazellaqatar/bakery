@@ -11,9 +11,7 @@ import {
 import { IntroLoader } from "@/components/intro-loader";
 import { FlavourSpotlight } from "@/components/home/flavour-spotlight";
 import { readMenuData } from "@/lib/menu-server";
-
-// The home page reads the live menu (prices, flavours) on every request.
-export const instant = false;
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 
 const SHOP_VISUALS: Record<
   BoxSize,
@@ -108,6 +106,7 @@ export default async function HomePage() {
 
             <Image
               src={pudding("biscoff").image}
+              unoptimized={isBundledPuddingImage(pudding("biscoff").image)}
               alt="Biscoff pudding seen from above"
               width={800}
               height={800}
@@ -116,6 +115,7 @@ export default async function HomePage() {
             />
             <Image
               src={pudding("creme-brulee").image}
+              unoptimized={isBundledPuddingImage(pudding("creme-brulee").image)}
               alt="Crème Brûlée pudding seen from above"
               width={800}
               height={800}
@@ -124,6 +124,7 @@ export default async function HomePage() {
             />
             <Image
               src={pudding("kinder-bueno").image}
+              unoptimized={isBundledPuddingImage(pudding("kinder-bueno").image)}
               alt="Kinder Bueno pudding seen from above"
               width={800}
               height={800}
@@ -242,6 +243,7 @@ export default async function HomePage() {
                   <div className="relative mx-auto my-4 flex h-44 w-full items-center justify-center sm:h-52">
                     <Image
                       src={pudding(visual.hero).image}
+                      unoptimized={isBundledPuddingImage(pudding(visual.hero).image)}
                       alt=""
                       width={800}
                       height={800}
@@ -256,6 +258,7 @@ export default async function HomePage() {
                     {visual.second ? (
                       <Image
                         src={pudding(visual.second).image}
+                        unoptimized={isBundledPuddingImage(pudding(visual.second).image)}
                         alt=""
                         width={800}
                         height={800}
@@ -309,6 +312,7 @@ export default async function HomePage() {
               <div className="mt-5 grid w-fit grid-cols-2 gap-1.5 rounded-2xl bg-cream/70 p-2 shadow-sm">
                 <Image
                   src={pudding("biscoff").image}
+                  unoptimized={isBundledPuddingImage(pudding("biscoff").image)}
                   alt=""
                   width={800}
                   height={800}
@@ -319,6 +323,7 @@ export default async function HomePage() {
                 </div>
                 <Image
                   src={pudding("oreo").image}
+                  unoptimized={isBundledPuddingImage(pudding("oreo").image)}
                   alt=""
                   width={800}
                   height={800}
@@ -349,6 +354,7 @@ export default async function HomePage() {
                 <div className="mt-2.5 flex items-center gap-1.5">
                   <Image
                     src={pudding("biscoff").image}
+                    unoptimized={isBundledPuddingImage(pudding("biscoff").image)}
                     alt=""
                     width={800}
                     height={800}
@@ -356,6 +362,7 @@ export default async function HomePage() {
                   />
                   <Image
                     src={pudding("creme-brulee").image}
+                    unoptimized={isBundledPuddingImage(pudding("creme-brulee").image)}
                     alt=""
                     width={800}
                     height={800}
@@ -363,6 +370,7 @@ export default async function HomePage() {
                   />
                   <Image
                     src={pudding("oreo").image}
+                    unoptimized={isBundledPuddingImage(pudding("oreo").image)}
                     alt=""
                     width={800}
                     height={800}
@@ -405,6 +413,7 @@ export default async function HomePage() {
             <article className="relative flex min-h-[340px] min-w-[82%] snap-start flex-col overflow-hidden rounded-[28px] bg-brown p-7 text-cream sm:min-w-[350px] lg:min-w-0">
               <Image
                 src={pudding("chocolate-fudge").image}
+                unoptimized={isBundledPuddingImage(pudding("chocolate-fudge").image)}
                 alt=""
                 width={800}
                 height={800}
@@ -467,6 +476,7 @@ export default async function HomePage() {
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Image
                     src={pudding(tile.pudding).image}
+                    unoptimized={isBundledPuddingImage(pudding(tile.pudding).image)}
                     alt=""
                     width={800}
                     height={800}
@@ -568,6 +578,7 @@ export default async function HomePage() {
               <div className="flex items-center gap-4">
                 <Image
                   src="/logo.png"
+                  unoptimized
                   alt="Gotta Love Dough badge"
                   width={72}
                   height={72}

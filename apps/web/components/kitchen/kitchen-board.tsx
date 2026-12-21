@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   useCallback,
   useEffect,
@@ -128,6 +129,9 @@ const STATUS_TILES: Array<{ id: BoardStatus; label: string; dot: string }> = [
   { id: "handed_over", label: "Handed over", dot: "bg-ink/40" },
   { id: "cancelled", label: "Cancelled", dot: "bg-ink/20" },
 ];
+
+/** Poll interval while the kitchen tab is visible. */
+const ORDERS_POLL_MS = 60_000;
 
 const DAY_CHIPS: Array<{ id: DayFilter; label: string }> = [
   { id: "today", label: "Today" },
@@ -824,6 +828,7 @@ function OrderDrawer({
                 >
                   <Image
                     src={item.image}
+                    unoptimized={isBundledPuddingImage(item.image)}
                     alt=""
                     width={64}
                     height={64}
@@ -1143,7 +1148,7 @@ function OrdersView({
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold",
               pollError ? "bg-butter text-ink" : "bg-leaf-soft text-leaf"
             )}
-            title="The board refreshes by itself every 15 seconds."
+            title="The board refreshes by itself every minute while this tab is open."
           >
             <span
               className={cx(
@@ -1498,6 +1503,7 @@ function BakeListView({ orders, menu }: { orders: BoxOrder[]; menu: MenuData }) 
                         >
                           <Image
                             src={item.flavor.image}
+                            unoptimized={isBundledPuddingImage(item.flavor.image)}
                             alt=""
                             width={64}
                             height={64}
@@ -1573,6 +1579,7 @@ function LoginScreen({
         <div className="flex items-center gap-3">
           <Image
             src="/logo.png"
+            unoptimized
             alt="Gotta Love Dough badge"
             width={56}
             height={56}
@@ -1653,6 +1660,7 @@ function LoadingScreen({ message }: { message: string }) {
       <div className="text-center">
         <Image
           src="/logo.png"
+          unoptimized
           alt=""
           width={64}
           height={64}
@@ -1681,6 +1689,8 @@ export function KitchenBoard() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [pollError, setPollError] = useState(false);
+  /** Last server time we synced to; the next poll asks only for newer changes. */
+  const ordersCursor = useRef<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
@@ -1741,6 +1751,16 @@ export function KitchenBoard() {
     });
   }, []);
 
+  /** Merge changed orders from a poll into the board; keep the rest as they are. */
+  const mergeOrders = useCallback((incoming: BoxOrder[]) => {
+    if (!incoming.length) return;
+    setOrders((prev) => {
+      const byId = new Map(prev.map((entry) => [entry.id, entry]));
+      for (const order of incoming) byId.set(order.id, order);
+      return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    });
+  }, []);
+
   /* -------------------------------- Effects ------------------------------ */
 
   useEffect(() => {
@@ -1787,6 +1807,7 @@ export function KitchenBoard() {
         setPayments(settingsRes.payments);
         setMenu(menuRes.menu);
         setOrders(ordersRes.orders);
+        ordersCursor.current = ordersRes.syncedAt ?? null;
         setDataError(null);
         setPollError(false);
       })
@@ -1808,19 +1829,71 @@ export function KitchenBoard() {
 
   useEffect(() => {
     if (auth !== "signed-in") return;
-    const interval = window.setInterval(() => {
-      kitchenFetch<OrdersResponse>("/api/admin/orders")
+    let cancelled = false;
+    let timer: number | null = null;
+    let inFlight = false;
+
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    // Ask only for orders changed since the last sync, and only while visible.
+    const poll = () => {
+      if (cancelled || inFlight) return;
+      if (document.visibilityState === "hidden") return;
+      inFlight = true;
+      const cursor = ordersCursor.current;
+      const url = cursor
+        ? `/api/admin/orders?since=${encodeURIComponent(cursor)}`
+        : "/api/admin/orders";
+      kitchenFetch<OrdersResponse>(url)
         .then((response) => {
-          setOrders(response.orders);
+          if (cancelled) return;
+          if (cursor) mergeOrders(response.orders);
+          else setOrders(response.orders);
+          ordersCursor.current = response.syncedAt ?? cursor;
           setPollError(false);
         })
         .catch((error) => {
+          if (cancelled) return;
           if (isUnauthorized(error)) unauthorized();
           else setPollError(true);
+        })
+        .finally(() => {
+          inFlight = false;
         });
-    }, 15_000);
-    return () => window.clearInterval(interval);
-  }, [auth, unauthorized]);
+    };
+
+    const schedule = () => {
+      stopTimer();
+      if (cancelled || document.visibilityState === "hidden") return;
+      timer = window.setTimeout(() => {
+        poll();
+        schedule();
+      }, ORDERS_POLL_MS);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stopTimer();
+        return;
+      }
+      poll();
+      schedule();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    schedule();
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopTimer();
+    };
+  }, [auth, mergeOrders, ORDERS_POLL_MS, unauthorized]);
 
   /* ------------------------------ Actions -------------------------------- */
 
@@ -1828,6 +1901,7 @@ export function KitchenBoard() {
     try {
       const response = await kitchenFetch<OrdersResponse>("/api/admin/orders");
       setOrders(response.orders);
+      ordersCursor.current = response.syncedAt ?? null;
       setPollError(false);
     } catch (error) {
       if (isUnauthorized(error)) {
@@ -2052,6 +2126,7 @@ export function KitchenBoard() {
         <div className="w-full max-w-md rounded-[28px] bg-paper p-6 text-center ring-1 ring-ink/5">
           <Image
             src="/logo.png"
+            unoptimized
             alt=""
             width={56}
             height={56}
@@ -2110,6 +2185,7 @@ export function KitchenBoard() {
             <Link href="/" className="flex items-center gap-2.5" aria-label="Gotta Love Dough shop">
               <Image
                 src="/logo.png"
+                unoptimized
                 alt=""
                 width={40}
                 height={40}

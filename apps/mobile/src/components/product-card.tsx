@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { FORMATS, type Flavor, type ProductFormat } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow, ShadowStrong } from "@/constants/theme";
 import { useBox } from "@/context/box";
@@ -16,7 +17,7 @@ export function ProductCard({ product }: { product: Flavor }) {
   const { addItem, countOf, showToast } = useBox();
   const [format, setFormat] = useState<ProductFormat>("pudding");
   const count = countOf(product.id);
-  const image = productImage(product.id, product.image);
+  const image = productImage(product.id, product.image, "thumb");
 
   const open = () =>
     router.push({ pathname: "/product/[id]", params: { id: product.id } });
@@ -37,7 +38,7 @@ export function ProductCard({ product }: { product: Flavor }) {
           style={({ pressed }) => [styles.imageBox, pressed && { opacity: 0.94 }]}
           accessibilityLabel={`Open ${product.name}`}
         >
-          <Image source={image} style={styles.image} resizeMode="contain" />
+          <Image cachePolicy="memory-disk" source={image} style={styles.image} contentFit="contain" />
           {count > 0 ? (
             <View style={styles.countBadge}>
               <Text style={styles.countText}>x{count}</Text>

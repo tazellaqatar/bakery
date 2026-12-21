@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BoxSize, FlavorId, MenuData } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type { MenuResponse } from "@/components/kitchen/types";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 
 interface FlavorDraft {
   id: FlavorId;
@@ -33,6 +34,17 @@ interface MenuDraft {
 
 function priceToRiyals(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+}
+
+/** Removes uploaded pictures that were never saved from the flavours bucket. */
+async function deleteUploads(urls: string[], keepalive = false): Promise<void> {
+  if (!urls.length) return;
+  await fetch("/api/admin/menu/image", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ urls }),
+    keepalive,
+  }).catch(() => undefined);
 }
 
 function toDraft(menu: MenuData): MenuDraft {
@@ -89,6 +101,18 @@ export function MenuEditor({
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<FlavorId | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  // Upload URLs from this editing session that are not saved yet.
+  const pendingUploads = useRef(new Set<string>());
+
+  useEffect(
+    () => () => {
+      // The page is closing or the editor is left; clean up in the background.
+      const urls = [...pendingUploads.current];
+      pendingUploads.current.clear();
+      void deleteUploads(urls, true);
+    },
+    []
+  );
 
   const dirty = useMemo(
     () => serializeDraft(draft) !== serializeDraft(toDraft(menu)),
@@ -111,13 +135,22 @@ export function MenuEditor({
     }));
   };
 
+  /** Deletes pending uploads that are not in `keep`, such as pictures now saved or discarded. */
+  const discardPending = (keep: Set<string>) => {
+    const urls = [...pendingUploads.current].filter((url) => !keep.has(url));
+    pendingUploads.current.clear();
+    void deleteUploads(urls);
+  };
+
   const discard = () => {
+    discardPending(new Set());
     setDraft(toDraft(menu));
     setError(null);
     setImageError(null);
   };
 
   const uploadImage = async (id: FlavorId, file: File) => {
+    const previousImage = draft.flavors.find((flavor) => flavor.id === id)?.image;
     setImageError(null);
     setUploading(id);
     try {
@@ -135,6 +168,11 @@ export function MenuEditor({
       if (!response.ok || !data?.ok || !data.url) {
         throw new Error(data?.error || "Could not upload that picture.");
       }
+      // A newer upload replaces the pending one, so remove the pending files.
+      if (previousImage && pendingUploads.current.delete(previousImage)) {
+        void deleteUploads([previousImage]);
+      }
+      pendingUploads.current.add(data.url);
       updateFlavor(id, { image: data.url });
       notify("Picture uploaded - save changes to publish it.");
     } catch (caught) {
@@ -188,6 +226,7 @@ export function MenuEditor({
           })),
         }),
       });
+      discardPending(new Set(response.menu.flavors.map((flavor) => flavor.image)));
       setDraft(toDraft(response.menu));
       onMenuUpdated(response.menu);
       notify("Menu saved. The website and app show the new version right away.");
@@ -377,6 +416,7 @@ export function MenuEditor({
                   >
                     <Image
                       src={flavor.image}
+                      unoptimized={isBundledPuddingImage(flavor.image)}
                       alt=""
                       width={96}
                       height={96}
@@ -435,16 +475,16 @@ export function MenuEditor({
                     }}
                   />
                 </label>
-                {flavor.image !== `/puddings/${flavor.id}.png` ? (
+                {flavor.image !== `/puddings/${flavor.id}.webp` ? (
                   <button
                     type="button"
-                    onClick={() => updateFlavor(flavor.id, { image: `/puddings/${flavor.id}.png` })}
+                    onClick={() => updateFlavor(flavor.id, { image: `/puddings/${flavor.id}.webp` })}
                     className="rounded-full px-3 py-2 text-xs font-semibold text-ink/55 transition-colors hover:bg-cream hover:text-ink"
                   >
                     Use default picture
                   </button>
                 ) : null}
-                <span className="text-[11px] text-ink/40">PNG, JPG or WebP up to 4 MB</span>
+                <span className="text-[11px] text-ink/40">PNG, JPG or WebP up to 4 MB - resized for web and app</span>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">

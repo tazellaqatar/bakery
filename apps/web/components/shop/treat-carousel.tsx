@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatLabelFrom, type FlavorId, type ProductFormat } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { useBoxStore } from "@/lib/store";
 
 const TINTS: Record<ProductFormat, string> = {
@@ -90,6 +91,7 @@ export function TreatCarousel({ query = "" }: { query?: string }) {
                       >
                         <Image
                           src={flavour.image}
+                          unoptimized={isBundledPuddingImage(flavour.image)}
                           alt=""
                           width={200}
                           height={200}

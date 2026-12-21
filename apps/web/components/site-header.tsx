@@ -88,6 +88,7 @@ export function SiteHeader() {
           <Link href="/" className="flex items-center" aria-label="Gotta Love Dough home">
             <Image
               src="/logo.png"
+              unoptimized
               alt=""
               width={68}
               height={68}

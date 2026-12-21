@@ -29,6 +29,8 @@ export interface MenuResponse {
 export interface OrdersResponse {
   ok: true;
   orders: BoxOrder[];
+  /** Server time just before the query; send it back as `since` on the next poll. */
+  syncedAt?: string;
 }
 
 export interface ShipdayInfo {

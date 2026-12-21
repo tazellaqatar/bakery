@@ -7,6 +7,7 @@ import {
   isKitchenStatus,
   isPaymentStatus,
   listOrders,
+  listOrdersSince,
   type AdminSupabase,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -14,16 +15,26 @@ import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
 
-export async function GET() {
+export async function GET(request: Request) {
   const denied = await requireAdmin();
   if (denied) return denied;
   const supabase = getSupabaseAdmin() as AdminSupabase | null;
   if (!supabase) {
     return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
   }
+  const rawSince = new URL(request.url).searchParams.get("since");
+  const since = rawSince && Number.isFinite(Date.parse(rawSince)) ? rawSince : null;
+  // Capture the cursor before the query, so a change saved during the query
+  // is picked up by the next poll instead of being skipped.
+  const syncedAt = new Date().toISOString();
   try {
-    const orders = await listOrders(supabase);
-    return NextResponse.json({ ok: true, orders }, { headers: { "Cache-Control": "no-store" } });
+    const orders = since
+      ? await listOrdersSince(supabase, since)
+      : await listOrders(supabase);
+    return NextResponse.json(
+      { ok: true, orders, syncedAt },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : "Could not load orders." },

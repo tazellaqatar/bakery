@@ -15,6 +15,7 @@ import {
   type DeliveryAddress,
 } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { useKitchenStore, useSessionStore } from "@/lib/store";
 import { useHydrated } from "@/lib/use-hydrated";
 import { MapPinPicker } from "@/components/map-pin-picker";
@@ -220,7 +221,7 @@ export function AccountView() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-ink text-base font-extrabold text-cream">
-                {initials}
+                {customer.avatar ?? initials}
               </span>
               <div>
                 <p className="text-base font-bold leading-tight text-ink">{customer.name}</p>
@@ -293,6 +294,7 @@ export function AccountView() {
                 <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-raspberry/25 blur-2xl" />
                 <Image
                   src={puddingByIdFrom(menu.flavors, "biscoff").image}
+                  unoptimized={isBundledPuddingImage(puddingByIdFrom(menu.flavors, "biscoff").image)}
                   alt=""
                   width={800}
                   height={800}
@@ -305,6 +307,7 @@ export function AccountView() {
                   </div>
                   <Image
                     src="/logo.png"
+                    unoptimized
                     alt=""
                     width={44}
                     height={44}
@@ -512,6 +515,7 @@ export function AccountView() {
                           >
                             <Image
                               src={pudding.image}
+                              unoptimized={isBundledPuddingImage(pudding.image)}
                               alt=""
                               width={800}
                               height={800}

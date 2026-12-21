@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   addDaysKey,
   boxPriceFrom,
@@ -502,6 +503,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                         >
                           <Image
                             src={pudding.image}
+                            unoptimized={isBundledPuddingImage(pudding.image)}
                             alt=""
                             width={800}
                             height={800}

@@ -19,7 +19,7 @@ import {
   type Product,
   type StaffMember,
 } from "@bakery/shared";
-import { pushAddress, pushCustomer, pushOrder, pushOrderPatch, pushPoints } from "@/lib/supabase/sync";
+import { pullCustomer, pushAddress, pushCustomer, pushOrder, pushOrderPatch, pushPoints } from "@/lib/supabase/sync";
 
 /* ------------------------------- Cart ------------------------------- */
 
@@ -110,9 +110,25 @@ export const useSessionStore = create<SessionState>()(
                 joinedAt: new Date().toISOString(),
               };
         set({ customer: next });
-        // Mirror the profile into Supabase and keep the returned id.
-        void pushCustomer(next).then((saved) => {
-          if (saved && get().customer?.email === saved.email) set({ customer: saved });
+        if (normalized === DEMO_CUSTOMER.email) {
+          void pushCustomer(next).then((saved) => {
+            if (saved && get().customer?.email === saved.email) {
+              set({ customer: { ...saved, avatar: saved.avatar ?? get().customer?.avatar } });
+            }
+          });
+          return;
+        }
+        // Load the saved profile first so points and the avatar follow the member.
+        void pullCustomer(normalized).then((saved) => {
+          if (get().customer?.email !== normalized) return;
+          if (saved) {
+            set({ customer: { ...saved, avatar: saved.avatar ?? get().customer?.avatar } });
+            return;
+          }
+          // New member: mirror the profile into Supabase and keep the returned id.
+          void pushCustomer(next).then((created) => {
+            if (created && get().customer?.email === created.email) set({ customer: created });
+          });
         });
       },
       signOut: () => set({ customer: null }),

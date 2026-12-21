@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import {
-  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   formatBoxPrice,
@@ -165,7 +165,7 @@ export default function BoxCheckoutScreen() {
               {counts.map(({ pudding, qty }) =>
                 pudding ? (
                   <View key={pudding.id} style={styles.sentPudding}>
-                    <Image source={productImage(pudding.id, pudding.image)} style={styles.sentPuddingImage} />
+                    <Image cachePolicy="memory-disk" source={productImage(pudding.id, pudding.image, "list")} style={styles.sentPuddingImage} />
                     <Text style={styles.sentPuddingText}>
                       {qty}x {pudding.name}
                     </Text>
@@ -373,7 +373,7 @@ export default function BoxCheckoutScreen() {
                     accessibilityLabel={`Remove ${pudding.name} ${slot.format} from slot ${index + 1}`}
                   >
                     <View style={styles.filledSlot}>
-                      <Image source={productImage(slot.flavor, pudding.image)} style={styles.filledSlotImage} />
+                      <Image cachePolicy="memory-disk" source={productImage(slot.flavor, pudding.image, "list")} style={styles.filledSlotImage} />
                     </View>
                     <View style={styles.slotFormatDot}>
                       <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>

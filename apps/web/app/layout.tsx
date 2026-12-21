@@ -10,9 +10,6 @@ import { MenuProvider } from "@/lib/menu";
 import { readMenuData } from "@/lib/menu-server";
 import { BAKERY } from "@bakery/shared";
 
-// The storefront reads its live menu from Supabase on every request.
-export const instant = false;
-
 const archivo = Archivo({
   subsets: ["latin"],
   variable: "--font-archivo",

@@ -1,16 +1,26 @@
 import { NextResponse } from "next/server";
+import sharp from "sharp";
 import { isFlavorId } from "@bakery/shared";
 import { requireAdmin } from "@/lib/admin-auth";
+import { uploadedPicturePaths } from "@/lib/menu-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const MAX_BYTES = 4 * 1024 * 1024;
-const EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-};
+const MAX_INPUT_PIXELS = 50_000_000;
 
-/** Uploads a new pudding picture to the public `flavours` bucket. */
+/**
+ * Sizes match the bundled app images. The app swaps the file name in the
+ * hero URL (hero.webp) for thumb.webp or list.webp when it needs a smaller one.
+ */
+const VARIANTS = [
+  { name: "hero", size: 720, quality: 82 },
+  { name: "thumb", size: 320, quality: 78 },
+  { name: "list", size: 160, quality: 75 },
+] as const;
+
+const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+/** Resizes and compresses an admin upload into WebP hero, card and list pictures. */
 export async function POST(request: Request) {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -29,8 +39,7 @@ export async function POST(request: Request) {
   if (!file || typeof file === "string") {
     return NextResponse.json({ ok: false, error: "Pick a picture to upload." }, { status: 400 });
   }
-  const extension = EXTENSIONS[file.type];
-  if (!extension) {
+  if (!ALLOWED_TYPES.has(file.type)) {
     return NextResponse.json(
       { ok: false, error: "Use a PNG, JPG or WebP picture." },
       { status: 400 }
@@ -54,17 +63,84 @@ export async function POST(request: Request) {
     );
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const objectPath = `${id}/${Date.now()}.${extension}`;
-  const { error } = await supabase.storage.from("flavours").upload(objectPath, bytes, {
-    contentType: file.type,
-    cacheControl: "31536000",
-    upsert: false,
-  });
+  const source = Buffer.from(await file.arrayBuffer());
+  const folder = `${id}/${Date.now()}`;
+  let outputs: Array<{ path: string; bytes: Buffer }>;
+  try {
+    outputs = await Promise.all(
+      VARIANTS.map(async (variant) => ({
+        path: `${folder}/${variant.name}.webp`,
+        bytes: await sharp(source, { limitInputPixels: MAX_INPUT_PIXELS, animated: false })
+          .rotate()
+          .resize(variant.size, variant.size, { fit: "inside", withoutEnlargement: true })
+          .webp({ quality: variant.quality, effort: 6, alphaQuality: 85 })
+          .toBuffer(),
+      }))
+    );
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "That picture could not be read. Try another PNG, JPG or WebP file." },
+      { status: 400 }
+    );
+  }
+
+  const bucket = supabase.storage.from("flavours");
+  const uploaded: string[] = [];
+  for (const output of outputs) {
+    const { error } = await bucket.upload(output.path, output.bytes, {
+      contentType: "image/webp",
+      cacheControl: "31536000",
+      upsert: false,
+    });
+    if (error) {
+      if (uploaded.length) {
+        await bucket.remove(uploaded).catch(() => undefined);
+      }
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    uploaded.push(output.path);
+  }
+
+  const { data } = bucket.getPublicUrl(`${folder}/hero.webp`);
+  return NextResponse.json({ ok: true, url: data.publicUrl });
+}
+
+/** Deletes uploaded pictures that were never saved. Pictures in the live menu are kept. */
+export async function DELETE(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  const body = (await request.json().catch(() => null)) as { urls?: unknown } | null;
+  const uploads: Array<{ url: string; paths: string[] }> = [];
+  for (const url of Array.isArray(body?.urls) ? body.urls.slice(0, 20) : []) {
+    if (typeof url !== "string") continue;
+    const paths = uploadedPicturePaths(url);
+    if (paths.length) uploads.push({ url, paths });
+  }
+  if (!uploads.length) return NextResponse.json({ ok: true });
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return NextResponse.json(
+      { ok: false, error: "Supabase is not configured on the server." },
+      { status: 503 }
+    );
+  }
+
+  const ids = [...new Set(uploads.map((upload) => upload.paths[0].split("/")[0]))];
+  const { data, error } = await supabase.from("flavors").select("image").in("id", ids);
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
+  const saved = new Set((data ?? []).map((row) => row.image ?? ""));
+  const paths = uploads
+    .filter((upload) => !saved.has(upload.url))
+    .flatMap((upload) => upload.paths);
+  if (!paths.length) return NextResponse.json({ ok: true });
 
-  const { data } = supabase.storage.from("flavours").getPublicUrl(objectPath);
-  return NextResponse.json({ ok: true, url: data.publicUrl });
+  const { error: removeError } = await supabase.storage.from("flavours").remove(paths);
+  if (removeError) {
+    return NextResponse.json({ ok: false, error: removeError.message }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true });
 }

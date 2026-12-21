@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Customer, DeliveryAddress } from "@bakery/shared";
-import { pullCustomer, syncAddress, syncCustomer, syncPoints } from "@/lib/sync";
+import { pullCustomer, syncAddress, syncAvatar, syncCustomer, syncPoints } from "@/lib/sync";
 
 export interface SignUpInput {
   name: string;
@@ -19,6 +19,15 @@ export interface SignUpInput {
 }
 
 const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
+
+/** Keeps local-only fields (avatar, addresses) when a server copy replaces a profile. */
+function mergeProfile(saved: Customer, local?: Customer | null): Customer {
+  return {
+    ...saved,
+    addresses: saved.addresses?.length ? saved.addresses : local?.addresses,
+    avatar: saved.avatar ?? local?.avatar,
+  };
+}
 
 const DEMO_CUSTOMER: Customer = {
   name: "Maya Chen",
@@ -76,10 +85,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             const email = parsed.customer.email;
             void pullCustomer(email).then((saved) => {
               if (!saved) return;
-              const merged = saved.addresses?.length
-                ? saved
-                : { ...saved, addresses: parsed.customer?.addresses };
-              setCustomer(merged);
+              setCustomer((current) =>
+                current && current.email === email ? mergeProfile(saved, current) : current
+              );
+              setAccounts((current) => ({
+                ...current,
+                [email]: mergeProfile(saved, current[email] ?? parsed.customer),
+              }));
             });
           }
         } catch {
@@ -108,8 +120,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCustomer(existing);
         void pullCustomer(normalized).then((saved) => {
           if (!saved) return;
-          setAccounts((current) => ({ ...current, [normalized]: saved }));
-          setCustomer((current) => (current?.email === normalized ? saved : current));
+          setAccounts((current) => ({
+            ...current,
+            [normalized]: mergeProfile(saved, current[normalized] ?? existing),
+          }));
+          setCustomer((current) =>
+            current?.email === normalized ? mergeProfile(saved, current) : current
+          );
         });
         return;
       }
@@ -124,8 +141,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCustomer(next);
       void syncCustomer(next).then((saved) => {
         if (!saved) return;
-        setAccounts((current) => ({ ...current, [normalized]: saved }));
-        setCustomer((current) => (current?.email === normalized ? saved : current));
+        setAccounts((current) => ({
+          ...current,
+          [normalized]: mergeProfile(saved, current[normalized] ?? next),
+        }));
+        setCustomer((current) =>
+          current?.email === normalized ? mergeProfile(saved, current) : current
+        );
       });
     },
     [accounts]
@@ -150,8 +172,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCustomer(next);
       void syncCustomer(next).then((saved) => {
         if (!saved) return;
-        setAccounts((current) => ({ ...current, [normalized]: saved }));
-        setCustomer((current) => (current?.email === normalized ? saved : current));
+        setAccounts((current) => ({
+          ...current,
+          [normalized]: mergeProfile(saved, current[normalized] ?? next),
+        }));
+        setCustomer((current) =>
+          current?.email === normalized ? mergeProfile(saved, current) : current
+        );
       });
       return null;
     },
@@ -191,6 +218,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = { ...customer, avatar };
       setCustomer(next);
       setAccounts((current) => ({ ...current, [next.email]: next }));
+      if (next.id) syncAvatar(next.id, avatar);
     },
     [customer]
   );

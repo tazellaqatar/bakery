@@ -26,6 +26,7 @@ export function SiteFooter() {
               <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
                 <Image
                   src="/logo.png"
+                  unoptimized
                   alt=""
                   width={56}
                   height={56}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Image } from "expo-image";
 import {
   availableFlavors,
   formatBoxPrice,
@@ -42,7 +43,7 @@ function TreatColumn({ format, tint, width }: { format: ProductFormat; tint: str
             accessibilityLabel={`Open ${flavor.name}`}
           >
             <View style={[styles.treatThumb, { backgroundColor: flavor.tint }]}>
-              <Image source={productImage(flavor.id, flavor.image)} style={styles.treatThumbImage} resizeMode="contain" />
+              <Image cachePolicy="memory-disk" source={productImage(flavor.id, flavor.image, "list")} style={styles.treatThumbImage} contentFit="contain" />
             </View>
             <View style={styles.treatCellBody}>
               <Text style={styles.treatName} numberOfLines={1}>
@@ -168,7 +169,7 @@ export default function ShopScreen() {
                     accessibilityLabel={`Remove ${flavor.name} ${slot.format} from slot ${index + 1}`}
                   >
                     <View style={styles.filledSlot}>
-                      <Image source={productImage(slot.flavor, flavor.image)} style={styles.filledSlotImage} />
+                      <Image cachePolicy="memory-disk" source={productImage(slot.flavor, flavor.image, "list")} style={styles.filledSlotImage} />
                     </View>
                     <View style={styles.slotFormatDot}>
                       <Text style={styles.slotFormatText}>{slot.format === "pudding" ? "P" : slot.format === "cookie" ? "C" : "R"}</Text>
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
   panelCount: { fontFamily: Fonts.sansMedium, fontSize: 11.5, color: "rgba(253,248,245,0.68)" },
   clearText: { fontFamily: Fonts.sansSemi, fontSize: 11.5, color: Colors.pink },
   panelButton: { marginTop: 12 },
-  sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 28, marginBottom: 12 },
+  sectionHead: { marginTop: 28, marginBottom: 12, gap: 4 },
   sectionTitle: { fontFamily: Fonts.display, fontSize: 23, letterSpacing: -0.7, color: Colors.ink },
   sectionNote: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.inkSoft },
   treatRow: { gap: 10 },
