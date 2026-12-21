@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   formatBoxPrice,
 
+  REWARD_THRESHOLD,
+  availableFlavors,
   addDaysKey,
   boxPriceFrom,
   formatLabelFrom,
@@ -29,6 +31,8 @@ import {
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
+  type FlavorId,
+  type ProductFormat,
 } from "@bakery/shared";
 import { Colors, Fonts, InputStyle, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
@@ -105,8 +109,13 @@ export default function BoxCheckoutScreen() {
   const [syncFailed, setSyncFailed] = useState(false);
   const [earned, setEarned] = useState(0);
   const [paying, setPaying] = useState(false);
+  const [useReward, setUseReward] = useState(false);
+  const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
+  const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
 
   const firstName = customer?.name.split(" ")[0];
+  const rewardFlavors = availableFlavors(menu.flavors);
+  const canRedeemReward = (customer?.points ?? 0) >= REWARD_THRESHOLD;
 
   if (!ready) {
     return (
@@ -156,6 +165,12 @@ export default function BoxCheckoutScreen() {
                   {sent.size}-box - {formatBoxPrice(sent.price)}
                 </Text>
               </View>
+              {sent.reward ? (
+                <View style={styles.sentRow}>
+                  <Text style={styles.sentRowLabel}>Reward</Text>
+                  <Text style={styles.sentRowValue}>100 pts - free extra treat</Text>
+                </View>
+              ) : null}
               <View style={styles.sentRow}>
                 <Text style={styles.sentRowLabel}>When</Text>
                 <Text style={styles.sentRowValue}>
@@ -189,6 +204,11 @@ export default function BoxCheckoutScreen() {
                 ) : null
               )}
             </View>
+            {sent.reward ? (
+              <Text style={styles.rewardNote}>
+                100 Cult Card points redeemed - your free extra treat is in the box.
+              </Text>
+            ) : null}
             {earned > 0 && firstName ? (
               <Text style={styles.pointsNote}>
                 +{earned} Cult Card points added for {firstName}.
@@ -253,8 +273,18 @@ export default function BoxCheckoutScreen() {
       setError("Please pin your delivery location on the map.");
       return;
     }
+    if (useReward && !canRedeemReward) {
+      setError(`You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`);
+      return;
+    }
+    if (useReward && !rewardFlavor) {
+      setError("Pick a flavour for your free reward treat.");
+      return;
+    }
 
     const filled = slots.filter((slot): slot is BoxItem => slot !== null);
+    const rewardItem: BoxItem | null =
+      useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
     const boxPrice = boxPriceFrom(menu.boxes, size);
     const fulfillmentDate = day === "Tomorrow" ? addDaysKey(qatarTodayKey(), 1) : qatarTodayKey();
     const order: BoxOrder = {
@@ -273,7 +303,8 @@ export default function BoxCheckoutScreen() {
       window: timeWindow,
       size,
       price: boxPrice,
-      slots: filled,
+      slots: rewardItem ? [...filled, rewardItem] : filled,
+      reward: rewardItem ? true : undefined,
       status: "new",
       origin: "customer",
       paymentStatus: "pending",
@@ -311,7 +342,8 @@ export default function BoxCheckoutScreen() {
       };
 
       const points = customer ? pointsFor(boxPrice) : 0;
-      if (points > 0) addPoints(points);
+      const pointDelta = points - (rewardItem ? REWARD_THRESHOLD : 0);
+      if (customer && pointDelta !== 0) addPoints(pointDelta);
       placeOrder(pendingOrder);
       clear();
       setEarned(points);
@@ -427,6 +459,81 @@ export default function BoxCheckoutScreen() {
               )}
             </View>
           </View>
+
+          {customer ? (
+            <View style={[styles.rewardCard, useReward && styles.rewardCardActive]}>
+              <Text style={styles.rewardEyebrow}>Cult Card reward</Text>
+              <Text style={styles.rewardTitle}>
+                {canRedeemReward
+                  ? "Redeem 100 pts for a free extra treat"
+                  : `${REWARD_THRESHOLD - customer.points} more pts for a free extra treat`}
+              </Text>
+              <Text style={styles.rewardSub}>
+                {canRedeemReward
+                  ? "Any flavour, any format - we'll add it to this box at checkout."
+                  : `You have ${customer.points} pts. Hit ${REWARD_THRESHOLD} and redeem it here for any extra treat.`}
+              </Text>
+              {canRedeemReward ? (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      setUseReward((value) => !value);
+                      setError(null);
+                    }}
+                    style={[styles.rewardToggle, useReward && styles.rewardToggleOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: useReward }}
+                  >
+                    <Text style={[styles.rewardToggleText, useReward && styles.rewardToggleTextOn]}>
+                      {useReward ? "Free extra treat added - tap to remove" : "Use 100 pts for a free extra treat"}
+                    </Text>
+                  </Pressable>
+                  {useReward ? (
+                    <>
+                      <Text style={styles.rewardLabel}>Format</Text>
+                      <View style={styles.rewardChips}>
+                        {menu.formats.map((format) => {
+                          const active = rewardFormat === format.id;
+                          return (
+                            <Pressable
+                              key={format.id}
+                              onPress={() => setRewardFormat(format.id)}
+                              style={[styles.rewardChip, active && styles.rewardChipActive]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                            >
+                              <Text style={[styles.rewardChipText, active && styles.rewardChipTextActive]}>
+                                {format.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <Text style={styles.rewardLabel}>Flavour</Text>
+                      <View style={styles.rewardChips}>
+                        {rewardFlavors.map((flavor) => {
+                          const active = rewardFlavor === flavor.id;
+                          return (
+                            <Pressable
+                              key={flavor.id}
+                              onPress={() => setRewardFlavor(flavor.id)}
+                              style={[styles.rewardChip, active && styles.rewardChipActive]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                            >
+                              <Text style={[styles.rewardChipText, active && styles.rewardChipTextActive]}>
+                                {flavor.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          ) : null}
 
           {/* Fulfilment */}
           <Text style={styles.sectionTitle}>Pick up or delivery?</Text>
@@ -568,9 +675,20 @@ export default function BoxCheckoutScreen() {
               <Text style={styles.totalSub}>Payment</Text>
               <Text style={styles.totalPay}>Secure card payment by MyFatoorah</Text>
             </View>
+            {useReward && rewardFlavor ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalSub}>
+                  Free reward treat: {puddingByIdFrom(menu.flavors, rewardFlavor).name}{" "}
+                  {formatLabelFrom(menu.formats, rewardFormat).toLowerCase()}
+                </Text>
+                <Text style={styles.rewardValue}>-100 pts</Text>
+              </View>
+            ) : null}
             {customer ? (
               <Text style={styles.earnNote}>
-                You&apos;ll earn +{pointsFor(price)} Cult Card points with this box.
+                {useReward
+                  ? `You'll redeem ${REWARD_THRESHOLD} pts and earn +${pointsFor(price)} pts with this box.`
+                  : `You'll earn +${pointsFor(price)} Cult Card points with this box.`}
               </Text>
             ) : null}
           </View>
@@ -591,11 +709,13 @@ export default function BoxCheckoutScreen() {
                 : !menu.takingOrders
                   ? "Orders paused"
                   : full
-                    ? "Pay & place order"
+                    ? useReward && !rewardFlavor
+                      ? "Choose your free treat"
+                      : "Pay & place order"
                     : `Fill ${size - count} more slot${size - count === 1 ? "" : "s"}`
             }
             variant="pink"
-            disabled={!full || paying || !menu.takingOrders}
+            disabled={!full || paying || !menu.takingOrders || (useReward && !rewardFlavor)}
             onPress={handleSend}
             style={{ marginTop: 14 }}
           />
@@ -804,6 +924,77 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: Colors.raspberryInk,
     marginTop: 4,
+  },
+  rewardCard: {
+    marginTop: 16,
+    backgroundColor: Colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    padding: 16,
+    ...Shadow,
+  },
+  rewardCardActive: { borderColor: Colors.pinkDeep, backgroundColor: "#fff7fc" },
+  rewardEyebrow: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    color: Colors.raspberryInk,
+  },
+  rewardTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 19,
+    letterSpacing: -0.4,
+    color: Colors.ink,
+    marginTop: 4,
+  },
+  rewardSub: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17.5, color: Colors.inkSoft, marginTop: 4 },
+  rewardToggle: {
+    marginTop: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.ink,
+  },
+  rewardToggleOn: { backgroundColor: Colors.pink },
+  rewardToggleText: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 12.5,
+    color: Colors.cream,
+    textAlign: "center",
+  },
+  rewardToggleTextOn: { color: Colors.ink },
+  rewardLabel: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+    color: Colors.inkSoft,
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  rewardChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  rewardChip: {
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.paper,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  rewardChipActive: { backgroundColor: Colors.ink, borderColor: Colors.ink },
+  rewardChipText: { fontFamily: Fonts.sansSemi, fontSize: 12, color: Colors.ink },
+  rewardChipTextActive: { color: Colors.cream, fontFamily: Fonts.sansBold },
+  rewardValue: { fontFamily: Fonts.sansBold, fontSize: 12.5, color: Colors.raspberryInk },
+  rewardNote: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.pink,
+    marginTop: 16,
   },
   savedAddrCard: { marginTop: 12, backgroundColor: '#f6e4ec', borderRadius: 18, padding: 14 },
   savedAddrLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: '#7d2c50' },

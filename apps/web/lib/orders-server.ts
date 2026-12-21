@@ -44,6 +44,7 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     deliveryLng: row.delivery_lng ?? undefined,
     size: row.box_size as BoxOrder["size"],
     price: row.price,
+    reward: row.reward === true,
     slots: [...(row.order_items ?? [])]
       .sort((a, b) => a.slot_index - b.slot_index)
       .map((item) => ({
@@ -158,11 +159,15 @@ export async function createOrderRecord(
     return { ok: false, status: 400, error: "Pick a 4, 6 or 12 box." };
   }
   const slots = normalizeBoxSlots(Array.isArray(raw.slots) ? raw.slots : []);
+  const reward = raw.reward === true;
   if (!slots.length) return { ok: false, status: 400, error: "Add at least one treat to the box." };
   if (slots.some((item) => !isFlavorId(item.flavor))) {
     return { ok: false, status: 400, error: "One of those flavours is no longer on the menu." };
   }
-  if (slots.length > size) {
+  if (reward && slots.length !== size + 1) {
+    return { ok: false, status: 400, error: "A reward box needs one extra free treat." };
+  }
+  if (!reward && slots.length > size) {
     return { ok: false, status: 400, error: "More treats than fit in that box." };
   }
 
@@ -213,6 +218,7 @@ export async function createOrderRecord(
     delivery_lng: fulfillment === "delivery" && hasPin ? lng : null,
     box_size: size,
     price,
+    reward,
     status: "new",
     origin: options.origin,
     payment_status: paymentStatus,

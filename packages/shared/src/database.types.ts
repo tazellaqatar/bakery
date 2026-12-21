@@ -256,6 +256,7 @@ export type Database = {
           payment_status: string
           payment_url: string | null
           price: number
+          reward: boolean
           shipday_error: string | null
           shipday_order_id: string | null
           shipday_pushed_at: string | null
@@ -285,6 +286,7 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price: number
+          reward?: boolean
           shipday_error?: string | null
           shipday_order_id?: string | null
           shipday_pushed_at?: string | null
@@ -313,6 +315,7 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price?: number
+          reward?: boolean
           shipday_error?: string | null
           shipday_order_id?: string | null
           shipday_pushed_at?: string | null

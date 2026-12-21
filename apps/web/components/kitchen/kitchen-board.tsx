@@ -311,7 +311,7 @@ function printTicket(
   <h2>When &amp; where</h2>
   <p><strong>${escapeHtml(dayHeading(dayKey, new Date()))} · ${escapeHtml(order.window)}</strong></p>
   <p>${escapeHtml(where)}</p>
-  <h2>In the box (${order.size}-box)</h2>
+  <h2>In the box (${order.size}-box${order.reward ? " + free reward treat" : ""})</h2>
   <ul>${itemRows}</ul>
   <div class="total"><span>Total</span><span>${escapeHtml(formatBoxPrice(order.price))}</span></div>
   ${order.note ? `<h2>Note</h2><div class="note">${escapeHtml(order.note)}</div>` : ""}
@@ -346,6 +346,7 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     "Area",
     "Box size",
     "Price (QAR)",
+    "Reward",
     "Items",
     "Note",
     "Shipday ID",
@@ -364,6 +365,7 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     order.suburb ?? "",
     `${order.size}-box`,
     String(Math.round(order.price / 100)),
+    order.reward ? "Free extra treat" : "",
     itemsSummary(order, menu),
     order.note ?? "",
     order.shipdayOrderId ?? "",
@@ -473,6 +475,11 @@ function OrderCard({
                 Demo
               </span>
             ) : null}
+            {order.reward ? (
+              <span className="rounded-full bg-pink px-2.5 py-1 text-[10px] font-extrabold text-ink">
+                Free treat
+              </span>
+            ) : null}
           </span>
 
           <span className="mt-1.5 block truncate text-base font-extrabold text-ink sm:text-lg">
@@ -486,7 +493,7 @@ function OrderCard({
           </span>
           <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">
             <span className="font-bold text-ink/70">
-              {order.size}-box · {formatBoxPrice(order.price)}
+              {order.size}-box{order.reward ? " + free treat" : ""} · {formatBoxPrice(order.price)}
             </span>{" "}
             · {summary}
           </span>
@@ -637,6 +644,11 @@ function OrderDrawer({
               >
                 {payment.label}
               </span>
+              {order.reward ? (
+                <span className="rounded-full bg-pink px-2.5 py-1 text-[11px] font-extrabold text-ink">
+                  Free treat
+                </span>
+              ) : null}
             </div>
             <h2 className="display mt-2 text-2xl text-ink">{order.name}</h2>
             <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
@@ -817,7 +829,7 @@ function OrderDrawer({
             <div className="flex items-center justify-between gap-2">
               <p className="micro text-raspberry-ink">In the box</p>
               <span className="text-sm font-extrabold text-ink">
-                {order.size}-box · {formatBoxPrice(order.price)}
+                {order.size}-box{order.reward ? " + free treat" : ""} · {formatBoxPrice(order.price)}
               </span>
             </div>
             <ul className="mt-3 space-y-2">

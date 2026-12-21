@@ -80,6 +80,9 @@ function OrderCard({ order }: { order: BoxOrder }) {
         {order.fulfillment === "delivery" ? "Delivery" : "Pick up"}
         {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
       </Text>
+      {order.reward ? (
+        <Text style={styles.rewardTag}>Includes a free extra reward treat</Text>
+      ) : null}
       <Text style={styles.cardWhen}>Sent {formatWhen(order.createdAt)}</Text>
 
       <View style={styles.chips}>
@@ -326,6 +329,18 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   cardWhen: { fontFamily: Fonts.sans, fontSize: 11, color: Colors.inkFaint, marginTop: 2 },
+  rewardTag: {
+    alignSelf: "flex-start",
+    fontFamily: Fonts.sansBold,
+    fontSize: 10.5,
+    color: Colors.ink,
+    backgroundColor: Colors.pink,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 8,
+    overflow: "hidden",
+  },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
   chip: {
     flexDirection: "row",

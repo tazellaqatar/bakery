@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   KITCHEN_META,
   LOYALTY_TIERS,
+  REWARD_THRESHOLD,
   formatBoxPrice,
   formatLabel,
   loyaltyTier,
@@ -42,13 +43,11 @@ export function AccountView() {
   const customer = useSessionStore((state) => state.customer);
   const signIn = useSessionStore((state) => state.signIn);
   const signOut = useSessionStore((state) => state.signOut);
-  const addPoints = useSessionStore((state) => state.addPoints);
   const saveAddress = useSessionStore((state) => state.saveAddress);
   const boxOrders = useKitchenStore((state) => state.orders);
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [redeemed, setRedeemed] = useState<string | null>(null);
   const [addrEditing, setAddrEditing] = useState(false);
   const [addrStreet, setAddrStreet] = useState("");
   const [addrCity, setAddrCity] = useState("Doha");
@@ -109,18 +108,19 @@ export function AccountView() {
             <h1 className="display mt-3 text-[clamp(2.35rem,5.6vw,4.6rem)] text-ink">
               Pudding points.
               <br />
-              Free pudding.
+              Free extra treat.
             </h1>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink/75">
               One point for every dollar you spend on boxes. Hit 100 points and
-              your next little box is on us. Ordering never needs an account  - 
-              the Cult Card is just a little perk for regulars.
+              redeem them at checkout for a free extra treat - any flavour, any
+              format. Ordering never needs an account - the Cult Card is just a
+              little perk for regulars.
             </p>
 
             <dl className="mt-8 grid max-w-md gap-4 sm:grid-cols-3">
               {[
                 { value: "1 pt", label: "per $1 spent" },
-                { value: "100", label: "points = free box" },
+                { value: "100", label: "points = free extra treat" },
                 { value: "250", label: "early drop access" },
               ].map((item) => (
                 <div key={item.label} className="rounded-[20px] bg-cream/60 p-4">
@@ -212,7 +212,6 @@ export function AccountView() {
   const history = [...boxOrders]
     .filter((order) => order.origin === "customer")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const canRedeem = customer.points >= 100;
 
   return (
     <>
@@ -266,26 +265,15 @@ export function AccountView() {
               </div>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={!canRedeem}
-                  onClick={() => {
-                    addPoints(-100);
-                    setRedeemed("Reward noted! Mention your free little box in your next order and we'll sort it.");
-                  }}
-                  className="btn btn-dark"
-                >
-                  Redeem 100 pts - free little box
-                </button>
-                <Link href="/shop" className="btn btn-outline">
+                <Link href="/shop" className="btn btn-dark">
                   Build a box
                 </Link>
               </div>
-              {redeemed ? (
-                <p className="mt-3 max-w-md rounded-2xl bg-cream/70 px-4 py-3 text-sm font-semibold text-ink/80">
-                  {redeemed}
-                </p>
-              ) : null}
+              <p className="mt-4 max-w-md rounded-2xl bg-cream/70 px-4 py-3 text-sm font-semibold text-ink/80">
+                {customer.points >= REWARD_THRESHOLD
+                  ? "You have a free extra treat waiting - redeem 100 pts at checkout for any flavour, any format."
+                  : `Redeem ${REWARD_THRESHOLD} pts at checkout for a free extra treat (any flavour, any format).`}
+              </p>
             </div>
 
             {/* Card visual */}
@@ -492,6 +480,11 @@ export function AccountView() {
                           <p className="micro text-raspberry-ink">{order.code}</p>
                           <p className="display mt-1 text-xl text-ink">
                             {order.size}-box · {formatBoxPrice(order.price)}
+                            {order.reward ? (
+                              <span className="ml-2 inline-block rounded-full bg-pink px-2.5 py-0.5 align-middle text-[10px] font-extrabold uppercase tracking-wider text-ink">
+                                + Free treat
+                              </span>
+                            ) : null}
                           </p>
                           <p className="mt-0.5 text-xs text-ink-soft">
                             {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
@@ -577,8 +570,7 @@ export function AccountView() {
               })}
             </ul>
             <p className="mt-5 text-[11px] leading-relaxed text-cream/40">
-              Demo loyalty: points live in this browser only. Real rewards would live on the shop
-              side.
+              Redeem 100 points at checkout for a free extra treat  -  any flavour, any format.
             </p>
           </aside>
         </div>

@@ -12,6 +12,7 @@ import { Image } from "expo-image";
 import {
   KITCHEN_META,
   LOYALTY_TIERS,
+  REWARD_THRESHOLD,
   formatBoxPrice,
   loyaltyTier,
   normalizeBoxSlots,
@@ -65,6 +66,7 @@ function HistoryCard({ order }: { order: BoxOrder }) {
             {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
             {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
           </Text>
+          {order.reward ? <Text style={styles.historyReward}>Includes a free extra reward treat</Text> : null}
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
           <Text style={[styles.badgeText, { color: badge.fg }]}>
@@ -96,7 +98,7 @@ function HistoryCard({ order }: { order: BoxOrder }) {
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { ready, customer, signIn, signUp, signOut, addPoints, addAddress } = useSession();
+  const { ready, customer, signIn, signUp, signOut, addAddress } = useSession();
   const { myOrders } = useOrders();
   const [mode, setMode] = useState<"signin" | "signup">("signup");
 
@@ -113,7 +115,6 @@ export default function AccountScreen() {
   const [suPin, setSuPin] = useState<{ lat: number; lng: number } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [redeemed, setRedeemed] = useState<string | null>(null);
   const [addrEditing, setAddrEditing] = useState(false);
 
   const demoSignIn = () => signIn("maya@example.com", "Maya Chen");
@@ -190,7 +191,7 @@ export default function AccountScreen() {
               <Eyebrow style={{ backgroundColor: Colors.cream }}>Profile</Eyebrow>
               <Text style={styles.signedOutTitle}>Your account, your address, your points.</Text>
               <Text style={styles.signedOutBody}>
-                Create a profile to save your delivery address and map pin, check out faster, and earn points on every box.
+                Create a profile to save your delivery address and map pin, check out faster, and earn points toward free extra treats.
               </Text>
             </View>
           </Reveal>
@@ -274,7 +275,6 @@ export default function AccountScreen() {
   const tier = loyaltyTier(customer.points);
   const firstName = customer.name.split(" ")[0];
   const initials = customer.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  const canRedeem = customer.points >= 100;
   const savedAddress = customer.addresses?.[0];
 
   return (
@@ -315,10 +315,13 @@ export default function AccountScreen() {
               <Text style={styles.progressLabel}>{tier.next ? `${tier.next.minPoints} pts - ${tier.next.name}` : "Top tier"}</Text>
             </View>
             <View style={styles.memberButtons}>
-              <PillButton label="Redeem 100 pts" small disabled={!canRedeem} onPress={() => { addPoints(-100); setRedeemed("Reward noted! Mention your free little box in your next order and we'll sort it."); }} />
-              <PillButton label="Build a box" small variant="outline" onPress={() => router.push("/shop")} />
+              <PillButton label="Build a box" small onPress={() => router.push("/shop")} />
             </View>
-            {redeemed ? <Text style={styles.redeemedNote}>{redeemed}</Text> : null}
+            <Text style={styles.redeemedNote}>
+              {customer.points >= REWARD_THRESHOLD
+                ? "You have a free extra treat waiting - use your 100 points at checkout for any flavour, any format."
+                : `Redeem ${REWARD_THRESHOLD} pts at checkout for a free extra treat (any flavour, any format).`}
+            </Text>
           </View>
         </Reveal>
 
@@ -497,6 +500,7 @@ const styles = StyleSheet.create({
   historyCode: { fontFamily: Fonts.sansBold, fontSize: 10, letterSpacing: 1.4, color: Colors.raspberryInk },
   historyTitle: { fontFamily: Fonts.display, fontSize: 18, letterSpacing: -0.4, color: Colors.ink, marginTop: 2 },
   historyMeta: { fontFamily: Fonts.sans, fontSize: 11, color: Colors.inkSoft, marginTop: 2 },
+  historyReward: { alignSelf: "flex-start", fontFamily: Fonts.sansBold, fontSize: 10.5, color: Colors.ink, backgroundColor: Colors.pink, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginTop: 7, overflow: "hidden" },
   badge: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4.5 },
   badgeText: { fontFamily: Fonts.sansBold, fontSize: 10.5 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },

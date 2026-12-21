@@ -61,7 +61,7 @@ export interface LoyaltyTier {
 
 export const LOYALTY_TIERS: LoyaltyTier[] = [
   { name: "Cult Member", minPoints: 0, emoji: "🥣", perk: "1 point per $1 spent" },
-  { name: "Custard Tier", minPoints: 100, emoji: "🍮", perk: "Free pudding at 100 points" },
+  { name: "Custard Tier", minPoints: 100, emoji: "🍮", perk: "Free extra treat at 100 points" },
   { name: "Golden Spoon", minPoints: 250, emoji: "🥄", perk: "Early access to new drops" },
 ];
 

@@ -231,6 +231,8 @@ export interface BoxOrder {
   price: number;
   /** Items in the box. Old orders may contain retired flavor ids. */
   slots: Array<BoxItem | AnyFlavorId>;
+  /** Includes a free extra treat redeemed with 100 Cult Card points (one extra slot). */
+  reward?: boolean;
   status: BoardStatus;
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";

@@ -4,17 +4,23 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
+  REWARD_THRESHOLD,
   addDaysKey,
+  availableFlavors,
   boxPriceFrom,
   formatBoxPrice,
+  formatLabelFrom,
   makeOrderCode,
   normalizeBoxItem,
   pointsFor,
+  puddingByIdFrom,
   qatarDayLabel,
   qatarTodayKey,
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
+  type FlavorId,
+  type ProductFormat,
 } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
 import { useBoxStore, useKitchenStore, useSessionStore } from "@/lib/store";
@@ -53,7 +59,7 @@ export function CheckoutModal({ open, onClose }: CheckoutModalProps) {
 
 function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const menu = useMenu();
-  const { flavors, boxes, takingOrders } = menu;
+  const { flavors, formats, boxes, takingOrders } = menu;
   const size = useBoxStore((state) => state.size);
   const slots = useBoxStore((state) => state.slots);
   const clearBox = useBoxStore((state) => state.clear);
@@ -81,6 +87,9 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [useReward, setUseReward] = useState(false);
+  const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
+  const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -108,6 +117,11 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     .filter((entry) => entry.count > 0);
   const price = boxPriceFrom(boxes, size);
   const day = qatarDayLabel(fulfillmentDate);
+  const points = customer?.points ?? 0;
+  const canRedeem = points >= REWARD_THRESHOLD;
+  const rewardFlavors = availableFlavors(flavors);
+  const rewardItem: BoxItem | null =
+    useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -149,6 +163,14 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       setError("Your box isn't quite full yet.");
       return;
     }
+    if (useReward && !canRedeem) {
+      setError(`You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`);
+      return;
+    }
+    if (useReward && !rewardFlavor) {
+      setError("Pick a flavour for your free reward treat.");
+      return;
+    }
 
     const order: BoxOrder = {
       id: makeBoxId(),
@@ -172,7 +194,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       window: timeWindow,
       size,
       price,
-      slots: chosen,
+      slots: rewardItem ? [...chosen, rewardItem] : chosen,
+      reward: rewardItem ? true : undefined,
       status: "new",
       origin: "customer",
     };
@@ -214,8 +237,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       };
       addOrder(pendingOrder);
       if (customer) {
-        const points = pointsFor(price);
-        if (points > 0) addPoints(points);
+        const pointDelta = pointsFor(price) - (rewardItem ? REWARD_THRESHOLD : 0);
+        if (pointDelta !== 0) addPoints(pointDelta);
       }
       clearBox();
       redirectToPayment(data.paymentUrl);
@@ -491,7 +514,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                       <div>
                         <p className="micro text-pink/65">Your box</p>
                         <p className="display mt-1 text-3xl">
-                          {size} treats
+                          {rewardItem ? `${size} + 1 treats` : `${size} treats`}
                         </p>
                       </div>
                       <p className="display text-4xl text-pink">{formatBoxPrice(price)}</p>
@@ -514,6 +537,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                           {count}x {pudding.name}
                         </span>
                       ))}
+                      {rewardItem ? (
+                        <span className="rounded-full bg-pink px-3 py-1 text-xs font-bold text-ink">
+                          + Free extra: {puddingByIdFrom(flavors, rewardItem.flavor).name}{" "}
+                          {formatLabelFrom(formats, rewardItem.format).toLowerCase()}
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className="my-4 h-px bg-cream/10" />
@@ -548,6 +577,93 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                       </p>
                     ) : null}
                   </div>
+
+                  {customer ? (
+                    <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5">
+                      <p className="micro text-raspberry-ink">Cult Card reward</p>
+                      <p className="mt-1 text-sm font-bold text-ink">
+                        {canRedeem
+                          ? "Redeem 100 pts for a free extra treat"
+                          : `${REWARD_THRESHOLD - points} more pts for a free extra treat`}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                        {canRedeem
+                          ? "Any flavour, any format - we'll add it to this box."
+                          : `You have ${points} pts. Hit ${REWARD_THRESHOLD} and redeem it right here at checkout.`}
+                      </p>
+                      {canRedeem ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-pressed={useReward}
+                            onClick={() => {
+                              setUseReward((value) => !value);
+                              setError(null);
+                            }}
+                            className={`mt-3 w-full rounded-full px-4 py-2.5 text-sm font-bold transition-colors ${
+                              useReward
+                                ? "bg-pink text-ink"
+                                : "bg-ink text-cream hover:bg-ink/90"
+                            }`}
+                          >
+                            {useReward
+                              ? "Free extra treat added - tap to remove"
+                              : "Use 100 pts for a free extra treat"}
+                          </button>
+                          {useReward ? (
+                            <div className="mt-3 space-y-3">
+                              <div>
+                                <p className="micro text-ink/45">Format</p>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                  {formats.map((format) => {
+                                    const active = rewardFormat === format.id;
+                                    return (
+                                      <button
+                                        key={format.id}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => setRewardFormat(format.id)}
+                                        className={`rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                                          active
+                                            ? "bg-ink text-cream"
+                                            : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
+                                        }`}
+                                      >
+                                        {format.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                              <div>
+                                <p className="micro text-ink/45">Flavour</p>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                  {rewardFlavors.map((flavor) => {
+                                    const active = rewardFlavor === flavor.id;
+                                    return (
+                                      <button
+                                        key={flavor.id}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => setRewardFlavor(flavor.id)}
+                                        className={`rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                                          active
+                                            ? "bg-ink text-cream"
+                                            : "border border-ink/12 bg-paper text-ink/70 hover:border-ink/30"
+                                        }`}
+                                      >
+                                        {flavor.name}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   <p className="text-xs leading-relaxed text-ink-soft">
                     Pay securely with MyFatoorah - card, Apple Pay or Google Pay.
