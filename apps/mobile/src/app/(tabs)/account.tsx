@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Pressable,
   ScrollView,
@@ -106,12 +106,13 @@ function HistoryCard({ order }: { order: BoxOrder }) {
 
 export default function AccountScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const { ready, customer, signIn, signUp, signOut, addAddress } = useSession();
   const { myOrders } = useOrders();
-  const [mode, setMode] = useState<"signin" | "signup">("signup");
 
   const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const [suName, setSuName] = useState("");
   const [suEmail, setSuEmail] = useState("");
@@ -125,37 +126,35 @@ export default function AccountScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [addrEditing, setAddrEditing] = useState(false);
 
-  const demoSignIn = () => signIn("maya@example.com", "Maya Chen");
-
-  const handleSignUp = () => {
+  const paramMode =
+    params.mode === "signin" || params.mode === "signup" ? params.mode : null;
+  const [modeChoice, setModeChoice] = useState<"signin" | "signup" | null>(null);
+  const mode = modeChoice ?? paramMode ?? "signup";
+  const setMode = (next: "signin" | "signup") => {
+    setModeChoice(next);
     setFormError(null);
-    if (!suName.trim() || !suEmail.trim() || !suPhone.trim()) {
-      setFormError("Name, email and phone are required.");
-      return;
+  };
+
+  const handleSignUp = async () => {
+    setFormError(null);
+    setCreating(true);
+    try {
+      const err = await signUp({ name: suName, email: suEmail, phone: suPhone });
+      if (err) setFormError(err);
+    } finally {
+      setCreating(false);
     }
-    if (!suStreet.trim() || !suCity.trim()) {
-      setFormError("Add your street and city so we can deliver.");
-      return;
+  };
+
+  const handleSignIn = async () => {
+    setFormError(null);
+    setSigningIn(true);
+    try {
+      const err = await signIn(email);
+      if (err) setFormError(err);
+    } finally {
+      setSigningIn(false);
     }
-    if (!suPin) {
-      setFormError("Please pin your delivery location on the map.");
-      return;
-    }
-    const err = signUp({
-      name: suName,
-      email: suEmail,
-      phone: suPhone,
-      address: {
-        label: "Home",
-        street: suStreet.trim(),
-        city: suCity.trim(),
-        zip: suZip.trim(),
-        instructions: suInstructions.trim() || undefined,
-        lat: suPin?.lat,
-        lng: suPin?.lng,
-      },
-    });
-    if (err) setFormError(err);
   };
 
   const saveAddress = () => {
@@ -199,7 +198,8 @@ export default function AccountScreen() {
               <Eyebrow style={{ backgroundColor: Colors.cream }}>Profile</Eyebrow>
               <Text style={styles.signedOutTitle}>Your account, your address, your points.</Text>
               <Text style={styles.signedOutBody}>
-                Create a profile to save your delivery address and map pin, check out faster, and earn points toward free extra treats.
+                Create a profile to order, save your delivery address and map pin, and earn points
+                toward free extra treats.
               </Text>
             </View>
           </Reveal>
@@ -218,7 +218,9 @@ export default function AccountScreen() {
               {mode === "signup" ? (
                 <>
                   <Text style={styles.signInTitle}>Create your profile.</Text>
-                  <Text style={styles.signInBody}>Save your details and delivery location once.</Text>
+                  <Text style={styles.signInBody}>
+                    Three details and you can order. You can add an address after.
+                  </Text>
                   <Text style={styles.fieldLabel}>Name</Text>
                   <TextInput value={suName} onChangeText={setSuName} placeholder="Your name" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
                   <Text style={styles.fieldLabel}>Email</Text>
@@ -226,55 +228,43 @@ export default function AccountScreen() {
                   <Text style={styles.fieldLabel}>Phone</Text>
                   <TextInput value={suPhone} onChangeText={setSuPhone} placeholder="+974 ..." placeholderTextColor={Colors.inkFaint} style={styles.input} keyboardType="phone-pad" />
 
-                  <Text style={styles.blockMicroInner}>My address</Text>
-                  <Text style={styles.fieldLabel}>Street / building</Text>
-                  <TextInput value={suStreet} onChangeText={setSuStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} />
-                  <View style={styles.row2}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.fieldLabel}>City</Text>
-                      <TextInput value={suCity} onChangeText={setSuCity} placeholder="Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} />
-                    </View>
-                    <View style={{ width: 110 }}>
-                      <Text style={styles.fieldLabel}>Zone / ZIP</Text>
-                      <TextInput value={suZip} onChangeText={setSuZip} placeholder="Zone" placeholderTextColor={Colors.inkFaint} style={styles.input} />
-                    </View>
-                  </View>
-                  <Text style={styles.fieldLabel}>Delivery note (optional)</Text>
-                  <TextInput value={suInstructions} onChangeText={setSuInstructions} placeholder="Gate code, leave at door..." placeholderTextColor={Colors.inkFaint} style={styles.input} />
-
-                  <View style={styles.pinCard}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.pinTitle}>Map pin</Text>
-                      <Text style={styles.pinBody}>{suPin ? `Pinned: ${suPin.lat.toFixed(5)}, ${suPin.lng.toFixed(5)}` : "Pin your exact location so delivery is easy next time."}</Text>
-                    </View>
-                    <Pressable onPress={() => setMapOpen(true)} style={styles.pinBtn}>
-                      <Text style={styles.pinBtnText}>{suPin ? "Change pin" : "Pin on map"}</Text>
-                    </Pressable>
-                  </View>
-
                   {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-                  <PillButton label="Create account" onPress={handleSignUp} style={{ marginTop: 14 }} />
+                  <PillButton
+                    label={creating ? "Creating..." : "Create account"}
+                    disabled={creating || !suName.trim() || !suEmail.trim() || !suPhone.trim()}
+                    onPress={() => void handleSignUp()}
+                    style={{ marginTop: 14 }}
+                  />
                 </>
               ) : (
                 <>
                   <Text style={styles.signInTitle}>Welcome back.</Text>
-                  <Text style={styles.signInBody}>Sign in with your email.</Text>
+                  <Text style={styles.signInBody}>Sign in with the email you signed up with.</Text>
                   <Text style={styles.fieldLabel}>Email</Text>
                   <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
-                  <Text style={styles.fieldLabel}>Name <Text style={styles.optional}>(optional)</Text></Text>
-                  <TextInput value={name} onChangeText={setName} placeholder="Maya" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
                   {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-                  <PillButton label="Sign in" disabled={!email.trim()} onPress={() => { setFormError(null); signIn(email, name); }} style={{ marginTop: 14 }} />
-                  <Pressable onPress={demoSignIn} style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}>
-                    <Text style={styles.demoButtonText}>Try the demo member</Text>
+                  <PillButton
+                    label={signingIn ? "Signing in..." : "Sign in"}
+                    disabled={signingIn || !email.trim()}
+                    onPress={() => void handleSignIn()}
+                    style={{ marginTop: 14 }}
+                  />
+                  <Pressable
+                    onPress={() => {
+                      setFormError(null);
+                      setMode("signup");
+                    }}
+                    style={({ pressed }) => [styles.demoButton, pressed && { opacity: 0.8 }]}
+                  >
+                    <Text style={styles.demoButtonText}>New here? Create an account</Text>
                   </Pressable>
                 </>
               )}
-              <Text style={styles.finePrint}>Demo account stored on this device only.</Text>
+              <Text style={styles.finePrint}>
+                Your profile is linked to your email, so it follows you between devices.
+              </Text>
             </View>
           </Reveal>
-
-          <MapPicker visible={mapOpen} initial={suPin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setSuPin(c); setMapOpen(false); }} />
         </ScrollView>
       </Screen>
     );

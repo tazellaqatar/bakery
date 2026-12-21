@@ -192,10 +192,10 @@ export default function OrdersScreen() {
       >
         <Reveal>
           <Eyebrow>Your boxes</Eyebrow>
-          <Text style={styles.title}>Boxes from this phone.</Text>
+          <Text style={styles.title}>Your boxes.</Text>
           <Text style={styles.sub}>
-            Every box you send to the kitchen shows up here with its live status. No account
-            needed for that, either.
+            Track every box you order - from the oven to your door. Pull down to refresh its
+            status.
           </Text>
 
           <View style={styles.liveStrip}>
@@ -207,8 +207,8 @@ export default function OrdersScreen() {
           {unsynced.length > 0 ? (
             <View style={styles.syncStrip}>
               <Text style={styles.syncText}>
-                Sending {unsynced.length} box{unsynced.length === 1 ? "" : "es"} to the kitchen -
-                pull down to retry.
+                {unsynced.length} box{unsynced.length === 1 ? "" : "es"} still waiting to reach
+                the kitchen - pull down to retry.
               </Text>
             </View>
           ) : null}

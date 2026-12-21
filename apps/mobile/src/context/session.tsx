@@ -15,10 +15,14 @@ export interface SignUpInput {
   name: string;
   email: string;
   phone: string;
-  address: DeliveryAddress;
+  /** Optional at sign-up; can be added later from the account page or checkout. */
+  address?: DeliveryAddress;
 }
 
 const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+/** The demo profile older builds shipped with - never restored. */
+const LEGACY_DEMO_EMAIL = "maya@example.com";
 
 /** Keeps local-only fields (avatar, addresses) when a server copy replaces a profile. */
 function mergeProfile(saved: Customer, local?: Customer | null): Customer {
@@ -29,28 +33,14 @@ function mergeProfile(saved: Customer, local?: Customer | null): Customer {
   };
 }
 
-const DEMO_CUSTOMER: Customer = {
-  name: "Maya Chen",
-  email: "maya@example.com",
-  phone: "+974 5555 0110",
-  points: 120,
-  joinedAt: "2025-03-14T09:00:00.000Z",
-  addresses: [
-    {
-      label: "Home",
-      street: "2214 NW Quimby St, Apt 3B",
-      city: "Doha",
-      zip: "97210",
-      instructions: "Leave at the front door",
-    },
-  ],
-};
 
 interface SessionContextValue {
   ready: boolean;
   customer: Customer | null;
-  signIn: (email: string, name?: string) => void;
-  signUp: (input: SignUpInput) => string | null;
+  /** Resolves to an error message, or null when signed in. */
+  signIn: (email: string) => Promise<string | null>;
+  /** Resolves to an error message, or null when the account was created. */
+  signUp: (input: SignUpInput) => Promise<string | null>;
   signOut: () => void;
   addPoints: (points: number) => void;
   addAddress: (address: DeliveryAddress) => void;
@@ -60,9 +50,7 @@ interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [accounts, setAccounts] = useState<Record<string, Customer>>({
-    [DEMO_CUSTOMER.email]: DEMO_CUSTOMER,
-  });
+  const [accounts, setAccounts] = useState<Record<string, Customer>>({});
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -78,9 +66,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             customer?: Customer | null;
           };
           if (parsed.accounts && typeof parsed.accounts === "object") {
-            setAccounts((current) => ({ ...current, ...parsed.accounts, [DEMO_CUSTOMER.email]: parsed.accounts?.[DEMO_CUSTOMER.email] ?? DEMO_CUSTOMER }));
+            const restored = { ...parsed.accounts };
+            // The old demo member is not a real account.
+            delete restored[LEGACY_DEMO_EMAIL];
+            setAccounts((current) => ({ ...current, ...restored }));
           }
-          if (parsed.customer) {
+          if (parsed.customer && parsed.customer.email !== LEGACY_DEMO_EMAIL) {
             setCustomer(parsed.customer);
             const email = parsed.customer.email;
             void pullCustomer(email).then((saved) => {
@@ -112,9 +103,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [accounts, customer, ready]);
 
   const signIn = useCallback(
-    (email: string, name?: string) => {
+    async (email: string): Promise<string | null> => {
       const normalized = email.trim().toLowerCase();
-      if (!normalized) return;
+      if (!EMAIL_PATTERN.test(normalized)) return "Enter a valid email address.";
       const existing = accounts[normalized];
       if (existing) {
         setCustomer(existing);
@@ -128,45 +119,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             current?.email === normalized ? mergeProfile(saved, current) : current
           );
         });
-        return;
+        return null;
       }
-      const handle = normalized.split("@")[0] ?? "friend";
-      const next: Customer = {
-        name: name?.trim() || handle.charAt(0).toUpperCase() + handle.slice(1),
-        email: normalized,
-        points: 0,
-        joinedAt: new Date().toISOString(),
-      };
-      setAccounts((current) => ({ ...current, [normalized]: next }));
-      setCustomer(next);
-      void syncCustomer(next).then((saved) => {
-        if (!saved) return;
-        setAccounts((current) => ({
-          ...current,
-          [normalized]: mergeProfile(saved, current[normalized] ?? next),
-        }));
-        setCustomer((current) =>
-          current?.email === normalized ? mergeProfile(saved, current) : current
-        );
-      });
+      // No copy on this phone - look the profile up before saying no.
+      const saved = await pullCustomer(normalized);
+      if (!saved) return "No account found for that email. Create one first.";
+      const profile = mergeProfile(saved, null);
+      setAccounts((current) => ({ ...current, [normalized]: profile }));
+      setCustomer(profile);
+      return null;
     },
     [accounts]
   );
 
   const signUp = useCallback(
-    (input: SignUpInput): string | null => {
+    async (input: SignUpInput): Promise<string | null> => {
       const normalized = input.email.trim().toLowerCase();
-      if (!normalized) return "Enter a valid email address.";
+      const name = input.name.trim();
+      const phone = input.phone.trim();
+      if (!name) return "Enter your name.";
+      if (!EMAIL_PATTERN.test(normalized)) return "Enter a valid email address.";
+      if (phone.replace(/\D/g, "").length < 7) {
+        return "Enter a phone number we can reach you on.";
+      }
       if (accounts[normalized]) {
         return "An account with this email already exists. Sign in instead.";
       }
+      // Don't overwrite a profile that already exists on another device.
+      const existing = await pullCustomer(normalized);
+      if (existing) return "An account with this email already exists. Sign in instead.";
       const next: Customer = {
-        name: input.name.trim(),
+        name,
         email: normalized,
-        phone: input.phone.trim(),
+        phone,
         points: 0,
         joinedAt: new Date().toISOString(),
-        addresses: [input.address],
+        addresses: input.address ? [input.address] : undefined,
       };
       setAccounts((current) => ({ ...current, [normalized]: next }));
       setCustomer(next);

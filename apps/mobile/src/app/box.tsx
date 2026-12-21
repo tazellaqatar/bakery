@@ -98,7 +98,7 @@ export default function BoxCheckoutScreen() {
   } = useBox();
   const { menu } = useMenu();
   const { placeOrder } = useOrders();
-  const { customer, addPoints } = useSession();
+  const { ready: sessionReady, customer, addPoints } = useSession();
 
   const [dayReference] = useState(() => new Date());
   const dayOptions = orderableDayKeys(menu.activeOrderDays, menu.lastOrderTime, dayReference).map(
@@ -130,10 +130,19 @@ export default function BoxCheckoutScreen() {
   const [street, setStreet] = useState(savedAddress?.street || "");
   const [name, setName] = useState(customer?.name ?? "");
   const [contact, setContact] = useState(customer?.phone ?? "");
-  const savedAddressPin = customer?.addresses?.[0];
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(
-    savedAddressPin?.lat && savedAddressPin?.lng ? { lat: savedAddressPin.lat, lng: savedAddressPin.lng } : null
+    savedAddress?.lat && savedAddress?.lng ? { lat: savedAddress.lat, lng: savedAddress.lng } : null
   );
+  // The screen can mount before sign-in, so fall back to the profile values.
+  const orderName = name.trim() || customer?.name || "";
+  const orderContact = contact.trim() || customer?.phone || "";
+  const orderStreet = street.trim() || savedAddress?.street || "";
+  const orderCity = suburb.trim() || savedAddress?.city || "";
+  const orderPin =
+    pin ??
+    (savedAddress?.lat !== undefined && savedAddress?.lng !== undefined
+      ? { lat: savedAddress.lat, lng: savedAddress.lng }
+      : null);
   const [mapOpen, setMapOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +158,7 @@ export default function BoxCheckoutScreen() {
   const rewardFlavors = availableFlavors(menu.flavors);
   const canRedeemReward = (customer?.points ?? 0) >= REWARD_THRESHOLD;
 
-  if (!ready) {
+  if (!ready || !sessionReady) {
     return (
       <Screen edges={["top", "bottom"]}>
         <View style={styles.blank} />
@@ -306,7 +315,37 @@ export default function BoxCheckoutScreen() {
     );
   }
 
+  if (!customer) {
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <CheckoutHeader onBack={() => router.back()} />
+        <View style={styles.emptyWrap}>
+          <Text style={styles.emptyTitle}>Create an account to order.</Text>
+          <Text style={styles.emptyBody}>
+            It takes a few seconds - we save your address and points so your next box is faster.
+          </Text>
+          <PillButton
+            label="Create an account"
+            onPress={() => router.push("/account?mode=signup")}
+            style={{ marginTop: 18 }}
+          />
+          <Pressable
+            onPress={() => router.push("/account?mode=signin")}
+            style={({ pressed }) => [styles.gateLink, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.gateLinkText}>I already have an account</Text>
+          </Pressable>
+        </View>
+      </Screen>
+    );
+  }
+
   const handleSend = async () => {
+    if (!customer) {
+      setError("Create an account first so we can send your box to the kitchen.");
+      return;
+    }
     if (!menu.takingOrders) {
       setError("We're not taking new orders right now. Please check back soon.");
       return;
@@ -319,19 +358,19 @@ export default function BoxCheckoutScreen() {
       setError("Fill every slot before sending your box to the kitchen.");
       return;
     }
-    if (!name.trim()) {
+    if (!orderName) {
       setError("Tell us who the box is for.");
       return;
     }
-    if (!contact.trim()) {
-      setError("Add an Instagram handle or phone number so we can confirm.");
+    if (!orderContact) {
+      setError("Add a phone number or Instagram handle so we can confirm.");
       return;
     }
-    if (fulfillment === "delivery" && (!street.trim() || !suburb.trim())) {
+    if (fulfillment === "delivery" && (!orderStreet || !orderCity)) {
       setError("Add your delivery address so we know where to go.");
       return;
     }
-    if (fulfillment === "delivery" && !pin) {
+    if (fulfillment === "delivery" && !orderPin) {
       setError("Please pin your delivery location on the map.");
       return;
     }
@@ -353,13 +392,13 @@ export default function BoxCheckoutScreen() {
       id: makeBoxId(),
       code: makeOrderCode(),
       createdAt: new Date().toISOString(),
-      name: name.trim(),
-      contact: contact.trim(),
+      name: orderName,
+      contact: orderContact,
       note: note.trim() || undefined,
       fulfillment,
-      suburb: fulfillment === "delivery" ? `${street.trim()}, ${suburb.trim()}` : undefined,
-      deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
-      deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
+      suburb: fulfillment === "delivery" ? `${orderStreet}, ${orderCity}` : undefined,
+      deliveryLat: fulfillment === "delivery" ? orderPin?.lat : undefined,
+      deliveryLng: fulfillment === "delivery" ? orderPin?.lng : undefined,
       day: qatarDayLabel(fulfillmentDate, dayReference),
       fulfillmentDate,
       window: timeWindow,
@@ -401,8 +440,8 @@ export default function BoxCheckoutScreen() {
           boxSize: size,
           fulfillment,
           fulfillmentDate,
-          customerName: name.trim(),
-          customerPhone: contact.trim(),
+          customerName: orderName,
+          customerPhone: orderContact,
           customerEmail: customer?.email || undefined,
           reference: order.code,
           callbackUrl,
@@ -699,19 +738,19 @@ export default function BoxCheckoutScreen() {
                 </View>
               ) : null}
               <Text style={styles.fieldLabel}>Street / building</Text>
-              <TextInput value={street} onChangeText={setStreet} placeholder="Street, building, apartment" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
+              <TextInput value={street} onChangeText={setStreet} placeholder={savedAddress?.street || "Street, building, apartment"} placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
               <Text style={styles.fieldLabel}>City / area</Text>
-              <TextInput value={suburb} onChangeText={setSuburb} placeholder="e.g. Doha" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" accessibilityLabel="Delivery city" />
+              <TextInput value={suburb} onChangeText={setSuburb} placeholder={savedAddress?.city || "e.g. Doha"} placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" accessibilityLabel="Delivery city" />
 
               <View style={styles.pinCard}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.pinTitle}>Delivery pin (required)</Text>
                   <Text style={styles.pinBody}>
-                    {pin ? `Pinned: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : "Pin your exact delivery location on the map."}
+                    {orderPin ? `Pinned: ${orderPin.lat.toFixed(5)}, ${orderPin.lng.toFixed(5)}` : "Pin your exact delivery location on the map."}
                   </Text>
                 </View>
                 <Pressable onPress={() => setMapOpen(true)} style={styles.pinBtn} accessibilityRole="button">
-                  <Text style={styles.pinBtnText}>{pin ? "Change pin" : "Pin on map"}</Text>
+                  <Text style={styles.pinBtnText}>{orderPin ? "Change pin" : "Pin on map"}</Text>
                 </Pressable>
               </View>
             </View>
@@ -723,7 +762,7 @@ export default function BoxCheckoutScreen() {
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="Your name"
+            placeholder={customer?.name || "Your name"}
             placeholderTextColor={Colors.inkFaint}
             style={styles.input}
             autoCapitalize="words"
@@ -733,7 +772,7 @@ export default function BoxCheckoutScreen() {
           <TextInput
             value={contact}
             onChangeText={setContact}
-            placeholder="@yourhandle or +974 5555 0100"
+            placeholder={customer?.phone || "@yourhandle or +974 5555 0100"}
             placeholderTextColor={Colors.inkFaint}
             style={styles.input}
             autoCapitalize="none"
@@ -797,7 +836,7 @@ export default function BoxCheckoutScreen() {
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>
-                {fulfillment === "pickup" ? "Pick up" : `Delivery - ${suburb.trim() || "Doha"}`}{" "}
+                {fulfillment === "pickup" ? "Pick up" : `Delivery - ${orderCity || "Doha"}`}{" "}
                 - {qatarDayLabel(selectedDayKey, dayReference)}, {timeWindow}
               </Text>
             </View>
@@ -863,7 +902,7 @@ export default function BoxCheckoutScreen() {
               : "Secure payment by MyFatoorah. Prices are in Qatari riyals (QAR) and your box goes to the kitchen once payment is confirmed."}
           </Text>
         </ScrollView>
-            <MapPicker visible={mapOpen} initial={pin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setPin(c); setMapOpen(false); }} />
+            <MapPicker visible={mapOpen} initial={orderPin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setPin(c); setMapOpen(false); }} />
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -1195,6 +1234,13 @@ const styles = StyleSheet.create({
     color: Colors.inkSoft,
     textAlign: "center",
     marginTop: 8,
+  },
+  gateLink: { marginTop: 16, paddingVertical: 8 },
+  gateLinkText: {
+    fontFamily: Fonts.sansSemi,
+    fontSize: 13,
+    color: Colors.ink,
+    textDecorationLine: "underline",
   },
 
   sentCard: {
