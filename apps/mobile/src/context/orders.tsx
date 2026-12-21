@@ -5,13 +5,33 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { seedKitchenOrders, type BoxOrder } from "@bakery/shared";
-import { syncOrder } from "@/lib/sync";
+import {
+  seedKitchenOrders,
+  type BoardStatus,
+  type BoxOrder,
+  type PaymentStatus,
+} from "@bakery/shared";
+import { pullOrderStatuses, syncOrder } from "@/lib/sync";
 
 const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
+const STATUS_POLL_MS = 30_000;
+
+const BOARD_STATUSES: BoardStatus[] = ["new", "baking", "ready", "handed_over", "cancelled"];
+const PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "pending", "paid", "failed"];
+
+function asBoardStatus(value: string): BoardStatus | null {
+  return (BOARD_STATUSES as string[]).includes(value) ? (value as BoardStatus) : null;
+}
+
+function asPaymentStatus(value: string | null): PaymentStatus | null {
+  return value && (PAYMENT_STATUSES as string[]).includes(value)
+    ? (value as PaymentStatus)
+    : null;
+}
 
 interface OrdersContextValue {
   ready: boolean;
@@ -27,6 +47,11 @@ const OrdersContext = createContext<OrdersContextValue | null>(null);
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<BoxOrder[]>(() => seedKitchenOrders());
   const [ready, setReady] = useState(false);
+  const ordersRef = useRef(orders);
+
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +77,44 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     AsyncStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders)).catch(() => {});
   }, [orders, ready]);
+
+  // Keep boxes placed from this device in step with the kitchen board, so a
+  // status changed in the admin shows up here within half a minute.
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+
+    const refresh = async () => {
+      const ids = ordersRef.current
+        .filter((order) => order.origin === "customer")
+        .map((order) => order.id);
+      if (!ids.length) return;
+      const updates = await pullOrderStatuses(ids);
+      if (cancelled || !updates?.length) return;
+      setOrders((current) =>
+        current.map((order) => {
+          const update = updates.find((entry) => entry.id === order.id);
+          if (!update) return order;
+          const status = asBoardStatus(update.status) ?? order.status;
+          const paymentStatus = asPaymentStatus(update.paymentStatus) ?? order.paymentStatus;
+          if (status === order.status && paymentStatus === order.paymentStatus) return order;
+          return {
+            ...order,
+            status,
+            paymentStatus,
+            updatedAt: update.updatedAt ?? order.updatedAt,
+          };
+        })
+      );
+    };
+
+    void refresh();
+    const timer = setInterval(() => void refresh(), STATUS_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ready]);
 
   const placeOrder = useCallback((order: BoxOrder) => {
     setOrders((current) => [order, ...current]);

@@ -77,3 +77,36 @@ export function syncOrderPatch(id: string, patch: Partial<BoxOrder>): void {
     }),
   });
 }
+
+export interface OrderStatusUpdate {
+  id: string;
+  code: string;
+  status: string;
+  paymentStatus: string | null;
+  updatedAt: string | null;
+}
+
+/**
+ * Pulls the live kitchen status for boxes this device placed, so the app
+ * reflects New → Baking → Ready from the admin board.
+ */
+export async function pullOrderStatuses(ids: string[]): Promise<OrderStatusUpdate[] | null> {
+  if (!ids.length) return [];
+  const data = await api<{
+    statuses?: {
+      id: string;
+      code: string;
+      status: string;
+      payment_status: string | null;
+      updated_at: string | null;
+    }[];
+  }>(`/api/orders?ids=${encodeURIComponent(ids.join(","))}`);
+  if (!data?.statuses) return null;
+  return data.statuses.map((row) => ({
+    id: row.id,
+    code: row.code,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    updatedAt: row.updated_at,
+  }));
+}

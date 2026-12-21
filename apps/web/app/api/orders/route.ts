@@ -14,7 +14,36 @@ import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
 
 /** Kitchen-only order list (kept for older clients; use /api/admin/orders). */
-export async function GET() {
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const idsParam = url.searchParams.get("ids");
+
+  // Public: the app refreshes the live status of boxes it placed. Only
+  // status fields are returned, and only for unguessable order ids.
+  if (idsParam !== null) {
+    const ids = idsParam
+      .split(",")
+      .map((id) => id.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 50);
+    if (!ids.length) return NextResponse.json({ ok: true, statuses: [] });
+    const supabase = getSupabaseAdmin() as AdminSupabase | null;
+    if (!supabase) {
+      return NextResponse.json({ ok: false, configured: false, statuses: [] }, { status: 503 });
+    }
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, code, status, payment_status, updated_at")
+      .in("id", ids);
+    if (error) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    return NextResponse.json(
+      { ok: true, statuses: data ?? [] },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const denied = await requireAdmin();
   if (denied) return denied;
   const supabase = getSupabaseAdmin() as AdminSupabase | null;
