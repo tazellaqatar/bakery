@@ -10,6 +10,7 @@ import {
   type OrderWithItems,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
 
@@ -75,7 +76,19 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }
-  return NextResponse.json({ ok: true, order: result.order, duplicate: result.duplicate === true });
+  let order = result.order;
+  // Cash deliveries go to Shipday as soon as the order lands: the driver
+  // collects the cash, so there is no online payment to wait for. Online
+  // orders are pushed when MyFatoorah confirms the payment instead.
+  if (order.fulfillment === "delivery" && order.paymentMethod === "cash" && !order.shipdayOrderId) {
+    const [settings, payment] = await Promise.all([readStoreSettings(), readPaymentSettings()]);
+    const supabase = getSupabaseAdmin() as AdminSupabase | null;
+    if (supabase && settings.shipdayAutoPush && payment.shipdayApiKey.trim()) {
+      const push = await syncOrderToShipday(supabase, order);
+      order = push.order;
+    }
+  }
+  return NextResponse.json({ ok: true, order, duplicate: result.duplicate === true });
 }
 
 /**

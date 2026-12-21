@@ -60,6 +60,12 @@ async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: 
   const address = order.suburb
     ? `${order.suburb}, Doha, Qatar`
     : store.shopAddress || "Doha, Qatar";
+  const total = Math.round(orderTotalCents(order.price, order.deliveryFee ?? 0)) / 100;
+  // The driver only collects money on cash orders; online orders are prepaid.
+  const cashNote =
+    order.paymentMethod === "cash"
+      ? `Collect ${total.toFixed(2)} QAR in cash on delivery.`
+      : "";
   return {
     orderNumber: order.code,
     customerName: order.name,
@@ -69,13 +75,13 @@ async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: 
     restaurantAddress: store.shopAddress,
     restaurantPhoneNumber: store.shopPhone,
     expectedDeliveryDate: order.fulfillmentDate || undefined,
-    deliveryInstruction: order.note || undefined,
+    deliveryInstruction: [cashNote, order.note].filter(Boolean).join(" ") || undefined,
     pickupLatitude: store.shopLat,
     pickupLongitude: store.shopLng,
     deliveryLatitude: order.deliveryLat,
     deliveryLongitude: order.deliveryLng,
     orderItem: aggregateItems(order, menu),
-    totalOrderCost: Math.round(orderTotalCents(order.price, order.deliveryFee ?? 0)) / 100,
+    totalOrderCost: total,
     paymentMethod: order.paymentMethod === "cash" ? "cash" : "credit_card",
     orderSource: "Gotta Love Dough",
     additionalId: order.id,
