@@ -172,7 +172,7 @@ export default function BoxCheckoutScreen() {
             <View style={styles.sentPuddings}>
               {counts.map(({ item, pudding, qty }) =>
                 pudding ? (
-                  <View key={pudding.id} style={styles.sentPudding}>
+                  <View key={`${item.format}:${item.flavor}`} style={styles.sentPudding}>
                     <Image
                       cachePolicy="memory-disk"
                       source={productImage(

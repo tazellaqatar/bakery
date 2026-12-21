@@ -85,7 +85,7 @@ function OrderCard({ order }: { order: BoxOrder }) {
       <View style={styles.chips}>
         {counts.map(({ item, pudding, qty }) =>
           pudding ? (
-            <View key={pudding.id} style={styles.chip}>
+            <View key={`${item.format}:${item.flavor}`} style={styles.chip}>
               <Image
                 cachePolicy="memory-disk"
                 source={productImage(
