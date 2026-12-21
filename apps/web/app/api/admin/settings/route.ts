@@ -47,11 +47,39 @@ export async function PUT(request: Request) {
   if (body.shopLng !== undefined && (!Number.isFinite(Number(body.shopLng)) || Math.abs(Number(body.shopLng)) > 180)) {
     return NextResponse.json({ ok: false, error: "Pickup longitude is invalid." }, { status: 400 });
   }
+  if (body.deliveryFeeCents !== undefined) {
+    const fee = Number(body.deliveryFeeCents);
+    if (!Number.isFinite(fee) || fee < 0 || fee > 1_000_000) {
+      return NextResponse.json(
+        { ok: false, error: "Delivery fee must be a positive amount in QAR (or 0 for free)." },
+        { status: 400 }
+      );
+    }
+  }
+  if (body.activeOrderDays !== undefined) {
+    if (!Array.isArray(body.activeOrderDays)) {
+      return NextResponse.json(
+        { ok: false, error: "Active ordering days must be a list." },
+        { status: 400 }
+      );
+    }
+    const valid = body.activeOrderDays.every(
+      (entry) => Number.isInteger(Number(entry)) && Number(entry) >= 0 && Number(entry) <= 6
+    );
+    if (!valid || body.activeOrderDays.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "Pick at least one day customers can order for." },
+        { status: 400 }
+      );
+    }
+  }
 
   try {
     const current = await readStoreSettings();
     const next = await writeStoreSettings({
       takingOrders: body.takingOrders,
+      deliveryFeeCents: body.deliveryFeeCents,
+      activeOrderDays: body.activeOrderDays,
       kitchenPasscode: body.kitchenPasscode,
       shopName: body.shopName,
       shopAddress: body.shopAddress,

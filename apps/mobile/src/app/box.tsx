@@ -18,9 +18,14 @@ import {
 
   REWARD_THRESHOLD,
   availableFlavors,
-  addDaysKey,
+  activeOrderDayKeys,
   boxPriceFrom,
   formatLabelFrom,
+  formatQarCents,
+  normalizeActiveOrderDays,
+  normalizeDeliveryFeeCents,
+  orderTotalCents,
+  qatarOffsetLabel,
   qatarDayLabel,
   qatarTodayKey,
   makeOrderCode,
@@ -32,6 +37,7 @@ import {
   type BoxOrder,
   type FulfillmentType,
   type FlavorId,
+  type PaymentMethod,
   type ProductFormat,
 } from "@bakery/shared";
 import { Colors, Fonts, InputStyle, Radius, Shadow } from "@/constants/theme";
@@ -50,7 +56,11 @@ import { WEB_API_BASE } from "@/lib/config";
 import { syncOrder } from "@/lib/sync";
 
 const WINDOWS = ["10am - 12pm", "12pm - 2pm", "2pm - 4pm", "4pm - 6pm"];
-const DAYS = ["Today", "Tomorrow"] as const;
+
+/** Generated in an event handler, outside render. */
+function makeBoxId(): string {
+  return `box-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+}
 
 function CheckoutHeader({ onBack }: { onBack: () => void }) {
   return (
@@ -90,8 +100,25 @@ export default function BoxCheckoutScreen() {
   const { placeOrder } = useOrders();
   const { customer, addPoints } = useSession();
 
+  const [dayReference] = useState(() => new Date());
+  const activeDays = normalizeActiveOrderDays(menu.activeOrderDays);
+  const activeDayKeys = activeOrderDayKeys(activeDays, dayReference);
+  const dayOptions = activeDayKeys.length
+    ? activeDayKeys.map((key, index) => ({
+        key,
+        label: qatarOffsetLabel(activeDays[index] ?? index, dayReference),
+      }))
+    : [{ key: qatarTodayKey(dayReference), label: qatarOffsetLabel(0, dayReference) }];
+
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
-  const [day, setDay] = useState<(typeof DAYS)[number]>("Today");
+  const [dayKey, setDayKey] = useState(() => dayOptions[0].key);
+  const selectedDayKey = dayOptions.some((option) => option.key === dayKey)
+    ? dayKey
+    : dayOptions[0].key;
+  const deliveryFee =
+    fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
+  const total = orderTotalCents(price, deliveryFee);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
   const savedAddress = customer?.addresses?.[0];
   const [suburb, setSuburb] = useState(savedAddress?.city || "");
@@ -146,7 +173,11 @@ export default function BoxCheckoutScreen() {
             </Eyebrow>
             <Text style={styles.sentTitle}>Your box is in.</Text>
             <Text style={styles.sentBody}>
-              Complete payment in MyFatoorah to confirm your box. Keep this code handy.
+              {sent.paymentMethod === "cash"
+                ? `Pay ${formatQarCents(orderTotalCents(sent.price, sent.deliveryFee ?? 0))} in cash when you ${
+                    sent.fulfillment === "delivery" ? "receive your delivery" : "pick up your box"
+                  }. Keep this code handy.`
+                : "Complete payment in MyFatoorah to confirm your box. Keep this code handy."}
             </Text>
             {syncFailed ? (
               <Text style={styles.syncNote}>
@@ -163,6 +194,28 @@ export default function BoxCheckoutScreen() {
                 <Text style={styles.sentRowLabel}>Box</Text>
                 <Text style={styles.sentRowValue}>
                   {sent.size}-box - {formatBoxPrice(sent.price)}
+                </Text>
+              </View>
+              {sent.fulfillment === "delivery" ? (
+                <View style={styles.sentRow}>
+                  <Text style={styles.sentRowLabel}>Delivery</Text>
+                  <Text style={styles.sentRowValue}>
+                    {sent.deliveryFee ? formatQarCents(sent.deliveryFee) : "Free"}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.sentRow}>
+                <Text style={styles.sentRowLabel}>
+                  {sent.paymentMethod === "cash" ? "Cash due" : "Total"}
+                </Text>
+                <Text style={styles.sentRowValue}>
+                  {formatQarCents(orderTotalCents(sent.price, sent.deliveryFee ?? 0))}
+                </Text>
+              </View>
+              <View style={styles.sentRow}>
+                <Text style={styles.sentRowLabel}>Payment</Text>
+                <Text style={styles.sentRowValue}>
+                  {sent.paymentMethod === "cash" ? "Cash on handover" : "Online via MyFatoorah"}
                 </Text>
               </View>
               {sent.reward ? (
@@ -286,9 +339,9 @@ export default function BoxCheckoutScreen() {
     const rewardItem: BoxItem | null =
       useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
     const boxPrice = boxPriceFrom(menu.boxes, size);
-    const fulfillmentDate = day === "Tomorrow" ? addDaysKey(qatarTodayKey(), 1) : qatarTodayKey();
+    const fulfillmentDate = selectedDayKey;
     const order: BoxOrder = {
-      id: `box-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
+      id: makeBoxId(),
       code: makeOrderCode(),
       createdAt: new Date().toISOString(),
       name: name.trim(),
@@ -298,21 +351,38 @@ export default function BoxCheckoutScreen() {
       suburb: fulfillment === "delivery" ? `${street.trim()}, ${suburb.trim()}` : undefined,
       deliveryLat: fulfillment === "delivery" ? pin?.lat : undefined,
       deliveryLng: fulfillment === "delivery" ? pin?.lng : undefined,
-      day: qatarDayLabel(fulfillmentDate),
+      day: qatarDayLabel(fulfillmentDate, dayReference),
       fulfillmentDate,
       window: timeWindow,
       size,
       price: boxPrice,
+      deliveryFee,
       slots: rewardItem ? [...filled, rewardItem] : filled,
       reward: rewardItem ? true : undefined,
       status: "new",
       origin: "customer",
-      paymentStatus: "pending",
+      paymentMethod,
+      paymentStatus: paymentMethod === "cash" ? "unpaid" : "pending",
     };
 
     setError(null);
     setPaying(true);
     try {
+      if (paymentMethod === "cash") {
+        const cashOrder: BoxOrder = { ...order, paymentStatus: "unpaid" };
+        const points = customer ? pointsFor(boxPrice) : 0;
+        const pointDelta = points - (rewardItem ? REWARD_THRESHOLD : 0);
+        if (customer && pointDelta !== 0) addPoints(pointDelta);
+        placeOrder(cashOrder);
+        clear();
+        setEarned(points);
+        setSyncFailed(false);
+        setSent(cashOrder);
+        const stored = await syncOrder(cashOrder, 8_000);
+        setSyncFailed(!stored);
+        return;
+      }
+
       const callbackUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
       const errorUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
       const res = await fetch(`${WEB_API_BASE}/api/myfatoorah/checkout`, {
@@ -320,6 +390,8 @@ export default function BoxCheckoutScreen() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           boxSize: size,
+          fulfillment,
+          fulfillmentDate,
           customerName: name.trim(),
           customerPhone: contact.trim(),
           customerEmail: customer?.email || undefined,
@@ -377,7 +449,7 @@ export default function BoxCheckoutScreen() {
           <Eyebrow>Checkout</Eyebrow>
           <Text style={styles.title}>One last look.</Text>
           <Text style={styles.sub}>
-            Pay securely with MyFatoorah. Once payment is confirmed, your box goes to the kitchen.
+            Pay online with MyFatoorah or choose cash on handover - we&apos;ll take it from there.
           </Text>
 
           {/* Box summary */}
@@ -559,19 +631,19 @@ export default function BoxCheckoutScreen() {
           </View>
 
           <Text style={styles.fieldLabel}>Which day?</Text>
-          <View style={styles.twoCol}>
-            {DAYS.map((option) => {
-              const active = day === option;
+          <View style={styles.windowGrid}>
+            {dayOptions.map((option) => {
+              const active = selectedDayKey === option.key;
               return (
                 <Pressable
-                  key={option}
-                  onPress={() => setDay(option)}
-                  style={[styles.pillChoice, active && styles.pillChoiceActive]}
+                  key={option.key}
+                  onPress={() => setDayKey(option.key)}
+                  style={[styles.windowChip, active && styles.windowChipActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text style={[styles.pillChoiceText, active && styles.pillChoiceTextActive]}>
-                    {option}
+                  <Text style={[styles.windowText, active && styles.windowTextActive]}>
+                    {option.label}
                   </Text>
                 </Pressable>
               );
@@ -660,20 +732,63 @@ export default function BoxCheckoutScreen() {
             accessibilityLabel="Note for the kitchen"
           />
 
+          {/* Payment method */}
+          <Text style={styles.sectionTitle}>How will you pay?</Text>
+          <View style={styles.twoCol}>
+            <Pressable
+              onPress={() => setPaymentMethod("online")}
+              style={[styles.choiceCard, paymentMethod === "online" && styles.choiceCardActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: paymentMethod === "online" }}
+            >
+              <Text style={styles.choiceTitle}>Online</Text>
+              <Text style={styles.choiceSub}>Card, Apple Pay, Google Pay</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setPaymentMethod("cash")}
+              style={[styles.choiceCard, paymentMethod === "cash" && styles.choiceCardActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: paymentMethod === "cash" }}
+            >
+              <Text style={styles.choiceTitle}>Cash</Text>
+              <Text style={styles.choiceSub}>
+                Pay on {fulfillment === "delivery" ? "delivery" : "pickup"}
+              </Text>
+            </Pressable>
+          </View>
+
           <View style={styles.totalCard}>
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{size}-box - {formatBoxPrice(price)}</Text>
+              <Text style={styles.totalLabel}>
+                {size}-box{useReward && rewardFlavor ? " + free treat" : ""}
+              </Text>
               <Text style={styles.totalValue}>{formatBoxPrice(price)}</Text>
+            </View>
+            {fulfillment === "delivery" ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalSub}>Delivery fee</Text>
+                <Text style={styles.totalSub}>
+                  {deliveryFee ? formatQarCents(deliveryFee) : "Free"}
+                </Text>
+              </View>
+            ) : null}
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Total</Text>
+              <Text style={styles.totalValue}>{formatQarCents(total)}</Text>
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>
                 {fulfillment === "pickup" ? "Pick up" : `Delivery - ${suburb.trim() || "Doha"}`}{" "}
-                - {day}, {timeWindow}
+                - {qatarDayLabel(selectedDayKey, dayReference)}, {timeWindow}
               </Text>
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalSub}>Payment</Text>
-              <Text style={styles.totalPay}>Secure card payment by MyFatoorah</Text>
+              <Text style={styles.totalPay}>
+                {paymentMethod === "cash"
+                  ? `Cash on ${fulfillment === "delivery" ? "delivery" : "pickup"} - ${formatQarCents(total)}`
+                  : "Secure card payment by MyFatoorah"}
+              </Text>
             </View>
             {useReward && rewardFlavor ? (
               <View style={styles.totalRow}>
@@ -705,13 +820,17 @@ export default function BoxCheckoutScreen() {
           <PillButton
             label={
               paying
-                ? "Redirecting to payment..."
+                ? paymentMethod === "cash"
+                  ? "Placing order..."
+                  : "Redirecting to payment..."
                 : !menu.takingOrders
                   ? "Orders paused"
                   : full
                     ? useReward && !rewardFlavor
                       ? "Choose your free treat"
-                      : "Pay & place order"
+                      : paymentMethod === "cash"
+                        ? `Place order - pay ${formatQarCents(total)} cash`
+                        : "Pay & place order"
                     : `Fill ${size - count} more slot${size - count === 1 ? "" : "s"}`
             }
             variant="pink"
@@ -720,8 +839,9 @@ export default function BoxCheckoutScreen() {
             style={{ marginTop: 14 }}
           />
           <Text style={styles.finePrint}>
-            Secure payment by MyFatoorah. Prices are in Qatari riyals (QAR) and your box goes to
-            the kitchen once payment is confirmed.
+            {paymentMethod === "cash"
+              ? "Cash orders are paid on handover. Prices are in Qatari riyals (QAR) and your box goes to the kitchen as soon as you place it."
+              : "Secure payment by MyFatoorah. Prices are in Qatari riyals (QAR) and your box goes to the kitchen once payment is confirmed."}
           </Text>
         </ScrollView>
             <MapPicker visible={mapOpen} initial={pin} onClose={() => setMapOpen(false)} onConfirm={(c) => { setPin(c); setMapOpen(false); }} />

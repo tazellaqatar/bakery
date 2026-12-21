@@ -82,6 +82,15 @@ export function qatarDayLabel(key: string, now: Date = new Date()): string {
   return qatarShortDate(key);
 }
 
+/** "Today", "Tomorrow", "Day after tomorrow", then a short date for an offset. */
+export function qatarOffsetLabel(offset: number, now: Date = new Date()): string {
+  const key = addDaysKey(qatarTodayKey(now), offset);
+  if (offset === 0) return "Today";
+  if (offset === 1) return "Tomorrow";
+  if (offset === 2) return "Day after tomorrow";
+  return qatarShortDate(key);
+}
+
 /** "Sat, 20 Dec" for a YYYY-MM-DD key. */
 export function qatarShortDate(key: string): string {
   const parts = parseKey(key);

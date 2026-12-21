@@ -123,6 +123,8 @@ async function loadMenuData(): Promise<MenuData> {
     formats: formats.length ? formats : FORMATS,
     boxes,
     takingOrders: store ? store.takingOrders : true,
+    deliveryFeeCents: store ? store.deliveryFeeCents : 0,
+    activeOrderDays: store ? store.activeOrderDays : undefined,
   });
 }
 

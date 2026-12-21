@@ -1,4 +1,5 @@
 import { BOX_SIZES, FORMATS, PUDDINGS, boxInfo, boxPrice, formatInfo, isFlavorId, isProductFormat, puddingById } from "./box";
+import { addDaysKey, qatarTodayKey } from "./qatar";
 import type { AnyFlavor, AnyFlavorId, BoxSize, BoxSizeInfo, FlavorFormatDetails, FlavorId, FormatDetail, ProductFormat, Pudding } from "./types";
 import type { FormatInfo } from "./box";
 
@@ -13,6 +14,48 @@ export interface MenuData {
   formats: FormatInfo[];
   boxes: BoxSizeInfo[];
   takingOrders: boolean;
+  /** Flat delivery price in cents, set in the kitchen settings. */
+  deliveryFeeCents: number;
+  /** Doha day offsets (0 = today, 1 = tomorrow, ...) open for ordering. */
+  activeOrderDays: number[];
+}
+
+/** Highest day offset the kitchen can open for ordering (a week). */
+export const MAX_ACTIVE_ORDER_DAY_OFFSET = 6;
+export const DEFAULT_ACTIVE_ORDER_DAYS = [0, 1, 2, 3, 4, 5, 6];
+
+/** Keeps unique valid day offsets 0-6 in ascending order. */
+export function normalizeActiveOrderDays(value: unknown): number[] {
+  if (!Array.isArray(value)) return [...DEFAULT_ACTIVE_ORDER_DAYS];
+  const unique = new Set<number>();
+  for (const entry of value) {
+    const offset = Number(entry);
+    if (Number.isInteger(offset) && offset >= 0 && offset <= MAX_ACTIVE_ORDER_DAY_OFFSET) {
+      unique.add(offset);
+    }
+  }
+  return [...unique].sort((a, b) => a - b);
+}
+
+/** Non-negative delivery price in cents; missing/invalid values are free. */
+export function normalizeDeliveryFeeCents(value: unknown): number {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
+/** YYYY-MM-DD dates (Doha) customers may currently order for. */
+export function activeOrderDayKeys(activeOrderDays: number[], now: Date = new Date()): string[] {
+  const today = qatarTodayKey(now);
+  return normalizeActiveOrderDays(activeOrderDays).map((offset) => addDaysKey(today, offset));
+}
+
+/** True when the Doha day key is one of the active order-day offsets. */
+export function isActiveOrderDay(
+  fulfillmentDate: string,
+  activeOrderDays: number[],
+  now: Date = new Date()
+): boolean {
+  return activeOrderDayKeys(activeOrderDays, now).includes(fulfillmentDate);
 }
 
 export const BOX_SIZE_ORDER: BoxSize[] = [4, 6, 12];
@@ -63,6 +106,10 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
     formats: formats.length ? formats : FORMATS,
     boxes,
     takingOrders: input?.takingOrders !== false,
+    deliveryFeeCents: normalizeDeliveryFeeCents(input?.deliveryFeeCents),
+    activeOrderDays: Array.isArray(input?.activeOrderDays)
+      ? normalizeActiveOrderDays(input.activeOrderDays)
+      : [...DEFAULT_ACTIVE_ORDER_DAYS],
   };
 }
 

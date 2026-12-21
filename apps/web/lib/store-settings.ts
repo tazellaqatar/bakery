@@ -1,10 +1,17 @@
 import { revalidateTag } from "next/cache";
-import type { StoreSettings } from "@bakery/shared";
+import {
+  DEFAULT_ACTIVE_ORDER_DAYS,
+  normalizeActiveOrderDays,
+  normalizeDeliveryFeeCents,
+  type StoreSettings,
+} from "@bakery/shared";
 import { MENU_CACHE_TAG } from "@/lib/cache-tags";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   takingOrders: true,
+  deliveryFeeCents: 0,
+  activeOrderDays: [...DEFAULT_ACTIVE_ORDER_DAYS],
   kitchenPasscode: "2468",
   shopName: "Gotta Love Dough",
   shopAddress: "Doha, Qatar",
@@ -29,13 +36,17 @@ export async function readStoreSettings(): Promise<StoreSettings> {
   const { data, error } = await supabase
     .from("store_settings")
     .select(
-      "taking_orders, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
+      "taking_orders, delivery_fee_cents, active_order_days, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
     )
     .eq("id", 1)
     .maybeSingle();
   if (error || !data) return fallback;
   return {
     takingOrders: data.taking_orders !== false,
+    deliveryFeeCents: normalizeDeliveryFeeCents(data.delivery_fee_cents),
+    activeOrderDays: Array.isArray(data.active_order_days)
+      ? normalizeActiveOrderDays(data.active_order_days)
+      : [...DEFAULT_ACTIVE_ORDER_DAYS],
     kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
     shopName: data.shop_name || fallback.shopName,
     shopAddress: data.shop_address || fallback.shopAddress,
@@ -51,6 +62,8 @@ export type PublicStoreSettings = Omit<StoreSettings, "kitchenPasscode">;
 export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSettings {
   return {
     takingOrders: settings.takingOrders,
+    deliveryFeeCents: settings.deliveryFeeCents,
+    activeOrderDays: settings.activeOrderDays,
     shopName: settings.shopName,
     shopAddress: settings.shopAddress,
     shopPhone: settings.shopPhone,
@@ -71,6 +84,13 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
   const next: StoreSettings = {
     takingOrders:
       typeof patch.takingOrders === "boolean" ? patch.takingOrders : current.takingOrders,
+    deliveryFeeCents:
+      patch.deliveryFeeCents !== undefined
+        ? normalizeDeliveryFeeCents(patch.deliveryFeeCents)
+        : current.deliveryFeeCents,
+    activeOrderDays: Array.isArray(patch.activeOrderDays)
+      ? normalizeActiveOrderDays(patch.activeOrderDays)
+      : [...current.activeOrderDays],
     kitchenPasscode:
       patch.kitchenPasscode !== undefined
         ? String(patch.kitchenPasscode).trim() || current.kitchenPasscode
@@ -100,6 +120,8 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
     const { error } = await supabase.from("store_settings").upsert({
       id: 1,
       taking_orders: next.takingOrders,
+      delivery_fee_cents: next.deliveryFeeCents,
+      active_order_days: next.activeOrderDays,
       kitchen_passcode: next.kitchenPasscode,
       shop_name: next.shopName,
       shop_address: next.shopAddress,

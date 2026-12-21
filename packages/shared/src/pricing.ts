@@ -47,6 +47,17 @@ export function deliveryFeeFor(subtotal: number): number {
   return subtotal >= FREE_DELIVERY_OVER ? 0 : DELIVERY_FEE;
 }
 
+/** "26 QAR" or "26.50 QAR" for a cent amount. */
+export function formatQarCents(cents: number): string {
+  const value = Math.round(cents) / 100;
+  return `${Number.isInteger(value) ? value : value.toFixed(2)} QAR`;
+}
+
+/** Total charged for a box order in cents (box price + delivery fee). */
+export function orderTotalCents(price: number, deliveryFee = 0): number {
+  return Math.max(0, Math.round(price)) + Math.max(0, Math.round(deliveryFee));
+}
+
 /** 1 point per dollar spent. */
 export function pointsFor(totalCents: number): number {
   return Math.floor(totalCents / 100) * POINTS_PER_DOLLAR;

@@ -16,7 +16,9 @@ import {
   addDaysKey,
   formatBoxPrice,
   formatLabelFrom,
+  formatQarCents,
   normalizeBoxSlots,
+  orderTotalCents,
   puddingByIdFrom,
   qatarDateKey,
   qatarDayLabel,
@@ -41,6 +43,7 @@ import {
   KitchenApiError,
   kitchenFetch,
 } from "@/components/kitchen/client";
+import { AccountingView } from "@/components/kitchen/accounting-view";
 import { CustomersView } from "@/components/kitchen/customers-view";
 import { MenuEditor } from "@/components/kitchen/menu-editor";
 import { SettingsView } from "@/components/kitchen/settings-view";
@@ -59,7 +62,7 @@ import type {
 
 /* --------------------------------- Types -------------------------------- */
 
-type View = "orders" | "bake" | "menu" | "customers" | "settings";
+type View = "orders" | "bake" | "menu" | "customers" | "accounting" | "settings";
 type AuthState = "checking" | "signed-out" | "signed-in";
 type DayFilter = "today" | "tomorrow" | "later" | "past" | "all";
 type StatusFilter = "all" | BoardStatus;
@@ -262,7 +265,10 @@ function printTicket(
   if (!win) return false;
 
   const dayKey = orderDayKey(order);
-  const payment = PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label;
+  const total = orderTotalCents(order.price, order.deliveryFee ?? 0);
+  const payment = `${PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label} · ${
+    order.paymentMethod === "cash" ? "Cash" : "Online"
+  }`;
   const where =
     order.fulfillment === "delivery"
       ? `Delivery · ${order.suburb ? `${order.suburb}, ` : ""}Doha, Qatar${
@@ -311,9 +317,19 @@ function printTicket(
   <h2>When &amp; where</h2>
   <p><strong>${escapeHtml(dayHeading(dayKey, new Date()))} · ${escapeHtml(order.window)}</strong></p>
   <p>${escapeHtml(where)}</p>
+  ${order.driver ? `<p>Driver: ${escapeHtml(order.driver)}</p>` : ""}
   <h2>In the box (${order.size}-box${order.reward ? " + free reward treat" : ""})</h2>
   <ul>${itemRows}</ul>
-  <div class="total"><span>Total</span><span>${escapeHtml(formatBoxPrice(order.price))}</span></div>
+  ${
+    order.fulfillment === "delivery" && order.deliveryFee
+      ? `<p class="meta">Box ${escapeHtml(formatBoxPrice(order.price))} + delivery ${escapeHtml(
+          formatQarCents(order.deliveryFee)
+        )}</p>`
+      : ""
+  }
+  <div class="total"><span>${order.paymentMethod === "cash" ? "Cash due" : "Total"}</span><span>${escapeHtml(
+    formatQarCents(total)
+  )}</span></div>
   ${order.note ? `<h2>Note</h2><div class="note">${escapeHtml(order.note)}</div>` : ""}
   <hr />
   <p class="meta">${escapeHtml(settings.shopName)} · ${escapeHtml(settings.shopPhone)} · ${escapeHtml(settings.shopAddress)}</p>
@@ -338,6 +354,7 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     "Created (Doha)",
     "Status",
     "Payment",
+    "Payment method",
     "Fulfilment",
     "Day",
     "Window",
@@ -345,7 +362,10 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     "Contact",
     "Area",
     "Box size",
-    "Price (QAR)",
+    "Box price (QAR)",
+    "Delivery fee (QAR)",
+    "Total (QAR)",
+    "Driver",
     "Reward",
     "Items",
     "Note",
@@ -357,6 +377,7 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     qatarTimeLabel(order.createdAt),
     STATUS_LABEL[order.status],
     order.paymentStatus ?? "unpaid",
+    order.paymentMethod === "cash" ? "Cash" : "Online",
     order.fulfillment === "delivery" ? "Delivery" : "Pickup",
     qatarDayLabel(orderDayKey(order), now),
     order.window,
@@ -364,7 +385,10 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
     order.contact,
     order.suburb ?? "",
     `${order.size}-box`,
-    String(Math.round(order.price / 100)),
+    String(Math.round(order.price) / 100),
+    String(Math.round(order.deliveryFee ?? 0) / 100),
+    String((orderTotalCents(order.price, order.deliveryFee ?? 0)) / 100),
+    order.driver ?? "",
     order.reward ? "Free extra treat" : "",
     itemsSummary(order, menu),
     order.note ?? "",
@@ -463,6 +487,16 @@ function OrderCard({
             <span
               className={cx(
                 "rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap",
+                order.paymentMethod === "cash"
+                  ? "bg-butter text-ink"
+                  : "bg-cream text-ink/65"
+              )}
+            >
+              {order.paymentMethod === "cash" ? "Cash" : "Online"}
+            </span>
+            <span
+              className={cx(
+                "rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap",
                 order.fulfillment === "delivery"
                   ? "bg-pink/70 text-ink"
                   : "bg-cream text-ink/65"
@@ -490,10 +524,17 @@ function OrderCard({
           <span className="mt-1 block text-[13px] leading-relaxed text-ink/75">
             {dayHeading(dayKey, clock)} · {order.window}
             {order.fulfillment === "delivery" && order.suburb ? ` · ${order.suburb}` : ""}
+            {order.fulfillment === "delivery" && order.driver
+              ? ` · Driver: ${order.driver}`
+              : ""}
           </span>
           <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">
             <span className="font-bold text-ink/70">
-              {order.size}-box{order.reward ? " + free treat" : ""} · {formatBoxPrice(order.price)}
+              {order.size}-box{order.reward ? " + free treat" : ""} ·{" "}
+              {formatQarCents(orderTotalCents(order.price, order.deliveryFee ?? 0))}
+              {order.fulfillment === "delivery" && order.deliveryFee
+                ? ` (incl. ${formatQarCents(order.deliveryFee)} delivery)`
+                : ""}
             </span>{" "}
             · {summary}
           </span>
@@ -594,6 +635,8 @@ function OrderDrawer({
   const payment = PAYMENT_STYLE[order.paymentStatus ?? "unpaid"];
   const items = aggregateItems(order, menu);
   const dayKey = orderDayKey(order);
+  const total = orderTotalCents(order.price, order.deliveryFee ?? 0);
+  const paymentLabel = order.paymentMethod === "cash" ? "Cash" : "Online";
   const currentIndex = order.status === "cancelled" ? -1 : STEP_ORDER.indexOf(order.status);
   const action = order.status === "cancelled" ? null : NEXT_ACTION[order.status];
   const phoneLink = phoneHref(order.contact);
@@ -785,6 +828,9 @@ function OrderDrawer({
                 ? `Deliver to ${order.suburb || "Doha"}`
                 : "Collect in store"}
             </p>
+            {order.fulfillment === "delivery" && order.driver ? (
+              <p className="mt-0.5 text-sm font-semibold text-ink/70">Driver: {order.driver}</p>
+            ) : null}
             <p className="mt-0.5 text-sm text-ink/70">
               {dayHeading(dayKey, clock)} · {order.window}
             </p>
@@ -828,8 +874,15 @@ function OrderDrawer({
           <section className="rounded-[22px] bg-paper p-4 ring-1 ring-ink/5">
             <div className="flex items-center justify-between gap-2">
               <p className="micro text-raspberry-ink">In the box</p>
-              <span className="text-sm font-extrabold text-ink">
-                {order.size}-box{order.reward ? " + free treat" : ""} · {formatBoxPrice(order.price)}
+              <span className="text-right text-sm font-extrabold text-ink">
+                {order.size}-box{order.reward ? " + free treat" : ""} ·{" "}
+                {formatQarCents(total)}
+                {order.fulfillment === "delivery" && order.deliveryFee ? (
+                  <span className="block text-[11px] font-semibold text-ink-soft">
+                    {formatBoxPrice(order.price)} box + {formatQarCents(order.deliveryFee)}{" "}
+                    delivery
+                  </span>
+                ) : null}
               </span>
             </div>
             <ul className="mt-3 space-y-2">
@@ -879,16 +932,18 @@ function OrderDrawer({
                     payment.className
                   )}
                 >
-                  {payment.label}
+                  {payment.label} · {paymentLabel}
                 </span>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
                   {order.paymentStatus === "paid"
-                    ? `Paid ${formatBoxPrice(order.price)}${
-                        order.paymentId ? ` · Ref ${order.paymentId}` : ""
-                      }. Nothing to collect.`
-                    : `Collect ${formatBoxPrice(order.price)} ${
-                        order.fulfillment === "delivery" ? "on delivery" : "at pickup"
-                      }, or mark paid if they already paid.`}
+                    ? `Paid ${formatQarCents(total)}${
+                        order.paymentMethod === "cash" ? " in cash" : " online"
+                      }${order.paymentId ? ` · Ref ${order.paymentId}` : ""}. Nothing to collect.`
+                    : order.paymentMethod === "cash"
+                      ? `Collect ${formatQarCents(total)} in cash ${
+                          order.fulfillment === "delivery" ? "on delivery" : "at pickup"
+                        }, or mark paid once the cash is handed in.`
+                      : `Awaiting ${formatQarCents(total)} online through MyFatoorah. Mark paid once the payment is confirmed.`}
                 </p>
               </div>
               {order.paymentStatus === "paid" ? (
@@ -1110,6 +1165,9 @@ function OrdersView({
       order.suburb ?? "",
       order.note ?? "",
       order.window,
+      order.driver ?? "",
+      order.paymentMethod === "cash" ? "cash" : "online",
+      PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label,
       STATUS_LABEL[order.status],
       dayHeading(orderDayKey(order), clock),
       ...aggregateItems(order, menu).map((item) => item.label),
@@ -1992,6 +2050,30 @@ export function KitchenBoard() {
     [applyOrder, notify, unauthorized]
   );
 
+  const setDriver = useCallback(
+    async (orderId: string, driver: string) => {
+      try {
+        const response = await kitchenFetch<OrderPatchResponse>("/api/admin/orders", {
+          method: "PATCH",
+          body: JSON.stringify({ id: orderId, driver }),
+        });
+        applyOrder(response.order);
+        notify(
+          driver
+            ? `${response.order.code} assigned to driver ${driver}.`
+            : `${response.order.code} driver cleared.`
+        );
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          unauthorized();
+          return;
+        }
+        notify(errorMessage(error), "error");
+      }
+    },
+    [applyOrder, notify, unauthorized]
+  );
+
   const advanceOrder = useCallback(
     async (order: BoxOrder) => {
       if (order.status === "cancelled") return;
@@ -2187,6 +2269,7 @@ export function KitchenBoard() {
     { id: "bake", label: "Bake list", badge: bakeTotal },
     { id: "menu", label: "Menu & prices" },
     { id: "customers", label: "Customers" },
+    { id: "accounting", label: "Accounting" },
     { id: "settings", label: "Settings" },
   ];
 
@@ -2354,6 +2437,14 @@ export function KitchenBoard() {
           {view === "menu" ? <MenuEditor menu={menu} onMenuUpdated={setMenu} /> : null}
 
           {view === "customers" ? <CustomersView /> : null}
+
+          {view === "accounting" ? (
+            <AccountingView
+              orders={orders}
+              clock={clock}
+              onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
+            />
+          ) : null}
 
           {view === "settings" ? (
             <SettingsView

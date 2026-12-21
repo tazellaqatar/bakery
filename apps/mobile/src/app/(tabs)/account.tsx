@@ -13,9 +13,10 @@ import {
   KITCHEN_META,
   LOYALTY_TIERS,
   REWARD_THRESHOLD,
-  formatBoxPrice,
+  formatQarCents,
   loyaltyTier,
   normalizeBoxSlots,
+  orderTotalCents,
   puddingByIdFrom,
   type BoardStatus,
   type BoxOrder,
@@ -60,11 +61,13 @@ function HistoryCard({ order }: { order: BoxOrder }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.historyCode}>{order.code}</Text>
           <Text style={styles.historyTitle}>
-            {order.size}-box - {formatBoxPrice(order.price)}
+            {order.size}-box -{" "}
+            {formatQarCents(orderTotalCents(order.price, order.deliveryFee ?? 0))}
           </Text>
           <Text style={styles.historyMeta}>
             {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
-            {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
+            {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window} -{" "}
+            {order.paymentMethod === "cash" ? "Cash" : "Online"}
           </Text>
           {order.reward ? <Text style={styles.historyReward}>Includes a free extra reward treat</Text> : null}
         </View>

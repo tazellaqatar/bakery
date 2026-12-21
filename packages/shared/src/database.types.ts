@@ -244,8 +244,10 @@ export type Database = {
           created_at: string
           customer_id: string | null
           day: string
+          delivery_fee: number
           delivery_lat: number | null
           delivery_lng: number | null
+          driver: string | null
           fulfillment: string
           fulfillment_date: string | null
           id: string
@@ -253,6 +255,7 @@ export type Database = {
           note: string | null
           origin: string
           payment_id: string | null
+          payment_method: string
           payment_status: string
           payment_url: string | null
           price: number
@@ -274,8 +277,10 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           day: string
+          delivery_fee?: number
           delivery_lat?: number | null
           delivery_lng?: number | null
+          driver?: string | null
           fulfillment: string
           fulfillment_date?: string | null
           id: string
@@ -283,6 +288,7 @@ export type Database = {
           note?: string | null
           origin?: string
           payment_id?: string | null
+          payment_method?: string
           payment_status?: string
           payment_url?: string | null
           price: number
@@ -303,8 +309,10 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           day?: string
+          delivery_fee?: number
           delivery_lat?: number | null
           delivery_lng?: number | null
+          driver?: string | null
           fulfillment?: string
           fulfillment_date?: string | null
           id?: string
@@ -312,6 +320,7 @@ export type Database = {
           note?: string | null
           origin?: string
           payment_id?: string | null
+          payment_method?: string
           payment_status?: string
           payment_url?: string | null
           price?: number
@@ -372,6 +381,8 @@ export type Database = {
       }
       store_settings: {
         Row: {
+          active_order_days: number[]
+          delivery_fee_cents: number
           id: number
           kitchen_passcode: string
           shipday_auto_push: boolean
@@ -385,6 +396,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          active_order_days?: number[]
+          delivery_fee_cents?: number
           id?: number
           kitchen_passcode?: string
           shipday_auto_push?: boolean
@@ -397,6 +410,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          active_order_days?: number[]
+          delivery_fee_cents?: number
           id?: number
           kitchen_passcode?: string
           shipday_auto_push?: boolean

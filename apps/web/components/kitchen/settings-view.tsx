@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { StoreSettings } from "@bakery/shared";
+import {
+  MAX_ACTIVE_ORDER_DAY_OFFSET,
+  qatarOffsetLabel,
+  type StoreSettings,
+} from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type {
@@ -305,6 +309,12 @@ export function SettingsView({
   const [shopAddress, setShopAddress] = useState(settings.shopAddress);
   const [shopLat, setShopLat] = useState(String(settings.shopLat));
   const [shopLng, setShopLng] = useState(String(settings.shopLng));
+  const [deliveryFeeQar, setDeliveryFeeQar] = useState(() =>
+    String(settings.deliveryFeeCents / 100)
+  );
+  const [activeOrderDays, setActiveOrderDays] = useState<number[]>(() => [
+    ...settings.activeOrderDays,
+  ]);
   const [savingShop, setSavingShop] = useState(false);
 
   const toggleTakingOrders = async () => {
@@ -348,6 +358,15 @@ export function SettingsView({
       notify("Pickup longitude must be a number between -180 and 180.", "error");
       return;
     }
+    const fee = Number(deliveryFeeQar.trim() || "0");
+    if (!Number.isFinite(fee) || fee < 0) {
+      notify("Delivery fee must be 0 or a positive amount in QAR.", "error");
+      return;
+    }
+    if (!activeOrderDays.length) {
+      notify("Pick at least one day customers can order for.", "error");
+      return;
+    }
     setSavingShop(true);
     try {
       const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
@@ -358,6 +377,8 @@ export function SettingsView({
           shopAddress: shopAddress.trim(),
           shopLat: lat,
           shopLng: lng,
+          deliveryFeeCents: Math.round(fee * 100),
+          activeOrderDays,
         }),
       });
       onSettingsUpdated(response.settings);
@@ -367,7 +388,9 @@ export function SettingsView({
       setShopAddress(response.settings.shopAddress);
       setShopLat(String(response.settings.shopLat));
       setShopLng(String(response.settings.shopLng));
-      notify("Shop details saved. Pickups and Shipday use this address.");
+      setDeliveryFeeQar(String(response.settings.deliveryFeeCents / 100));
+      setActiveOrderDays([...response.settings.activeOrderDays]);
+      notify("Shop, delivery and ordering days saved.");
     } catch (caught) {
       if (isUnauthorized(caught)) {
         unauthorized();
@@ -607,10 +630,11 @@ export function SettingsView({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="micro text-raspberry-ink">Storefront</p>
-              <h2 className="display mt-1.5 text-2xl text-ink">Shop &amp; pickup details</h2>
+              <h2 className="display mt-1.5 text-2xl text-ink">Shop, delivery &amp; ordering</h2>
               <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
                 Customers see this pickup address and phone. Shipday also uses these pickup
-                coordinates for delivery routes.
+                coordinates for delivery routes. Set the delivery fee and which days customers can
+                order for here.
               </p>
             </div>
             <StatusPill
@@ -684,6 +708,53 @@ export function SettingsView({
                 placeholder="51.531"
               />
             </label>
+            <label className="block sm:col-span-2">
+              <span className="micro text-ink/45">Delivery fee (QAR)</span>
+              <input
+                className="field mt-1.5 tabular-nums"
+                value={deliveryFeeQar}
+                onChange={(event) => setDeliveryFeeQar(event.target.value)}
+                inputMode="decimal"
+                placeholder="0"
+              />
+              <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+                Added to delivery orders at checkout (pickup is always free). Enter 0 for free
+                delivery.
+              </span>
+            </label>
+            <div className="sm:col-span-2">
+              <span className="micro text-ink/45">Days customers can order for</span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {Array.from({ length: MAX_ACTIVE_ORDER_DAY_OFFSET + 1 }, (_, offset) => {
+                  const active = activeOrderDays.includes(offset);
+                  return (
+                    <button
+                      key={offset}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setActiveOrderDays((current) =>
+                          current.includes(offset)
+                            ? current.filter((entry) => entry !== offset)
+                            : [...current, offset].sort((a, b) => a - b)
+                        );
+                      }}
+                      className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                        active
+                          ? "bg-ink text-cream"
+                          : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
+                      }`}
+                    >
+                      {qatarOffsetLabel(offset)}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+                Based on Doha time. Turn off Today to take orders for tomorrow and later, or leave
+                only the days you are baking.
+              </span>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-3">

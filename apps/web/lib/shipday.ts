@@ -1,6 +1,7 @@
 import {
   formatLabelFrom,
   normalizeBoxSlots,
+  orderTotalCents,
   puddingByIdFrom,
   type BoxOrder,
   type MenuData,
@@ -74,8 +75,8 @@ async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: 
     deliveryLatitude: order.deliveryLat,
     deliveryLongitude: order.deliveryLng,
     orderItem: aggregateItems(order, menu),
-    totalOrderCost: Math.round(order.price) / 100,
-    paymentMethod: order.paymentStatus === "paid" ? "credit_card" : "cash",
+    totalOrderCost: Math.round(orderTotalCents(order.price, order.deliveryFee ?? 0)) / 100,
+    paymentMethod: order.paymentMethod === "cash" ? "cash" : "credit_card",
     orderSource: "Gotta Love Dough",
     additionalId: order.id,
   };

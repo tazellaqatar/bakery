@@ -7,10 +7,11 @@ import {
   KITCHEN_META,
   LOYALTY_TIERS,
   REWARD_THRESHOLD,
-  formatBoxPrice,
+  formatQarCents,
   formatLabel,
   loyaltyTier,
   normalizeBoxSlots,
+  orderTotalCents,
   puddingByIdFrom,
   type BoardStatus,
   type DeliveryAddress,
@@ -479,7 +480,8 @@ export function AccountView() {
                         <div>
                           <p className="micro text-raspberry-ink">{order.code}</p>
                           <p className="display mt-1 text-xl text-ink">
-                            {order.size}-box · {formatBoxPrice(order.price)}
+                            {order.size}-box ·{" "}
+                            {formatQarCents(orderTotalCents(order.price, order.deliveryFee ?? 0))}
                             {order.reward ? (
                               <span className="ml-2 inline-block rounded-full bg-pink px-2.5 py-0.5 align-middle text-[10px] font-extrabold uppercase tracking-wider text-ink">
                                 + Free treat
@@ -489,7 +491,7 @@ export function AccountView() {
                           <p className="mt-0.5 text-xs text-ink-soft">
                             {order.fulfillment === "pickup" ? "Pick up" : "Delivery"}
                             {order.suburb ? ` · ${order.suburb}` : ""} · {order.day},{" "}
-                            {order.window}
+                            {order.window} · {order.paymentMethod === "cash" ? "Cash" : "Online"}
                           </p>
                         </div>
                         <span

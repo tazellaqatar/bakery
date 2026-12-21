@@ -1,14 +1,17 @@
 import {
   boxPriceFrom,
+  isActiveOrderDay,
   isFlavorId,
   isProductFormat,
   makeOrderCode,
   normalizeBoxSlots,
+  normalizeDeliveryFeeCents,
   qatarDayLabel,
   resolveFulfillmentDateKey,
   type BoardStatus,
   type BoxOrder,
   type AnyFlavorId,
+  type PaymentMethod,
   type PaymentStatus,
   type ProductFormat,
   type Tables,
@@ -44,6 +47,7 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     deliveryLng: row.delivery_lng ?? undefined,
     size: row.box_size as BoxOrder["size"],
     price: row.price,
+    deliveryFee: row.delivery_fee ?? 0,
     reward: row.reward === true,
     slots: [...(row.order_items ?? [])]
       .sort((a, b) => a.slot_index - b.slot_index)
@@ -54,8 +58,10 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     status: row.status as BoxOrder["status"],
     origin: row.origin as BoxOrder["origin"],
     paymentStatus: row.payment_status as BoxOrder["paymentStatus"],
+    paymentMethod: row.payment_method === "cash" ? "cash" : "online",
     paymentId: row.payment_id ?? undefined,
     paymentUrl: row.payment_url ?? undefined,
+    driver: row.driver ?? undefined,
     fulfillmentDate: row.fulfillment_date ?? undefined,
     shipdayOrderId: row.shipday_order_id ?? undefined,
     shipdayStatus: row.shipday_status ?? undefined,
@@ -183,20 +189,48 @@ export async function createOrderRecord(
 
   const menu = await readMenuData();
   const price = boxPriceFrom(menu.boxes, size as BoxOrder["size"]);
+  const deliveryFee =
+    fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
 
   const fulfillmentDate = resolveFulfillmentDateKey(
     { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
     now
   );
+  if (options.origin === "customer") {
+    if (!menu.takingOrders) {
+      return {
+        ok: false,
+        status: 400,
+        error: "We're not taking new orders right now. Please check back soon.",
+      };
+    }
+    if (!isActiveOrderDay(fulfillmentDate, menu.activeOrderDays, now)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "We're not taking orders for that day. Pick another day.",
+      };
+    }
+  }
   const dayLabel = qatarDayLabel(fulfillmentDate, now);
 
+  const paymentMethod: PaymentMethod = raw.paymentMethod === "cash" ? "cash" : "online";
   const requestedPayment = raw.paymentStatus as PaymentStatus | undefined;
+  // Cash orders are settled on handover, so they never carry an online payment.
   const paymentStatus: PaymentStatus =
-    requestedPayment && PUBLIC_PAYMENT_STATUSES.includes(requestedPayment)
-      ? requestedPayment
-      : "unpaid";
-  const paymentUrl = typeof raw.paymentUrl === "string" && raw.paymentUrl ? raw.paymentUrl : null;
-  const paymentId = typeof raw.paymentId === "string" && raw.paymentId ? raw.paymentId : null;
+    paymentMethod === "cash"
+      ? "unpaid"
+      : requestedPayment && PUBLIC_PAYMENT_STATUSES.includes(requestedPayment)
+        ? requestedPayment
+        : "unpaid";
+  const paymentUrl =
+    paymentMethod === "online" && typeof raw.paymentUrl === "string" && raw.paymentUrl
+      ? raw.paymentUrl
+      : null;
+  const paymentId =
+    paymentMethod === "online" && typeof raw.paymentId === "string" && raw.paymentId
+      ? raw.paymentId
+      : null;
 
   const row: TablesInsert<"orders"> = {
     id,
@@ -218,10 +252,12 @@ export async function createOrderRecord(
     delivery_lng: fulfillment === "delivery" && hasPin ? lng : null,
     box_size: size,
     price,
+    delivery_fee: deliveryFee,
     reward,
     status: "new",
     origin: options.origin,
     payment_status: paymentStatus,
+    payment_method: paymentMethod,
     payment_id: paymentId,
     payment_url: paymentUrl,
   };

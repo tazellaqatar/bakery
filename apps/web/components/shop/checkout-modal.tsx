@@ -1,25 +1,31 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   REWARD_THRESHOLD,
-  addDaysKey,
+  activeOrderDayKeys,
   availableFlavors,
   boxPriceFrom,
   formatBoxPrice,
   formatLabelFrom,
+  formatQarCents,
   makeOrderCode,
+  normalizeActiveOrderDays,
   normalizeBoxItem,
+  normalizeDeliveryFeeCents,
+  orderTotalCents,
   pointsFor,
   puddingByIdFrom,
   qatarDayLabel,
+  qatarOffsetLabel,
   qatarTodayKey,
   type BoxItem,
   type BoxOrder,
   type FulfillmentType,
   type FlavorId,
+  type PaymentMethod,
   type ProductFormat,
 } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
@@ -38,12 +44,16 @@ function redirectToPayment(url: string): void {
   window.location.assign(url);
 }
 
-function buildDayOptions(): Array<{ key: string; label: string }> {
-  const today = qatarTodayKey();
-  return Array.from({ length: 5 }, (_, offset) => {
-    const key = addDaysKey(today, offset);
-    return { key, label: qatarDayLabel(key) };
-  });
+function buildDayOptions(activeOrderDays: number[], now: Date): Array<{ key: string; label: string }> {
+  const offsets = normalizeActiveOrderDays(activeOrderDays);
+  const keys = activeOrderDayKeys(offsets, now);
+  if (!keys.length) {
+    return [{ key: qatarTodayKey(now), label: qatarOffsetLabel(0, now) }];
+  }
+  return keys.map((key, index) => ({
+    key,
+    label: qatarOffsetLabel(offsets[index] ?? index, now),
+  }));
 }
 
 interface CheckoutModalProps {
@@ -68,10 +78,21 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const customer = useSessionStore((state) => state.customer);
   const addPoints = useSessionStore((state) => state.addPoints);
 
-  const [dayOptions] = useState(buildDayOptions);
+  const [dayReference] = useState(() => new Date());
+  const dayOptions = useMemo(
+    () => buildDayOptions(menu.activeOrderDays, dayReference),
+    [menu.activeOrderDays, dayReference]
+  );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fulfillment, setFulfillment] = useState<FulfillmentType>("pickup");
-  const [fulfillmentDate, setFulfillmentDate] = useState(() => qatarTodayKey());
+  const [selectedDate, setSelectedDate] = useState(
+    () => dayOptions[0]?.key ?? qatarTodayKey()
+  );
+  const fulfillmentDate = dayOptions.some((option) => option.key === selectedDate)
+    ? selectedDate
+    : dayOptions[0]?.key ?? qatarTodayKey();
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
+  const [placedOrder, setPlacedOrder] = useState<BoxOrder | null>(null);
   const [timeWindow, setTimeWindow] = useState(WINDOWS[1]);
   const savedAddress = customer?.addresses?.[0];
   const [street, setStreet] = useState(savedAddress?.street ?? "");
@@ -116,7 +137,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     })
     .filter((entry) => entry.count > 0);
   const price = boxPriceFrom(boxes, size);
-  const day = qatarDayLabel(fulfillmentDate);
+  const deliveryFee =
+    fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
+  const total = orderTotalCents(price, deliveryFee);
+  const day = qatarDayLabel(fulfillmentDate, dayReference);
   const points = customer?.points ?? 0;
   const canRedeem = points >= REWARD_THRESHOLD;
   const rewardFlavors = availableFlavors(flavors);
@@ -194,15 +218,32 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       window: timeWindow,
       size,
       price,
+      deliveryFee,
       slots: rewardItem ? [...chosen, rewardItem] : chosen,
       reward: rewardItem ? true : undefined,
       status: "new",
       origin: "customer",
+      paymentMethod,
     };
 
     setError(null);
     setPaying(true);
     try {
+      if (paymentMethod === "cash") {
+        const cashOrder: BoxOrder = {
+          ...order,
+          paymentStatus: "unpaid",
+        };
+        addOrder(cashOrder);
+        if (customer) {
+          const pointDelta = pointsFor(price) - (rewardItem ? REWARD_THRESHOLD : 0);
+          if (pointDelta !== 0) addPoints(pointDelta);
+        }
+        clearBox();
+        setPlacedOrder(cashOrder);
+        return;
+      }
+
       const callbackUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
       const errorUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
       const response = await fetch("/api/myfatoorah/checkout", {
@@ -210,6 +251,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           boxSize: size,
+          fulfillment,
+          fulfillmentDate,
           customerName: name.trim(),
           customerPhone: phone.trim() || instagram.trim() || undefined,
           customerEmail: customer?.email || undefined,
@@ -252,6 +295,85 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       setPaying(false);
     }
   };
+
+  if (placedOrder) {
+    const placedTotal = orderTotalCents(placedOrder.price, placedOrder.deliveryFee ?? 0);
+    const placedDay = qatarDayLabel(placedOrder.fulfillmentDate || qatarTodayKey(), dayReference);
+    return (
+      <div
+        className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Order placed"
+      >
+        <button
+          type="button"
+          aria-label="Close checkout"
+          onClick={onClose}
+          className="absolute inset-0 bg-ink/60 backdrop-blur-[2px]"
+        />
+        <div className="rise-in relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-[32px] bg-cream p-6 shadow-2xl sm:rounded-[32px] sm:p-8">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close checkout"
+            className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full bg-ink/5 text-ink transition-colors hover:bg-ink/10"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path
+                d="M2 2l10 10M12 2L2 12"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+          <p className="micro text-raspberry-ink">Order placed</p>
+          <h2 className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]">
+            Cash on handover.
+          </h2>
+          <div className="mt-5 rounded-[26px] bg-brown p-5 text-cream sm:p-6">
+            <p className="micro text-pink/65">Your order</p>
+            <p className="display mt-1 text-3xl">{placedOrder.code}</p>
+            <dl className="mt-4 space-y-1.5 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-cream/50">Box</dt>
+                <dd className="font-semibold">{formatBoxPrice(placedOrder.price)}</dd>
+              </div>
+              {placedOrder.fulfillment === "delivery" ? (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-cream/50">Delivery</dt>
+                  <dd className="font-semibold">
+                    {placedOrder.deliveryFee
+                      ? formatQarCents(placedOrder.deliveryFee)
+                      : "Free"}
+                  </dd>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-4 pt-1.5 text-base">
+                <dt className="font-bold text-cream">Pay in cash</dt>
+                <dd className="display text-2xl text-pink">{formatQarCents(placedTotal)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-cream/50">When</dt>
+                <dd className="font-semibold">
+                  {placedDay}, {placedOrder.window}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+            Please keep {formatQarCents(placedTotal)} ready in cash for the{" "}
+            {placedOrder.fulfillment === "delivery" ? "driver on delivery" : "team at pickup"}. We&apos;ll
+            confirm your order shortly.
+          </p>
+          <button type="button" onClick={onClose} className="btn btn-dark mt-6 w-full">
+            Done
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -374,7 +496,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                           <button
                             key={option.key}
                             type="button"
-                            onClick={() => setFulfillmentDate(option.key)}
+                            onClick={() => setSelectedDate(option.key)}
                             aria-pressed={active}
                             className={`rounded-full px-4 py-2 text-sm font-bold transition-all duration-150 ${
                               active
@@ -517,7 +639,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                           {rewardItem ? `${size} + 1 treats` : `${size} treats`}
                         </p>
                       </div>
-                      <p className="display text-4xl text-pink">{formatBoxPrice(price)}</p>
+                      <p className="display text-4xl text-pink">{formatQarCents(total)}</p>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-2">
@@ -548,6 +670,22 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     <div className="my-4 h-px bg-cream/10" />
 
                     <dl className="space-y-1.5 text-sm">
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-cream/50">Box</dt>
+                        <dd className="font-semibold">{formatBoxPrice(price)}</dd>
+                      </div>
+                      {fulfillment === "delivery" ? (
+                        <div className="flex justify-between gap-4">
+                          <dt className="text-cream/50">Delivery</dt>
+                          <dd className="font-semibold">
+                            {deliveryFee ? formatQarCents(deliveryFee) : "Free"}
+                          </dd>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-cream/50">Total</dt>
+                        <dd className="font-bold">{formatQarCents(total)}</dd>
+                      </div>
                       <div className="flex justify-between gap-4">
                         <dt className="text-cream/50">Handover</dt>
                         <dd className="text-right font-semibold">
@@ -665,9 +803,51 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     </div>
                   ) : null}
 
-                  <p className="text-xs leading-relaxed text-ink-soft">
-                    Pay securely with MyFatoorah - card, Apple Pay or Google Pay.
-                  </p>
+                  <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5">
+                    <p className="micro text-ink/45">Payment method</p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          { id: "online", title: "Online", sub: "Card, Apple Pay, Google Pay" },
+                          { id: "cash", title: "Cash", sub: "Pay on pickup / delivery" },
+                        ] as const
+                      ).map((option) => {
+                        const active = paymentMethod === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setPaymentMethod(option.id);
+                              setError(null);
+                            }}
+                            className={`rounded-[18px] border-[1.5px] p-3 text-left transition-all duration-150 ${
+                              active
+                                ? "border-ink bg-ink text-cream"
+                                : "border-line bg-cream text-ink hover:border-ink/30"
+                            }`}
+                          >
+                            <span className="block text-sm font-bold">{option.title}</span>
+                            <span
+                              className={`mt-0.5 block text-[11px] leading-snug ${
+                                active ? "text-cream/60" : "text-ink-soft"
+                              }`}
+                            >
+                              {option.sub}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2.5 text-xs leading-relaxed text-ink-soft">
+                      {paymentMethod === "cash"
+                        ? `Pay ${formatQarCents(total)} in cash when you ${
+                            fulfillment === "delivery" ? "receive your delivery" : "pick up your box"
+                          }.`
+                        : "Pay securely with MyFatoorah - card, Apple Pay or Google Pay."}
+                    </p>
+                  </div>
                   {!takingOrders ? (
                     <p className="mt-3 rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink">
                       The kitchen has paused new orders for a moment. Your box is safe  -  try
@@ -717,8 +897,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     : step === 2
                       ? "Review box >"
                       : paying
-                        ? "Redirecting to payment..."
-                        : "Pay & place order >"}
+                        ? paymentMethod === "cash"
+                          ? "Placing order..."
+                          : "Redirecting to payment..."
+                        : paymentMethod === "cash"
+                          ? `Place order · pay ${formatQarCents(total)} cash >`
+                          : `Pay ${formatQarCents(total)} & place order >`}
                 </button>
               </div>
             </form>

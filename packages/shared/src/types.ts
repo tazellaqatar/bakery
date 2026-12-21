@@ -209,6 +209,9 @@ export type BoardStatus = KitchenStatus | "cancelled";
 
 export type PaymentStatus = "unpaid" | "pending" | "paid" | "failed";
 
+/** How the customer pays for a box: online via MyFatoorah, or cash on handover. */
+export type PaymentMethod = "online" | "cash";
+
 export interface BoxOrder {
   id: string;
   /** Customer-facing code, e.g. PC-1488. */
@@ -228,7 +231,10 @@ export interface BoxOrder {
   deliveryLat?: number;
   deliveryLng?: number;
   size: BoxSize;
+  /** Box price in cents (delivery fee is stored separately). */
   price: number;
+  /** Delivery fee in cents; 0 for pickup and older orders. */
+  deliveryFee?: number;
   /** Items in the box. Old orders may contain retired flavor ids. */
   slots: Array<BoxItem | AnyFlavorId>;
   /** Includes a free extra treat redeemed with 100 Cult Card points (one extra slot). */
@@ -237,8 +243,12 @@ export interface BoxOrder {
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";
   paymentStatus?: PaymentStatus;
+  /** Chosen payment method; older orders default to online. */
+  paymentMethod?: PaymentMethod;
   paymentId?: string;
   paymentUrl?: string;
+  /** Driver assigned to deliver a cash order. */
+  driver?: string;
   /** Local day the order is for, YYYY-MM-DD in Asia/Qatar. */
   fulfillmentDate?: string;
   /** Shipday delivery id once pushed to Shipday. */
@@ -251,6 +261,10 @@ export interface BoxOrder {
 
 export interface StoreSettings {
   takingOrders: boolean;
+  /** Flat delivery price in cents, set by the kitchen. */
+  deliveryFeeCents: number;
+  /** Doha day offsets (0 = today, 1 = tomorrow, ...) customers may order for. */
+  activeOrderDays: number[];
   /** Only returned to signed-in kitchen sessions. */
   kitchenPasscode?: string;
   shopName: string;

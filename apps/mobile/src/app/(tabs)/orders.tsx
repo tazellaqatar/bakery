@@ -5,7 +5,8 @@ import { Image } from "expo-image";
 import {
   KITCHEN_META,
   KITCHEN_STATUSES,
-  formatBoxPrice,  puddingByIdFrom,
+  formatQarCents,
+  orderTotalCents,  puddingByIdFrom,
   normalizeBoxSlots,
 
   type BoardStatus,
@@ -66,7 +67,8 @@ function OrderCard({ order }: { order: BoxOrder }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.code}>{order.code}</Text>
           <Text style={styles.cardTitle}>
-            {order.size}-box - {formatBoxPrice(order.price)}
+            {order.size}-box -{" "}
+            {formatQarCents(orderTotalCents(order.price, order.deliveryFee ?? 0))}
           </Text>
         </View>
         <View style={[styles.badge, { backgroundColor: badge.bg }]}>
@@ -78,7 +80,8 @@ function OrderCard({ order }: { order: BoxOrder }) {
 
       <Text style={styles.cardMeta}>
         {order.fulfillment === "delivery" ? "Delivery" : "Pick up"}
-        {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window}
+        {order.suburb ? ` - ${order.suburb}` : ""} - {order.day}, {order.window} -{" "}
+        {order.paymentMethod === "cash" ? "Cash" : "Online"}
       </Text>
       {order.reward ? (
         <Text style={styles.rewardTag}>Includes a free extra reward treat</Text>

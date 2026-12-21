@@ -95,6 +95,7 @@ export async function PATCH(request: Request) {
         paymentStatus?: string;
         paymentId?: string | null;
         note?: string;
+        driver?: string | null;
       }
     | null;
   const id = typeof body?.id === "string" ? body.id.trim() : "";
@@ -129,6 +130,12 @@ export async function PATCH(request: Request) {
   }
   if (body?.note !== undefined) {
     patch.note = String(body.note).trim().slice(0, 500) || null;
+  }
+  if (body?.driver !== undefined) {
+    patch.driver =
+      typeof body.driver === "string" && body.driver.trim()
+        ? body.driver.trim().slice(0, 80)
+        : null;
   }
 
   const { error } = await supabase.from("orders").update(patch).eq("id", id);

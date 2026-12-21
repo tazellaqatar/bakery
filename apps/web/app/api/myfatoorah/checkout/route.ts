@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { boxPriceFrom, normalizeMenu } from "@bakery/shared";
+import {
+  boxPriceFrom,
+  isActiveOrderDay,
+  normalizeDeliveryFeeCents,
+  normalizeMenu,
+  orderTotalCents,
+} from "@bakery/shared";
 import { readMenuData } from "@/lib/menu-server";
 import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
 
@@ -17,6 +23,8 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as {
       boxSize?: number;
+      fulfillment?: string;
+      fulfillmentDate?: string;
       customerName?: string;
       customerPhone?: string;
       customerEmail?: string;
@@ -47,9 +55,26 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const boxCents = boxPriceFrom(normalizeMenu(menu).boxes, boxSize as 4 | 6 | 12);
-    // Box prices are stored in cents; MyFatoorah charges whole QAR.
-    const amount = Math.round(boxCents) / 100;
+    const fulfillment = body.fulfillment === "delivery" ? "delivery" : body.fulfillment === "pickup" ? "pickup" : null;
+    if (!fulfillment) {
+      return NextResponse.json(
+        { ok: false, error: "Choose pickup or delivery before paying." },
+        { status: 400 }
+      );
+    }
+    const fulfillmentDate = (body.fulfillmentDate || "").trim();
+    if (!isActiveOrderDay(fulfillmentDate, menu.activeOrderDays)) {
+      return NextResponse.json(
+        { ok: false, error: "We're not taking orders for that day. Pick another day." },
+        { status: 400 }
+      );
+    }
+    const normalized = normalizeMenu(menu);
+    const boxCents = boxPriceFrom(normalized.boxes, boxSize as 4 | 6 | 12);
+    const deliveryFeeCents =
+      fulfillment === "delivery" ? normalizeDeliveryFeeCents(normalized.deliveryFeeCents) : 0;
+    // Box prices are stored in cents; MyFatoorah charges QAR.
+    const amount = Math.round(orderTotalCents(boxCents, deliveryFeeCents)) / 100;
     if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json({ ok: false, error: "That box has no price set yet." }, { status: 400 });
     }
@@ -116,6 +141,7 @@ export async function POST(request: Request) {
       paymentUrl: data.Data.InvoiceURL,
       reference: data.Data.CustomerReference || reference,
       amount,
+      deliveryFee: deliveryFeeCents / 100,
       currencyIso,
     });
   } catch (error) {
