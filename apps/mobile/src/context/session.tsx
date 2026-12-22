@@ -15,11 +15,11 @@ import { pullCustomer, syncAddress, syncAvatar, syncPoints } from "@/lib/sync";
 export type AuthMode = "signin" | "signup";
 
 export interface VerifyCodeInput {
-  email: string;
-  token: string;
+  phone: string;
+  code: string;
   mode: AuthMode;
   name?: string;
-  phone?: string;
+  email?: string;
 }
 
 interface AuthResponse {
@@ -65,8 +65,8 @@ async function postAuth(path: string, body: unknown): Promise<AuthResponse> {
 interface SessionContextValue {
   ready: boolean;
   customer: Customer | null;
-  /** Emails a 6-digit code. Resolves to an error message, or null when sent. */
-  requestCode: (email: string, mode: AuthMode, phone?: string) => Promise<string | null>;
+  /** Creates a WhatsApp code. Resolves to an error message, or null when made. */
+  requestCode: (phone: string, mode: AuthMode, name?: string) => Promise<string | null>;
   /** Checks the code, then signs in or creates the profile. */
   verifyCode: (input: VerifyCodeInput) => Promise<string | null>;
   signOut: () => void;
@@ -117,13 +117,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer })).catch(() => {});
   }, [customer, ready]);
 
-  const requestCode = useCallback(async (email: string, mode: AuthMode, phone?: string) => {
-    const data = await postAuth("/api/auth/otp", { email, mode, phone });
-    return data.ok ? null : data.error ?? "Could not send the code.";
+  const requestCode = useCallback(async (phone: string, mode: AuthMode, name?: string) => {
+    const data = await postAuth("/api/auth/phone-otp", { phone, mode, name });
+    return data.ok ? null : data.error ?? "Could not create the code.";
   }, []);
 
   const verifyCode = useCallback(async (input: VerifyCodeInput) => {
-    const data = await postAuth("/api/auth/verify", input);
+    const data = await postAuth("/api/auth/phone-verify", input);
     if (!data.ok || !data.customer) {
       return data.error ?? "Could not verify that code.";
     }

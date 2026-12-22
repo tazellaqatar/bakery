@@ -1,0 +1,144 @@
+import { NextResponse } from "next/server";
+import { normalizeQatarPhone } from "@bakery/shared";
+import { toCustomer, type CustomerWithAddresses } from "@/lib/customer-profile";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+const MAX_ATTEMPTS = 5;
+
+/**
+ * Public: checks the WhatsApp code the kitchen sent, then signs the customer
+ * in or creates the profile. Codes are single use and expire after 5 minutes.
+ */
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as
+    | { phone?: string; code?: string; mode?: string; name?: string; email?: string }
+    | null;
+  const phone = normalizeQatarPhone(body?.phone || "");
+  if (!phone) {
+    return NextResponse.json(
+      { ok: false, error: "Enter a Qatar mobile number like +974 5555 1234." },
+      { status: 400 }
+    );
+  }
+  const code = (body?.code || "").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(code)) {
+    return NextResponse.json(
+      { ok: false, error: "Enter the 6-digit code from WhatsApp." },
+      { status: 400 }
+    );
+  }
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
+  }
+
+  const { data: otp } = await supabase
+    .from("phone_otps")
+    .select("*")
+    .eq("phone", phone)
+    .is("consumed_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!otp) {
+    return NextResponse.json(
+      { ok: false, error: "That code expired. Ask for a new one." },
+      { status: 400 }
+    );
+  }
+  if (otp.attempts >= MAX_ATTEMPTS) {
+    return NextResponse.json(
+      { ok: false, error: "Too many wrong tries. Ask for a new code." },
+      { status: 429 }
+    );
+  }
+  await supabase
+    .from("phone_otps")
+    .update({ attempts: otp.attempts + 1 })
+    .eq("id", otp.id);
+  if (otp.code !== code) {
+    return NextResponse.json(
+      { ok: false, error: "That code is wrong. Check the WhatsApp message." },
+      { status: 400 }
+    );
+  }
+
+  const consume = () =>
+    supabase
+      .from("phone_otps")
+      .update({ consumed_at: new Date().toISOString() })
+      .eq("id", otp.id);
+
+  const mode = otp.mode === "signin" ? "signin" : "signup";
+  const { data: existing } = await supabase
+    .from("customers")
+    .select("*, customer_addresses(*)")
+    .eq("phone", phone)
+    .maybeSingle();
+  if (existing) {
+    await consume();
+    return NextResponse.json({
+      ok: true,
+      customer: toCustomer(existing as CustomerWithAddresses),
+    });
+  }
+  if (mode === "signin") {
+    return NextResponse.json(
+      { ok: false, error: "No profile found for that number." },
+      { status: 404 }
+    );
+  }
+
+  // The code stays usable until the profile actually exists, so a typo in
+  // the email can be fixed without asking for a new code.
+  const name = (body?.name || otp.name || "").trim();
+  if (!name) {
+    return NextResponse.json({ ok: false, error: "Enter your name." }, { status: 400 });
+  }
+  const email = (body?.email || otp.email || "").trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(email)) {
+    return NextResponse.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
+  }
+  const { data: emailOwner } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("email", email)
+    .maybeSingle();
+  if (emailOwner) {
+    return NextResponse.json(
+      { ok: false, error: "An account with this email already exists. Sign in instead." },
+      { status: 409 }
+    );
+  }
+
+  const { data: created, error: insertError } = await supabase
+    .from("customers")
+    .insert({ name, email, phone, points: 0 })
+    .select("*, customer_addresses(*)")
+    .single();
+  if (insertError || !created) {
+    if (insertError?.code === "23505") {
+      const phoneConflict = /phone/i.test(insertError.message);
+      return NextResponse.json(
+        {
+          ok: false,
+          error: phoneConflict
+            ? "That phone number is already linked to another account."
+            : "An account with this email already exists. Sign in instead.",
+        },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { ok: false, error: insertError?.message ?? "Could not create your profile." },
+      { status: 500 }
+    );
+  }
+  await consume();
+  return NextResponse.json({
+    ok: true,
+    customer: toCustomer(created as CustomerWithAddresses),
+  });
+}

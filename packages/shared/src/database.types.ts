@@ -398,6 +398,46 @@ export type Database = {
         }
         Relationships: []
       }
+      phone_otps: {
+        Row: {
+          attempts: number
+          code: string
+          consumed_at: string | null
+          created_at: string
+          email: string | null
+          expires_at: string
+          id: string
+          mode: string
+          name: string | null
+          phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code: string
+          consumed_at?: string | null
+          created_at?: string
+          email?: string | null
+          expires_at: string
+          id?: string
+          mode?: string
+          name?: string | null
+          phone: string
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          consumed_at?: string | null
+          created_at?: string
+          email?: string | null
+          expires_at?: string
+          id?: string
+          mode?: string
+          name?: string | null
+          phone?: string
+        }
+        Relationships: []
+      }
       store_settings: {
         Row: {
           active_order_days: number[]

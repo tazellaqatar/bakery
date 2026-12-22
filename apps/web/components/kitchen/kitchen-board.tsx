@@ -52,6 +52,7 @@ import { AccountingView } from "@/components/kitchen/accounting-view";
 import { CustomersView } from "@/components/kitchen/customers-view";
 import { MenuEditor } from "@/components/kitchen/menu-editor";
 import { SettingsView } from "@/components/kitchen/settings-view";
+import { VerificationView } from "@/components/kitchen/verification-view";
 import {
   KitchenSessionContext,
   useKitchenSession,
@@ -67,7 +68,7 @@ import type {
 
 /* --------------------------------- Types -------------------------------- */
 
-type View = "orders" | "bake" | "menu" | "customers" | "accounting" | "settings";
+type View = "orders" | "bake" | "menu" | "customers" | "accounting" | "verifications" | "settings";
 type AuthState = "checking" | "signed-out" | "signed-in";
 type DayFilter = "today" | "tomorrow" | "later" | "past" | "all";
 type StatusFilter = "all" | BoardStatus;
@@ -2517,6 +2518,7 @@ export function KitchenBoard() {
     { id: "menu", label: "Menu & prices" },
     { id: "customers", label: "Customers" },
     { id: "accounting", label: "Accounting" },
+    { id: "verifications", label: "WhatsApp codes" },
     { id: "settings", label: "Settings" },
   ];
 
@@ -2696,6 +2698,8 @@ export function KitchenBoard() {
               onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
             />
           ) : null}
+
+          {view === "verifications" ? <VerificationView clock={clock} /> : null}
 
           {view === "settings" ? (
             <SettingsView

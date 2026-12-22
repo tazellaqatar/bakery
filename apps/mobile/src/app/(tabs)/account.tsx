@@ -111,14 +111,14 @@ export default function AccountScreen() {
   const { ready, customer, requestCode, verifyCode, signOut, addAddress } = useSession();
   const { myOrders } = useOrders();
 
-  const [email, setEmail] = useState("");
+  const [signinPhone, setSigninPhone] = useState("");
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [pending, setPending] = useState<{
-    email: string;
+    phone: string;
     mode: "signin" | "signup";
     name?: string;
-    phone?: string;
+    email?: string;
   } | null>(null);
   const [otp, setOtp] = useState("");
 
@@ -161,12 +161,12 @@ export default function AccountScreen() {
     setSending(true);
     try {
       const normalized = suEmail.trim().toLowerCase();
-      const err = await requestCode(normalized, "signup", phone);
+      const err = await requestCode(phone, "signup", suName.trim());
       if (err) {
         setFormError(err);
         return;
       }
-      setPending({ email: normalized, mode: "signup", name: suName.trim(), phone });
+      setPending({ phone, mode: "signup", name: suName.trim(), email: normalized });
       setOtp("");
     } finally {
       setSending(false);
@@ -175,19 +175,19 @@ export default function AccountScreen() {
 
   const handleSignIn = async () => {
     setFormError(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFormError("Enter a valid email address.");
+    const phone = normalizeQatarPhone(signinPhone);
+    if (!phone) {
+      setFormError("Enter a Qatar mobile number like +974 5555 1234.");
       return;
     }
     setSending(true);
     try {
-      const normalized = email.trim().toLowerCase();
-      const err = await requestCode(normalized, "signin");
+      const err = await requestCode(phone, "signin");
       if (err) {
         setFormError(err);
         return;
       }
-      setPending({ email: normalized, mode: "signin" });
+      setPending({ phone, mode: "signin" });
       setOtp("");
     } finally {
       setSending(false);
@@ -199,7 +199,7 @@ export default function AccountScreen() {
     setFormError(null);
     setSending(true);
     try {
-      const err = await requestCode(pending.email, pending.mode, pending.phone);
+      const err = await requestCode(pending.phone, pending.mode, pending.name);
       if (err) setFormError(err);
     } finally {
       setSending(false);
@@ -212,11 +212,11 @@ export default function AccountScreen() {
     setVerifying(true);
     try {
       const err = await verifyCode({
-        email: pending.email,
-        token: otp,
+        phone: pending.phone,
+        code: otp,
         mode: pending.mode,
         name: pending.name,
-        phone: pending.phone,
+        email: pending.email,
       });
       if (err) {
         setFormError(err);
@@ -280,11 +280,11 @@ export default function AccountScreen() {
             <View style={styles.signInCard}>
               {pending ? (
                 <>
-                  <Text style={styles.signInTitle}>Check your email.</Text>
+                  <Text style={styles.signInTitle}>Check WhatsApp.</Text>
                   <Text style={styles.signInBody}>
-                    We sent a 6-digit code to{" "}
-                    <Text style={{ fontFamily: Fonts.sansBold }}>{pending.email}</Text>. It may take
-                    a minute to arrive.
+                    Your code is on its way to{" "}
+                    <Text style={{ fontFamily: Fonts.sansBold }}>{pending.phone}</Text>. It can take
+                    a minute - ask the bakery if it doesn&apos;t arrive.
                   </Text>
                   <Text style={styles.fieldLabel}>6-digit code</Text>
                   <TextInput
@@ -315,7 +315,7 @@ export default function AccountScreen() {
                         setFormError(null);
                       }}
                     >
-                      <Text style={styles.linkText}>Use a different email</Text>
+                      <Text style={styles.linkText}>Use a different number</Text>
                     </Pressable>
                   </View>
                 </>
@@ -334,7 +334,8 @@ export default function AccountScreen() {
                     <>
                       <Text style={styles.signInTitle}>Create your profile.</Text>
                       <Text style={styles.signInBody}>
-                        We&apos;ll email you a code to confirm it&apos;s you. You can add an address after.
+                        We&apos;ll send a code to your WhatsApp number to confirm it&apos;s you. You
+                        can add an address after.
                       </Text>
                       <Text style={styles.fieldLabel}>Name</Text>
                       <TextInput value={suName} onChangeText={setSuName} placeholder="Your name" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="words" />
@@ -345,7 +346,7 @@ export default function AccountScreen() {
 
                       {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
                       <PillButton
-                        label={sending ? "Sending code..." : "Create account"}
+                        label={sending ? "Creating code..." : "Create account"}
                         disabled={sending || !suName.trim() || !suEmail.trim() || !suPhone.trim()}
                         onPress={() => void handleSignUp()}
                         style={{ marginTop: 14 }}
@@ -354,13 +355,13 @@ export default function AccountScreen() {
                   ) : (
                     <>
                       <Text style={styles.signInTitle}>Welcome back.</Text>
-                      <Text style={styles.signInBody}>We&apos;ll email you a code to sign in.</Text>
-                      <Text style={styles.fieldLabel}>Email</Text>
-                      <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={Colors.inkFaint} style={styles.input} autoCapitalize="none" keyboardType="email-address" />
+                      <Text style={styles.signInBody}>We&apos;ll send a code to your WhatsApp number.</Text>
+                      <Text style={styles.fieldLabel}>Phone</Text>
+                      <TextInput value={signinPhone} onChangeText={setSigninPhone} placeholder="+974 5555 1234" placeholderTextColor={Colors.inkFaint} style={styles.input} keyboardType="phone-pad" />
                       {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
                       <PillButton
-                        label={sending ? "Sending code..." : "Sign in"}
-                        disabled={sending || !email.trim()}
+                        label={sending ? "Creating code..." : "Sign in"}
+                        disabled={sending || !signinPhone.trim()}
                         onPress={() => void handleSignIn()}
                         style={{ marginTop: 14 }}
                       />
@@ -376,7 +377,8 @@ export default function AccountScreen() {
                     </>
                   )}
                   <Text style={styles.finePrint}>
-                    Your profile is linked to your email, so it follows you between devices.
+                    Your profile is linked to your phone and email, so it follows you between
+                    devices.
                   </Text>
                 </>
               )}
