@@ -1,7 +1,7 @@
 /**
  * Gotta Love Dough WhatsApp OTP worker.
  *
- * Runs on the shop computer: connects to WhatsApp Web once (scan the QR),
+ * Runs on the shop computer: connects to WhatsApp once (pairing code or QR),
  * then sends every pending sign-up / sign-in code from Supabase.
  *
  * Start it with start-worker.cmd (or `node index.cjs`).
@@ -49,6 +49,10 @@ const supabase = createClient(supabaseUrl, serviceKey, {
 
 const chrome = CHROME_CANDIDATES.find((candidate) => fs.existsSync(candidate));
 
+/** The bakery phone number for the pairing code (set once it is known). */
+let pairingPhone = "";
+let pairingRequested = false;
+
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: path.join(__dirname, ".wwebjs_auth") }),
   puppeteer: {
@@ -59,6 +63,20 @@ const client = new Client({
 });
 
 client.on("qr", async (qr) => {
+  // A pairing code is far easier to type than racing a rotating QR.
+  if (pairingPhone && !pairingRequested) {
+    pairingRequested = true;
+    try {
+      const code = await client.requestPairingCode(pairingPhone);
+      console.log(
+        `[pairing] On the phone: WhatsApp > Linked devices > Link with phone number, then enter ${code}`
+      );
+      return;
+    } catch (err) {
+      pairingRequested = false;
+      console.log("[pairing]", err && err.message ? err.message : err);
+    }
+  }
   await qrcode.toFile(QR_FILE, qr, { width: 420, margin: 2 });
   console.log(`[qr] Scan ${QR_FILE} with the bakery phone (WhatsApp > Linked devices).`);
 });
@@ -124,5 +142,16 @@ async function poll() {
   }
 }
 
-client.initialize();
-setInterval(() => void poll(), POLL_MS);
+async function main() {
+  const { data } = await supabase
+    .from("store_settings")
+    .select("shop_phone")
+    .eq("id", 1)
+    .maybeSingle();
+  pairingPhone = (env.PAIRING_PHONE || data?.shop_phone || "").replace(/\D/g, "");
+  if (pairingPhone) console.log(`[pairing] Using +${pairingPhone} for the pairing code.`);
+  client.initialize();
+  setInterval(() => void poll(), POLL_MS);
+}
+
+void main();
