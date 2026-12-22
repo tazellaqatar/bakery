@@ -123,6 +123,19 @@ const STATUS_TONE: Record<BoardStatus, string> = {
   cancelled: "bg-ink/5 text-ink/45",
 };
 
+/**
+ * What the kitchen sees for one order: a delivery reads "Out for delivery"
+ * after hand-over and "Delivered" once Shipday confirms it - the same words
+ * the customer app uses. Pickups read "Picked up".
+ */
+function orderStatusLabel(
+  order: Pick<BoxOrder, "status" | "fulfillment" | "shipdayStatus">
+): string {
+  if (order.status !== "handed_over") return STATUS_LABEL[order.status];
+  if (order.fulfillment === "pickup") return "Picked up";
+  return isShipdayDelivered(order.shipdayStatus) ? "Delivered" : "Out for delivery";
+}
+
 const NEXT_ACTION: Record<KitchenStatus, NextAction | null> = {
   new: { label: "Start baking", next: "baking", className: "btn-dark" },
   baking: { label: "Mark ready", next: "ready", className: "btn-dark" },
@@ -322,7 +335,7 @@ function ticketHtml(
 <body>
   <p class="brand">Gotta love dough · Kitchen ticket</p>
   <p class="code">${escapeHtml(order.code)}</p>
-  <p class="meta">${escapeHtml(STATUS_LABEL[order.status])} · ${escapeHtml(payment)} · ordered ${escapeHtml(qatarTimeLabel(order.createdAt))}</p>
+  <p class="meta">${escapeHtml(orderStatusLabel(order))} · ${escapeHtml(payment)} · ordered ${escapeHtml(qatarTimeLabel(order.createdAt))}</p>
   <hr />
   <h2>Customer</h2>
   <p class="big">${escapeHtml(order.name)}</p>
@@ -434,7 +447,7 @@ function exportOrdersCsv(orders: BoxOrder[], menu: MenuData, now: Date): void {
   const rows = orders.map((order) => [
     order.code,
     qatarTimeLabel(order.createdAt),
-    STATUS_LABEL[order.status],
+    orderStatusLabel(order),
     order.paymentStatus ?? "unpaid",
     order.paymentMethod === "cash" ? "Cash" : "Online",
     order.fulfillment === "delivery" ? "Delivery" : "Pickup",
@@ -645,11 +658,6 @@ function OrderCard({
             >
               {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}
             </span>
-            {order.fulfillment === "delivery" && isShipdayDelivered(order.shipdayStatus) ? (
-              <span className="rounded-full bg-leaf-soft px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap text-leaf">
-                Delivered
-              </span>
-            ) : null}
             {order.origin === "simulated" ? (
               <span className="rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold text-ink/45">
                 Demo
@@ -712,7 +720,7 @@ function OrderCard({
                 STATUS_TONE[order.status]
               )}
             >
-              {STATUS_LABEL[order.status]}
+              {orderStatusLabel(order)}
             </span>
           )}
           <button
@@ -827,7 +835,7 @@ function OrderDrawer({
                   STATUS_TONE[order.status]
                 )}
               >
-                {STATUS_LABEL[order.status]}
+                {orderStatusLabel(order)}
               </span>
               <span
                 className={cx(
@@ -902,7 +910,7 @@ function OrderDrawer({
                           index <= currentIndex ? "text-ink" : "text-ink/40"
                         )}
                       >
-                        {STEP_LABELS[step]}
+                        {step === "handed_over" ? orderStatusLabel(order) : STEP_LABELS[step]}
                       </span>
                     </li>
                   );
@@ -1359,7 +1367,7 @@ function OrdersView({
       order.driver ?? "",
       order.paymentMethod === "cash" ? "cash" : "online",
       PAYMENT_STYLE[order.paymentStatus ?? "unpaid"].label,
-      STATUS_LABEL[order.status],
+      orderStatusLabel(order),
       dayHeading(orderDayKey(order), clock),
       ...aggregateItems(order, menu).map((item) => item.label),
     ]
@@ -2247,7 +2255,10 @@ export function KitchenBoard() {
           new: `Order ${code} reopened as new.`,
           baking: `${code} is baking - into the oven!`,
           ready: `${code} is boxed and ready.`,
-          handed_over: `${code} handed over. Done!`,
+          handed_over:
+            response.order.fulfillment === "delivery"
+              ? `${code} is out for delivery.`
+              : `${code} picked up. Done!`,
           cancelled: `Order ${code} cancelled.`,
         };
         notify(messages[status]);
