@@ -163,9 +163,9 @@ function OrderCard({ order }: { order: BoxOrder }) {
 
 export default function OrdersScreen() {
   const router = useRouter();
-  const { orders, myOrders, unsynced, refresh } = useOrders();
+  const { myOrders, unsynced, refresh } = useOrders();
   const [pulling, setPulling] = useState(false);
-  const openCount = orders.filter(
+  const openCount = myOrders.filter(
     (order) => order.status !== "handed_over" && order.status !== "cancelled"
   ).length;
 

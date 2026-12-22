@@ -409,6 +409,7 @@ export default function BoxCheckoutScreen() {
       reward: rewardItem ? true : undefined,
       status: "new",
       origin: "customer",
+      customerEmail: customer.email,
       paymentMethod,
       paymentStatus: paymentMethod === "cash" ? "unpaid" : "pending",
     };

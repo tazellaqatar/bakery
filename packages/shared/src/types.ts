@@ -242,6 +242,8 @@ export interface BoxOrder {
   status: BoardStatus;
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";
+  /** Account email that placed the order, so history stays per account. */
+  customerEmail?: string;
   paymentStatus?: PaymentStatus;
   /** Chosen payment method; older orders default to online. */
   paymentMethod?: PaymentMethod;

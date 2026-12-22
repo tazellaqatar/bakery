@@ -17,6 +17,7 @@ import {
   type PaymentStatus,
 } from "@bakery/shared";
 import { pullOrderStatuses, syncOrder } from "@/lib/sync";
+import { useSession } from "@/context/session";
 
 const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
 const SYNCED_STORAGE_KEY = "gotta-love-dough/mobile-synced";
@@ -54,6 +55,7 @@ interface OrdersContextValue {
 const OrdersContext = createContext<OrdersContextValue | null>(null);
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
+  const { customer } = useSession();
   const [orders, setOrders] = useState<BoxOrder[]>(() => seedKitchenOrders());
   const [ready, setReady] = useState(false);
   const [unsynced, setUnsynced] = useState<string[]>([]);
@@ -220,9 +222,11 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OrdersContextValue>(() => {
     const myOrders = orders
       .filter((order) => order.origin === "customer")
+      // History belongs to the signed-in account, not the phone.
+      .filter((order) => (customer ? order.customerEmail === customer.email : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { ready, orders, myOrders, unsynced, placeOrder, refresh };
-  }, [ready, orders, unsynced, placeOrder, refresh]);
+  }, [ready, orders, unsynced, placeOrder, refresh, customer]);
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }
