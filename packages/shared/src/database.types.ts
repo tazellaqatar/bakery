@@ -410,6 +410,8 @@ export type Database = {
           mode: string
           name: string | null
           phone: string
+          send_error: string | null
+          sent_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -423,6 +425,8 @@ export type Database = {
           mode?: string
           name?: string | null
           phone: string
+          send_error?: string | null
+          sent_at?: string | null
         }
         Update: {
           attempts?: number
@@ -435,6 +439,8 @@ export type Database = {
           mode?: string
           name?: string | null
           phone?: string
+          send_error?: string | null
+          sent_at?: string | null
         }
         Relationships: []
       }

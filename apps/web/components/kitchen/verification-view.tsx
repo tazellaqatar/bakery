@@ -15,6 +15,8 @@ interface PendingCode {
   attempts: number;
   created_at: string;
   expires_at: string;
+  sent_at: string | null;
+  send_error: string | null;
 }
 
 const POLL_MS = 15_000;
@@ -70,6 +72,14 @@ export function VerificationView({ clock }: { clock: Date }) {
     }
   };
 
+  /** Stops the WhatsApp worker from sending the same code twice. */
+  const markSent = (id: string) => {
+    void kitchenFetch("/api/admin/phone-otps", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }).catch(() => {});
+  };
+
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -112,6 +122,11 @@ export function VerificationView({ clock }: { clock: Date }) {
                     <span className="rounded-full bg-ink px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.08em] text-cream">
                       {entry.mode === "signin" ? "Sign in" : "New account"}
                     </span>
+                    {entry.sent_at ? (
+                      <span className="rounded-full bg-leaf-soft px-2.5 py-1 text-[10px] font-extrabold text-leaf">
+                        Sent
+                      </span>
+                    ) : null}
                     {entry.attempts > 0 ? (
                       <span className="rounded-full bg-butter px-2.5 py-1 text-[10px] font-extrabold text-ink">
                         {entry.attempts} wrong {entry.attempts === 1 ? "try" : "tries"}
@@ -123,6 +138,11 @@ export function VerificationView({ clock }: { clock: Date }) {
                     {entry.name || "No name yet"}
                     {entry.email ? ` · ${entry.email}` : ""}
                   </p>
+                  {entry.send_error ? (
+                    <p className="mt-1 text-[11px] font-semibold text-raspberry-ink">
+                      WhatsApp send failed: {entry.send_error}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="text-right">
                   <p className="font-mono text-3xl font-extrabold tracking-[0.12em] text-ink">
@@ -138,6 +158,7 @@ export function VerificationView({ clock }: { clock: Date }) {
                   href={whatsappLink(entry)}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() => markSent(entry.id)}
                   className="btn btn-green btn-sm"
                 >
                   Send on WhatsApp

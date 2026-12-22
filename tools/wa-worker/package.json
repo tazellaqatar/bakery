@@ -1,0 +1,12 @@
+{
+  "name": "gld-wa-worker",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "description": "Sends pending Gotta Love Dough WhatsApp OTP codes from this computer.",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.34.8"
+  }
+}
