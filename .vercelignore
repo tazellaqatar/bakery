@@ -1,0 +1,4 @@
+tools/wa-worker/.wwebjs_auth
+tools/wa-worker/.wwebjs_cache
+tools/wa-worker/node_modules
+tools/wa-worker/qr.png
