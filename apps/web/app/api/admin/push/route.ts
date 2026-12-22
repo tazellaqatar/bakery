@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { sendExpoPush } from "@/lib/push";
+import { listPushTokens, sendExpoPush } from "@/lib/push";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** Kitchen-only: how many devices can receive a push. */
@@ -11,15 +11,14 @@ export async function GET() {
   if (!supabase) {
     return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
   }
-  const { data, error } = await supabase.from("push_tokens").select("email");
-  if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  const rows = await listPushTokens(supabase).catch(() => null);
+  if (!rows) {
+    return NextResponse.json({ ok: false, error: "Could not load devices." }, { status: 500 });
   }
-  const rows = data ?? [];
   return NextResponse.json({
     ok: true,
     devices: rows.length,
-    customers: new Set(rows.map((row) => row.email)).size,
+    customers: new Set(rows.map((row) => row.email || row.customer_id || "")).size,
   });
 }
 
@@ -43,12 +42,28 @@ export async function POST(request: Request) {
     );
   }
   const email = (body?.email || "").trim().toLowerCase();
-  const query = supabase.from("push_tokens").select("token");
-  const { data, error } = email ? await query.eq("email", email) : await query;
-  if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  // A device may be linked by customer id, email, or only one of them, so
+  // resolve the account and match on both.
+  let customerId: string | null = null;
+  if (email) {
+    const { data: profile, error } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+    if (error) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    customerId = profile?.id ?? null;
   }
-  const tokens = (data ?? []).map((row) => row.token);
+  const rows = await listPushTokens(
+    supabase,
+    email ? { customerId, email } : undefined
+  ).catch(() => null);
+  if (!rows) {
+    return NextResponse.json({ ok: false, error: "Could not load devices." }, { status: 500 });
+  }
+  const tokens = Array.from(new Set(rows.map((row) => row.token).filter(Boolean)));
   if (!tokens.length) {
     return NextResponse.json(
       { ok: false, error: "No devices registered yet - open the app and sign in first." },

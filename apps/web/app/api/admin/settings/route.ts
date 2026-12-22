@@ -41,10 +41,20 @@ export async function PUT(request: Request) {
       );
     }
   }
-  if (body.shopLat !== undefined && (!Number.isFinite(Number(body.shopLat)) || Math.abs(Number(body.shopLat)) > 90)) {
+  if (
+    body.shopLat !== undefined &&
+    (String(body.shopLat).trim() === "" ||
+      !Number.isFinite(Number(body.shopLat)) ||
+      Math.abs(Number(body.shopLat)) > 90)
+  ) {
     return NextResponse.json({ ok: false, error: "Pickup latitude is invalid." }, { status: 400 });
   }
-  if (body.shopLng !== undefined && (!Number.isFinite(Number(body.shopLng)) || Math.abs(Number(body.shopLng)) > 180)) {
+  if (
+    body.shopLng !== undefined &&
+    (String(body.shopLng).trim() === "" ||
+      !Number.isFinite(Number(body.shopLng)) ||
+      Math.abs(Number(body.shopLng)) > 180)
+  ) {
     return NextResponse.json({ ok: false, error: "Pickup longitude is invalid." }, { status: 400 });
   }
   if (body.deliveryFeeCents !== undefined) {

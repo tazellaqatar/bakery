@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   MAX_ACTIVE_ORDER_DAY_OFFSET,
   ORDER_TIME_SLOTS,
@@ -326,6 +326,9 @@ export function SettingsView({
   const [newDriverEmail, setNewDriverEmail] = useState("");
   const [newDriverPhone, setNewDriverPhone] = useState("");
   const [addingDriver, setAddingDriver] = useState(false);
+  const addingDriverRef = useRef(false);
+  const [pushingDriver, setPushingDriver] = useState<string | null>(null);
+  const pushingDriverRef = useRef<string | null>(null);
   const [autoAssignDriver, setAutoAssignDriver] = useState(settings.autoAssignDriver);
   const [kitchenWhatsapp, setKitchenWhatsapp] = useState(settings.kitchenWhatsapp);
   const [slotPrintTimes, setSlotPrintTimes] = useState<Record<string, string>>(() => ({
@@ -366,8 +369,18 @@ export function SettingsView({
       notify("Shop name cannot be empty.", "error");
       return;
     }
-    const lat = Number(shopLat);
-    const lng = Number(shopLng);
+    const latText = shopLat.trim();
+    const lngText = shopLng.trim();
+    if (!latText) {
+      notify("Enter the pickup latitude.", "error");
+      return;
+    }
+    if (!lngText) {
+      notify("Enter the pickup longitude.", "error");
+      return;
+    }
+    const lat = Number(latText);
+    const lng = Number(lngText);
     if (!Number.isFinite(lat) || Math.abs(lat) > 90) {
       notify("Pickup latitude must be a number between -90 and 90.", "error");
       return;
@@ -429,6 +442,7 @@ export function SettingsView({
   /* ------------------------------- Drivers ------------------------------- */
   /** Creates the carrier in Shipday, then stores the driver with its id. */
   const addDriver = async () => {
+    if (addingDriverRef.current) return;
     const name = newDriverName.trim();
     const email = newDriverEmail.trim().toLowerCase();
     const phone = normalizeQatarPhone(newDriverPhone);
@@ -448,9 +462,18 @@ export function SettingsView({
       notify("That driver is already on the list.", "error");
       return;
     }
+    if (drivers.some((driver) => (driver.email || "").trim().toLowerCase() === email)) {
+      notify("That email is already used by another driver.", "error");
+      return;
+    }
+    if (drivers.some((driver) => driver.phone && normalizeQatarPhone(driver.phone) === phone)) {
+      notify("That phone number is already used by another driver.", "error");
+      return;
+    }
+    addingDriverRef.current = true;
     setAddingDriver(true);
+    let carrierId: string | undefined;
     try {
-      let carrierId: string | undefined;
       let carrierError: string | null = null;
       try {
         const carrier = await kitchenFetch<{ ok: boolean; carrierId?: string }>(
@@ -489,18 +512,27 @@ export function SettingsView({
         unauthorized();
         return;
       }
-      notify(errorMessage(caught), "error");
+      notify(
+        carrierId
+          ? `The driver was created in Shipday but couldn't be saved here: ${errorMessage(caught)}`
+          : errorMessage(caught),
+        "error"
+      );
     } finally {
+      addingDriverRef.current = false;
       setAddingDriver(false);
     }
   };
 
   /** Retries the Shipday carrier for a driver saved without one. */
   const pushDriverToShipday = async (driver: Driver) => {
+    if (pushingDriverRef.current) return;
     if (!driver.email || !driver.phone) {
       notify("That driver has no email or phone saved - remove and add them again.", "error");
       return;
     }
+    pushingDriverRef.current = driver.name;
+    setPushingDriver(driver.name);
     try {
       const carrier = await kitchenFetch<{ ok: boolean; carrierId?: string }>(
         "/api/admin/shipday",
@@ -531,6 +563,9 @@ export function SettingsView({
         return;
       }
       notify(errorMessage(caught), "error");
+    } finally {
+      pushingDriverRef.current = null;
+      setPushingDriver(null);
     }
   };
 
@@ -1031,9 +1066,10 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => void pushDriverToShipday(driver)}
-                      className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-cream"
+                      disabled={pushingDriver !== null}
+                      className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-cream disabled:opacity-50"
                     >
-                      Send to Shipday
+                      {pushingDriver === driver.name ? "Sending..." : "Send to Shipday"}
                     </button>
                   ) : null}
                   <button

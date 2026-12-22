@@ -14,7 +14,8 @@ import {
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  formatBoxPrice,
+
+  formatBoxPrice,
 
   REWARD_THRESHOLD,
   ORDER_TIME_SLOTS,
@@ -55,7 +56,7 @@ import { Screen } from "@/components/screen";
 import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
-import { syncOrder } from "@/lib/sync";
+import { createOrder } from "@/lib/sync";
 
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
@@ -98,7 +99,7 @@ export default function BoxCheckoutScreen() {
   } = useBox();
   const { menu } = useMenu();
   const { placeOrder } = useOrders();
-  const { ready: sessionReady, customer, addPoints } = useSession();
+  const { ready: sessionReady, customer, token, refreshCustomer } = useSession();
 
   const [dayReference] = useState(() => new Date());
   const dayOptions = orderableDayKeys(menu.activeOrderDays, menu.lastOrderTime, dayReference).map(
@@ -147,7 +148,7 @@ export default function BoxCheckoutScreen() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<BoxOrder | null>(null);
-  const [syncFailed, setSyncFailed] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<BoxOrder | null>(null);
   const [earned, setEarned] = useState(0);
   const [paying, setPaying] = useState(false);
   const [useReward, setUseReward] = useState(false);
@@ -193,12 +194,6 @@ export default function BoxCheckoutScreen() {
                   }. Keep this code handy.`
                 : "Complete payment in MyFatoorah to confirm your box. Keep this code handy."}
             </Text>
-            {syncFailed ? (
-              <Text style={styles.syncNote}>
-                We couldn&apos;t reach the kitchen just now. This box is saved on your phone and
-                will be sent automatically as soon as you&apos;re back online.
-              </Text>
-            ) : null}
             <View style={styles.codeBox}>
               <Text style={styles.codeLabel}>Your order code</Text>
               <Text style={styles.codeValue}>{sent.code}</Text>
@@ -388,10 +383,11 @@ export default function BoxCheckoutScreen() {
       useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
     const boxPrice = boxPriceFrom(menu.boxes, size);
     const fulfillmentDate = selectedDayKey;
+    const reuse = createdOrder?.paymentMethod === paymentMethod ? createdOrder : null;
     const order: BoxOrder = {
-      id: makeBoxId(),
-      code: makeOrderCode(),
-      createdAt: new Date().toISOString(),
+      id: reuse?.id ?? makeBoxId(),
+      code: reuse?.code ?? makeOrderCode(),
+      createdAt: reuse?.createdAt ?? new Date().toISOString(),
       name: orderName,
       contact: orderContact,
       note: note.trim() || undefined,
@@ -417,64 +413,58 @@ export default function BoxCheckoutScreen() {
     setError(null);
     setPaying(true);
     try {
+      // The server validates the box, prices it and links the signed-in
+      // account. Wait for its answer before clearing the box or showing success.
+      let serverOrder = reuse;
+      if (!serverOrder) {
+        const created = await createOrder(order, token, 10_000);
+        if (!created.ok || !created.order) {
+          setError(created.error || "Could not place your order. Please try again.");
+          return;
+        }
+        serverOrder = { ...created.order, customerEmail: customer.email };
+        setCreatedOrder(serverOrder);
+      }
+
       if (paymentMethod === "cash") {
-        const cashOrder: BoxOrder = { ...order, paymentStatus: "unpaid" };
-        const points = customer ? pointsFor(boxPrice) : 0;
-        const pointDelta = points - (rewardItem ? REWARD_THRESHOLD : 0);
-        if (customer && pointDelta !== 0) addPoints(pointDelta);
-        placeOrder(cashOrder);
+        const points = pointsFor(serverOrder.price);
+        const pointDelta = Math.max(0, points - (rewardItem ? REWARD_THRESHOLD : 0));
+        placeOrder(serverOrder);
         clear();
-        setEarned(points);
-        setSyncFailed(false);
-        setSent(cashOrder);
-        const stored = await syncOrder(cashOrder, 8_000);
-        setSyncFailed(!stored);
+        setCreatedOrder(null);
+        setEarned(pointDelta);
+        setSent(serverOrder);
+        void refreshCustomer();
         return;
       }
 
-      const callbackUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
-      const errorUrl = `${WEB_API_BASE}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
       const res = await fetch(`${WEB_API_BASE}/api/myfatoorah/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          boxSize: size,
-          fulfillment,
-          fulfillmentDate,
-          customerName: orderName,
-          customerPhone: orderContact,
-          customerEmail: customer?.email || undefined,
-          reference: order.code,
-          callbackUrl,
-          errorUrl,
-          description: `${size}-box order ${order.code}`,
+          orderId: serverOrder.id,
+          customerEmail: customer.email || undefined,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string; paymentUrl?: string; invoiceId?: string };
-      if (!res.ok || !data.ok || !data.paymentUrl) {
-        throw new Error(data.error || "Could not start payment.");
+      const data = (await res.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; paymentUrl?: string; invoiceId?: string }
+        | null;
+      if (!res.ok || !data?.ok || !data.paymentUrl) {
+        throw new Error(data?.error || "Could not start payment. Please try again.");
       }
 
       const pendingOrder: BoxOrder = {
-        ...order,
+        ...serverOrder,
         paymentStatus: "pending",
         paymentId: data.invoiceId,
         paymentUrl: data.paymentUrl,
       };
-
-      const points = customer ? pointsFor(boxPrice) : 0;
-      const pointDelta = points - (rewardItem ? REWARD_THRESHOLD : 0);
-      if (customer && pointDelta !== 0) addPoints(pointDelta);
       placeOrder(pendingOrder);
       clear();
-      setEarned(points);
-      setSyncFailed(false);
+      setCreatedOrder(null);
+      setEarned(0);
       setSent(pendingOrder);
-      // Save the box to the kitchen *before* leaving for the payment page:
-      // opening the browser backgrounds the app and can cut off requests
-      // that are still in flight. If this fails, the boxes screen retries.
-      const stored = await syncOrder(pendingOrder, 8_000);
-      setSyncFailed(!stored);
+      void refreshCustomer();
       await Linking.openURL(data.paymentUrl);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start payment. Please try again.");

@@ -22,8 +22,6 @@ import { useSession } from "@/context/session";
 const ORDERS_STORAGE_KEY = "gotta-love-dough/mobile-kitchen";
 const SYNCED_STORAGE_KEY = "gotta-love-dough/mobile-synced";
 const STATUS_POLL_MS = 30_000;
-/** Boxes this young are still retried; older local copies are treated as settled. */
-const HEAL_WINDOW_MS = 60 * 60_000;
 
 const BOARD_STATUSES: BoardStatus[] = ["new", "baking", "ready", "handed_over", "cancelled"];
 const PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "pending", "paid", "failed"];
@@ -55,18 +53,23 @@ interface OrdersContextValue {
 const OrdersContext = createContext<OrdersContextValue | null>(null);
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
-  const { customer } = useSession();
+  const { customer, token } = useSession();
   const [orders, setOrders] = useState<BoxOrder[]>(() => seedKitchenOrders());
   const [ready, setReady] = useState(false);
   const [unsynced, setUnsynced] = useState<string[]>([]);
   const ordersRef = useRef(orders);
   const unsyncedRef = useRef<string[]>([]);
+  const tokenRef = useRef<string | null>(token);
   /** Ids the kitchen has confirmed at least once; never re-uploaded. */
   const syncedRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     ordersRef.current = orders;
   }, [orders]);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   const refresh = useCallback(async () => {
     const customerOrders = ordersRef.current.filter((order) => order.origin === "customer");
@@ -81,9 +84,9 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     // Offline or the API is down: leave everything as it is and try again later.
     if (!updates) return;
 
-    // Remember every box the kitchen has confirmed. On the first run after
-    // this update, older boxes already on the phone count as confirmed, so
-    // deleted ones are cleared instead of being uploaded again.
+    // Remember every box the kitchen has confirmed. Boxes the kitchen never
+    // accepted stay unconfirmed and are retried below; nothing is dropped
+    // just because it is old.
     if (!syncedRef.current) {
       const raw = await AsyncStorage.getItem(SYNCED_STORAGE_KEY);
       if (raw !== null) {
@@ -93,12 +96,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
           syncedRef.current = new Set();
         }
       } else {
-        const cutoff = Date.now() - HEAL_WINDOW_MS;
-        syncedRef.current = new Set(
-          customerOrders
-            .filter((order) => Date.parse(order.createdAt) < cutoff)
-            .map((order) => order.id)
-        );
+        syncedRef.current = new Set();
         await AsyncStorage.setItem(
           SYNCED_STORAGE_KEY,
           JSON.stringify([...syncedRef.current])
@@ -132,7 +130,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     const retry = customerOrders.filter(
       (order) => !updateIds.has(order.id) && !synced.has(order.id)
     );
-    for (const order of retry) void syncOrder(order);
+    for (const order of retry) void syncOrder(order, tokenRef.current);
     const retryIds = retry.map((order) => order.id);
     if (retryIds.join("|") !== unsyncedRef.current.join("|")) {
       unsyncedRef.current = retryIds;
@@ -223,7 +221,15 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     const myOrders = orders
       .filter((order) => order.origin === "customer")
       // History belongs to the signed-in account, not the phone.
-      .filter((order) => (customer ? order.customerEmail === customer.email : true))
+      .filter((order) => {
+        if (!customer) return false;
+        const sameEmail =
+          Boolean(order.customerEmail) &&
+          Boolean(customer.email) &&
+          order.customerEmail!.toLowerCase() === customer.email.toLowerCase();
+        const sameId = Boolean(order.customerId) && Boolean(customer.id) && order.customerId === customer.id;
+        return sameEmail || sameId;
+      })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { ready, orders, myOrders, unsynced, placeOrder, refresh };
   }, [ready, orders, unsynced, placeOrder, refresh, customer]);

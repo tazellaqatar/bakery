@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import {
   REWARD_THRESHOLD,
@@ -18,7 +18,6 @@ import {
   normalizeDeliveryFeeCents,
   orderTotalCents,
   orderableDayKeys,
-  pointsFor,
   puddingByIdFrom,
   qatarDayLabel,
   qatarOffsetLabel,
@@ -77,7 +76,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const addOrder = useKitchenStore((state) => state.addOrder);
 
   const customer = useSessionStore((state) => state.customer);
-  const addPoints = useSessionStore((state) => state.addPoints);
+  const refreshCustomer = useSessionStore((state) => state.refreshCustomer);
 
   const [dayReference] = useState(() => new Date());
   const dayOptions = useMemo(
@@ -94,6 +93,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     : dayOptions[0]?.key ?? qatarTodayKey();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const [placedOrder, setPlacedOrder] = useState<BoxOrder | null>(null);
+  const [createdOrder, setCreatedOrder] = useState<BoxOrder | null>(null);
   const [selectedWindow, setSelectedWindow] = useState<string>(ORDER_TIME_SLOTS[1]);
   const availableSlots = availableTimeSlots(fulfillmentDate, dayReference, ORDER_TIME_SLOTS);
   const timeWindow = availableSlots.includes(selectedWindow)
@@ -116,17 +116,58 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [useReward, setUseReward] = useState(false);
   const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
   const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
+    const dialog = dialogRef.current;
+    dialog?.focus();
+
+    const focusable = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getClientRects().length > 0);
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const items = focusable();
+      if (!items.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+        return;
+      }
+      if (event.shiftKey && (active === first || active === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
+      previouslyFocused?.focus?.();
     };
   }, [onClose]);
 
@@ -233,72 +274,75 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       status: "new",
       origin: "customer",
       paymentMethod,
+      customerEmail: customer?.email,
     };
 
     setError(null);
     setPaying(true);
     try {
-      if (paymentMethod === "cash") {
-        const cashOrder: BoxOrder = {
-          ...order,
-          paymentStatus: "unpaid",
-        };
-        addOrder(cashOrder);
-        if (customer) {
-          const pointDelta = pointsFor(price) - (rewardItem ? REWARD_THRESHOLD : 0);
-          if (pointDelta !== 0) addPoints(pointDelta);
+      // The server validates the box, prices it and links the signed-in
+      // account. Only continue once the order row actually exists.
+      let serverOrder = createdOrder?.paymentMethod === paymentMethod ? createdOrder : null;
+      if (!serverOrder) {
+        const response = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...order, customerEmail: customer?.email }),
+        });
+        const data = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          order?: BoxOrder;
+        } | null;
+        if (!response.ok || !data?.ok || !data.order) {
+          throw new Error(data?.error || "Could not place your order. Please try again.");
         }
+        serverOrder = data.order;
+        setCreatedOrder(serverOrder);
+      }
+
+      if (paymentMethod === "cash") {
+        addOrder(serverOrder);
         clearBox();
-        setPlacedOrder(cashOrder);
+        setCreatedOrder(null);
+        void refreshCustomer();
+        setPlacedOrder(serverOrder);
         return;
       }
 
-      const callbackUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=paid`;
-      const errorUrl = `${window.location.origin}/payment/callback?order=${encodeURIComponent(order.code)}&status=failed`;
       const response = await fetch("/api/myfatoorah/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          boxSize: size,
-          fulfillment,
-          fulfillmentDate,
-          customerName: name.trim(),
-          customerPhone: phone.trim() || instagram.trim() || undefined,
+          orderId: serverOrder.id,
           customerEmail: customer?.email || undefined,
-          reference: order.code,
-          callbackUrl,
-          errorUrl,
-          description: `${size}-box order ${order.code}`,
         }),
       });
-      const data = (await response.json()) as {
+      const data = (await response.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
         paymentUrl?: string;
         invoiceId?: string;
-      };
-      if (!response.ok || !data.ok || !data.paymentUrl) {
-        throw new Error(data.error || "Could not start payment.");
+      } | null;
+      if (!response.ok || !data?.ok || !data.paymentUrl) {
+        throw new Error(data?.error || "Could not start payment.");
       }
 
-      const pendingOrder: BoxOrder = {
-        ...order,
+      addOrder({
+        ...serverOrder,
         paymentStatus: "pending",
         paymentId: data.invoiceId,
         paymentUrl: data.paymentUrl,
-      };
-      addOrder(pendingOrder);
-      if (customer) {
-        const pointDelta = pointsFor(price) - (rewardItem ? REWARD_THRESHOLD : 0);
-        if (pointDelta !== 0) addPoints(pointDelta);
-      }
+      });
       clearBox();
+      setCreatedOrder(null);
+      void refreshCustomer();
       redirectToPayment(data.paymentUrl);
     } catch (paymentError) {
       setError(
         paymentError instanceof Error
           ? paymentError.message
-          : "Could not start payment. Please try again."
+          : "Could not place your order. Please try again."
       );
     } finally {
       setPaying(false);
@@ -310,10 +354,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
     const placedDay = qatarDayLabel(placedOrder.fulfillmentDate || qatarTodayKey(), dayReference);
     return (
       <div
-        className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="fixed inset-0 z-[80] flex items-end justify-center outline-none sm:items-center sm:p-6"
         role="dialog"
         aria-modal="true"
-        aria-label="Order placed"
+        aria-labelledby={titleId}
       >
         <button
           type="button"
@@ -338,7 +384,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
             </svg>
           </button>
           <p className="micro text-raspberry-ink">Order placed</p>
-          <h2 className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]">
+          <h2
+            id={titleId}
+            className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]"
+          >
             Cash on handover.
           </h2>
           <div className="mt-5 rounded-[26px] bg-brown p-5 text-cream sm:p-6">
@@ -386,10 +435,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-[80] flex items-end justify-center outline-none sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Checkout"
+      aria-labelledby={titleId}
     >
       <button
         type="button"
@@ -417,7 +468,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
 
         <>
             <p className="micro text-raspberry-ink">Checkout</p>
-            <h2 className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]">
+            <h2
+              id={titleId}
+              className="display mt-1.5 pr-10 text-[2rem] leading-[0.95] text-ink sm:text-[2.4rem]"
+            >
               {step === 1
                 ? "Pick up or delivery?"
                 : step === 2
@@ -432,7 +486,11 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                 const current = step === number;
                 const done = step > number;
                 return (
-                  <li key={label} className="flex flex-1 items-center gap-2">
+                  <li
+                    key={label}
+                    className="flex flex-1 items-center gap-2"
+                    aria-current={current ? "step" : undefined}
+                  >
                     <span
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-colors ${
                         current
@@ -620,7 +678,8 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                       autoComplete="tel"
                     />
                     <p className="mt-2 text-xs leading-relaxed text-ink-soft">
-                      No accounts, no passwords. We use this to keep you posted about your box.
+                      We use this to keep you posted about your box. Sign in for Cult Card
+                      points.
                     </p>
                   </div>
                   <div>

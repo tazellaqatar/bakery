@@ -6,8 +6,10 @@ import {
   KITCHEN_META,
   KITCHEN_STATUSES,
   isShipdayDelivered,
+  availableFlavors,
   formatQarCents,
-  orderTotalCents,  puddingByIdFrom,
+  orderTotalCents,
+  puddingByIdFrom,
   normalizeBoxSlots,
 
   type BoardStatus,
@@ -151,8 +153,18 @@ function OrderCard({ order }: { order: BoxOrder }) {
         variant="outline"
         small
         onPress={() => {
-          reorder(order.size, normalizeBoxSlots(order.slots));
-          showToast("Box rebuilt  -  review it and send when ready.");
+          const live = new Set<string>(availableFlavors(menu.flavors).map((entry) => entry.id));
+          const allSlots = normalizeBoxSlots(order.slots);
+          const reorderSlots = allSlots.filter((slot) => live.has(slot.flavor));
+          const dropped = allSlots.length - reorderSlots.length;
+          reorder(order.size, reorderSlots);
+          showToast(
+            dropped > 0
+              ? `${dropped} treat${dropped === 1 ? "" : "s"} from this box are no longer on the menu - pick replacements for the empty slots.`
+              : reorderSlots.length < order.size
+                ? "Some treats are no longer on the menu - pick replacements for the empty slots."
+                : "Box rebuilt  -  review it and send when ready."
+          );
           router.push("/box");
         }}
         style={styles.reorder}

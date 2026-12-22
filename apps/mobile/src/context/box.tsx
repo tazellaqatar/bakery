@@ -13,6 +13,7 @@ import {
   boxInfo,
   boxPriceFrom,
   boxPrice,
+  isFlavorId,
   normalizeBoxItem,
   type BoxItem,
   type BoxSize,
@@ -70,6 +71,11 @@ export function BoxProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Old saved boxes can hold retired flavours the kitchen no longer accepts;
+  // drop them when the box loads instead of failing at checkout.
+  const pruneRetired = (slots: BoxSlot[]): BoxSlot[] =>
+    slots.map((slot) => (slot && !isFlavorId(slot.flavor) ? null : slot));
+
   // Load the saved box once on startup.
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +86,11 @@ export function BoxProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(raw) as Partial<BoxState> & { slots?: unknown[] };
           if (parsed.size === 4 || parsed.size === 6 || parsed.size === 12) {
             setSizeState(parsed.size);
-            setSlots(slotsFor(parsed.size, Array.isArray(parsed.slots) ? (parsed.slots as BoxSlot[]) : []));
+            setSlots(
+              pruneRetired(
+                slotsFor(parsed.size, Array.isArray(parsed.slots) ? (parsed.slots as BoxSlot[]) : [])
+              )
+            );
           }
         } catch {
           // Corrupt data: start with a fresh everyday box.
@@ -153,7 +163,13 @@ export function BoxProvider({ children }: { children: ReactNode }) {
 
   const reorder = useCallback((nextSize: BoxSize, orderSlots: (BoxItem | FlavorId)[]) => {
     setSizeState(nextSize);
-    setSlots(slotsFor(nextSize, normalizeBoxSlotsLoose(orderSlots)));
+    // Retired flavours are kept for order history but can't be ordered again.
+    setSlots(
+      slotsFor(
+        nextSize,
+        normalizeBoxSlotsLoose(orderSlots).filter((slot) => !slot || isFlavorId(slot.flavor))
+      )
+    );
   }, []);
 
   const value = useMemo<BoxContextValue>(() => {

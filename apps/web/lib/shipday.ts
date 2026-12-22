@@ -1,8 +1,10 @@
 import {
   formatLabelFrom,
   normalizeBoxSlots,
+  normalizeQatarPhone,
   orderTotalCents,
   puddingByIdFrom,
+  slotBounds,
   type BoxOrder,
   type MenuData,
   type StoreSettings,
@@ -24,28 +26,39 @@ export interface ShipdayResult {
   error?: string;
 }
 
-/** "55727060" -> "+974 55727060" (Qatar numbers are 8 digits). */
+/** Accepts any Qatar mobile format and returns compact "+974XXXXXXXX". */
 function qatarPhone(raw: string): string {
-  const digits = raw.replace(/[^\d+]/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("+")) return digits;
-  if (digits.startsWith("974")) return `+${digits}`;
-  if (digits.length === 8) return `+974${digits}`;
+  const normalized = normalizeQatarPhone(raw);
+  if (normalized) return normalized.replace(/\s+/g, "");
+  const digits = (raw || "").replace(/[^\d+]/g, "");
   return digits;
 }
 
 function customerPhone(order: BoxOrder, fallback: string): string {
   const contact = (order.contact || "").trim();
-  const hasPhone = /\d{6,}/.test(contact.replace(/[^\d]/g, ""));
-  return hasPhone ? qatarPhone(contact) : qatarPhone(fallback);
+  const fromContact = qatarPhone(contact);
+  if (fromContact.startsWith("+974") && fromContact.length === 12) return fromContact;
+  const fromFallback = qatarPhone(fallback);
+  return fromFallback || fromContact;
+}
+
+/** Shipday expects a full datetime; use the start of the chosen Doha window. */
+function expectedDeliveryDate(order: BoxOrder): string | undefined {
+  if (!order.fulfillmentDate) return undefined;
+  const bounds = slotBounds(order.window);
+  const minutes = bounds?.start ?? 12 * 60;
+  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const mm = String(minutes % 60).padStart(2, "0");
+  return `${order.fulfillmentDate}T${hh}:${mm}:00+03:00`;
 }
 
 function aggregateItems(
   order: BoxOrder,
   menu: MenuData
 ): Array<{ name: string; quantity: number; unitPrice: number }> {
+  const slots = normalizeBoxSlots(order.slots);
   const map = new Map<string, { name: string; quantity: number }>();
-  for (const item of normalizeBoxSlots(order.slots)) {
+  for (const item of slots) {
     const flavor = puddingByIdFrom(menu.flavors, item.flavor);
     const label = formatLabelFrom(menu.formats, item.format);
     const name = `${flavor.name} ${label.toLowerCase()}`;
@@ -53,7 +66,10 @@ function aggregateItems(
     if (existing) existing.quantity += 1;
     else map.set(name, { name, quantity: 1 });
   }
-  return Array.from(map.values()).map((entry) => ({ ...entry, unitPrice: 0 }));
+  // Spread the box price across its treats so Shipday line items have a real value.
+  const unitPrice =
+    slots.length > 0 ? Math.round((order.price / 100 / slots.length) * 100) / 100 : 0;
+  return Array.from(map.values()).map((entry) => ({ ...entry, unitPrice }));
 }
 
 async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: MenuData) {
@@ -74,7 +90,7 @@ async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: 
     restaurantName: store.shopName,
     restaurantAddress: store.shopAddress,
     restaurantPhoneNumber: store.shopPhone,
-    expectedDeliveryDate: order.fulfillmentDate || undefined,
+    expectedDeliveryDate: expectedDeliveryDate(order),
     deliveryInstruction: [cashNote, order.note].filter(Boolean).join(" ") || undefined,
     pickupLatitude: store.shopLat,
     pickupLongitude: store.shopLng,

@@ -29,11 +29,11 @@ function buildHtml(center: Coords) {
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
     let marker=L.marker(start,{draggable:true}).addTo(map);
     function send(latlng){ parent.postMessage({type:'pin',lat:latlng.lat,lng:latlng.lng}, '*'); }
-    send({lat:start[0],lng:start[1]});
     map.on('click',function(e){ marker.setLatLng(e.latlng); send(e.latlng); });
     marker.on('dragend',function(){ send(marker.getLatLng()); });
     window.addEventListener('message', function(e){
-      try { const msg = e.data; if (msg && msg.type === 'setPin') { const ll=L.latLng(msg.lat,msg.lng); marker.setLatLng(ll); map.setView(ll,16); send(ll); } } catch {}
+      if (e.source !== parent) return;
+      try { const msg = e.data; if (msg && msg.type === 'setPin' && typeof msg.lat === 'number' && typeof msg.lng === 'number') { const ll=L.latLng(msg.lat,msg.lng); marker.setLatLng(ll); map.setView(ll,16); send(ll); } } catch {}
     });
   </script>
 </body>
@@ -57,8 +57,16 @@ export function MapPinPicker({
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
+      // Only accept pins from this component's own map iframe.
+      if (e.source !== iframeRef.current?.contentWindow) return;
       const data = e.data as { type?: string; lat?: number; lng?: number };
-      if (data?.type === "pin" && typeof data.lat === "number" && typeof data.lng === "number") {
+      if (
+        data?.type === "pin" &&
+        typeof data.lat === "number" &&
+        typeof data.lng === "number" &&
+        Number.isFinite(data.lat) &&
+        Number.isFinite(data.lng)
+      ) {
         onChange({ lat: data.lat, lng: data.lng });
       }
     }

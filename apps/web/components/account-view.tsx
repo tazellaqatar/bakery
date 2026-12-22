@@ -53,13 +53,20 @@ export function AccountView() {
   const menu = useMenu();
   const hydrated = useHydrated();
   const customer = useSessionStore((state) => state.customer);
-  const signIn = useSessionStore((state) => state.signIn);
+  const hydrateCustomer = useSessionStore((state) => state.hydrateCustomer);
   const signOut = useSessionStore((state) => state.signOut);
   const saveAddress = useSessionStore((state) => state.saveAddress);
   const boxOrders = useKitchenStore((state) => state.orders);
 
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
   const [addrEditing, setAddrEditing] = useState(false);
   const [addrStreet, setAddrStreet] = useState("");
   const [addrCity, setAddrCity] = useState("Doha");
@@ -99,6 +106,82 @@ export function AccountView() {
       lng: addrPin.lng,
     });
     setAddrEditing(false);
+  };
+
+  const requestCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAuthError(null);
+    setAuthInfo(null);
+    if (!phone.trim()) {
+      setAuthError("Enter your Qatar mobile number.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const response = await fetch("/api/auth/phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          mode: authMode,
+          name: authName.trim() || undefined,
+          email: authEmail.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "Could not send a code.");
+      }
+      setCodeSent(true);
+      setAuthInfo("We sent a 6-digit code to your WhatsApp. Enter it below.");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Could not send a code.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const verifyCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAuthError(null);
+    setAuthInfo(null);
+    if (!/^\d{6}$/.test(code.replace(/\D/g, ""))) {
+      setAuthError("Enter the 6-digit code from WhatsApp.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const response = await fetch("/api/auth/phone-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          code: code.replace(/\D/g, ""),
+          mode: authMode,
+          name: authName.trim() || undefined,
+          email: authEmail.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        customer?: Parameters<typeof hydrateCustomer>[0];
+      } | null;
+      if (!response.ok || !data?.ok || !data.customer) {
+        throw new Error(data?.error || "Could not sign you in.");
+      }
+      hydrateCustomer(data.customer);
+      setCode("");
+      setCodeSent(false);
+      setAuthInfo(null);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Could not sign you in.");
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   if (!hydrated) {
@@ -147,65 +230,149 @@ export function AccountView() {
             <p className="micro text-raspberry-ink">Member sign-in</p>
             <h2 className="display mt-2 text-[2rem] text-ink">Welcome to the cult.</h2>
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-              Pop in an email to see your points and the boxes you&apos;ve sent.
+              Sign in with your Qatar mobile number on WhatsApp to see your points and the
+              boxes you&apos;ve ordered.
             </p>
 
-            <form
-              className="mt-6 space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!email.trim()) return;
-                signIn(email, name);
-              }}
-            >
-              <div>
-                <label htmlFor="account-email" className="micro text-ink/45">
-                  Email
-                </label>
-                <input
-                  id="account-email"
-                  className="field mt-2"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  autoComplete="email"
-                />
-              </div>
-              <div>
-                <label htmlFor="account-name" className="micro text-ink/45">
-                  Name <span className="normal-case tracking-normal opacity-60">(optional)</span>
-                </label>
-                <input
-                  id="account-name"
-                  className="field mt-2"
-                  placeholder="Maya"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoComplete="given-name"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!email.trim()}
-                className="btn btn-dark w-full"
+            <div className="mt-5 grid grid-cols-2 gap-2 rounded-full bg-blush p-1">
+              {(
+                [
+                  { id: "signin", label: "Sign in" },
+                  { id: "signup", label: "Create account" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(option.id);
+                    setCodeSent(false);
+                    setCode("");
+                    setAuthError(null);
+                    setAuthInfo(null);
+                  }}
+                  aria-pressed={authMode === option.id}
+                  className={`rounded-full px-3 py-2 text-xs font-bold transition-colors ${
+                    authMode === option.id
+                      ? "bg-ink text-cream"
+                      : "text-ink/60 hover:text-ink"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            {!codeSent ? (
+              <form className="mt-5 space-y-3" onSubmit={requestCode}>
+                <div>
+                  <label htmlFor="account-phone" className="micro text-ink/45">
+                    Mobile number
+                  </label>
+                  <input
+                    id="account-phone"
+                    className="field mt-2"
+                    type="tel"
+                    placeholder="+974 5555 0100"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    autoComplete="tel"
+                  />
+                </div>
+                {authMode === "signup" ? (
+                  <>
+                    <div>
+                      <label htmlFor="account-name" className="micro text-ink/45">
+                        Name
+                      </label>
+                      <input
+                        id="account-name"
+                        className="field mt-2"
+                        placeholder="Maya"
+                        value={authName}
+                        onChange={(event) => setAuthName(event.target.value)}
+                        autoComplete="given-name"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="account-email" className="micro text-ink/45">
+                        Email
+                      </label>
+                      <input
+                        id="account-email"
+                        className="field mt-2"
+                        type="email"
+                        placeholder="you@example.com"
+                        value={authEmail}
+                        onChange={(event) => setAuthEmail(event.target.value)}
+                        autoComplete="email"
+                      />
+                    </div>
+                  </>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={authBusy || !phone.trim()}
+                  className="btn btn-dark w-full"
+                >
+                  {authBusy ? "Sending code..." : "Send WhatsApp code"}
+                </button>
+              </form>
+            ) : (
+              <form className="mt-5 space-y-3" onSubmit={verifyCode}>
+                <div>
+                  <label htmlFor="account-code" className="micro text-ink/45">
+                    6-digit code
+                  </label>
+                  <input
+                    id="account-code"
+                    className="field mt-2"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    autoFocus
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={authBusy || !code.trim()}
+                  className="btn btn-dark w-full"
+                >
+                  {authBusy ? "Checking..." : "Verify & sign in"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCodeSent(false);
+                    setCode("");
+                    setAuthError(null);
+                    setAuthInfo(null);
+                  }}
+                  className="w-full text-center text-xs font-semibold text-ink/55 underline-offset-2 hover:underline"
+                >
+                  Use a different number
+                </button>
+              </form>
+            )}
+
+            {authError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink"
               >
-                Sign in
-              </button>
-            </form>
-
-            <button
-              type="button"
-              onClick={() => signIn("maya@example.com", "Maya Chen")}
-              className="btn btn-outline mt-3 w-full"
-            >
-              Try the demo member
-            </button>
-            <p className="mt-2 text-center text-xs font-semibold text-ink/55">
-              Maya · 120 pts · Custard Tier
-            </p>
+                {authError}
+              </p>
+            ) : null}
+            {authInfo ? (
+              <p className="mt-4 rounded-2xl bg-blush px-4 py-3 text-sm font-semibold text-ink/75">
+                {authInfo}
+              </p>
+            ) : null}
             <p className="mt-4 text-center text-[11px] text-ink-soft">
-              Demo only  -  no password, no real accounts, nothing stored on a server.
+              Codes arrive on WhatsApp from the bakery and expire after 5 minutes.
             </p>
           </div>
         </div>
@@ -222,7 +389,12 @@ export function AccountView() {
     .join("")
     .toUpperCase();
   const history = [...boxOrders]
-    .filter((order) => order.origin === "customer")
+    .filter(
+      (order) =>
+        order.origin === "customer" &&
+        (order.customerEmail?.toLowerCase() === customer.email.toLowerCase() ||
+          (Boolean(customer.id) && order.customerId === customer.id))
+    )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
@@ -459,11 +631,10 @@ export function AccountView() {
           <div className="min-w-0">
             <p className="micro text-raspberry-ink">Box history</p>
             <h2 className="display mt-2 text-[clamp(1.8rem,3.2vw,2.5rem)] text-ink">
-              Boxes sent from this browser.
+              Your boxes.
             </h2>
             <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-soft">
-              Every box you send to the kitchen from this device shows up here with its live
-              status. No account needed for that, either.
+              Every box you order while signed in shows up here with its live status.
             </p>
 
             {history.length === 0 ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { qatarTimeLabel } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import { useKitchenSession } from "@/components/kitchen/session";
@@ -23,6 +23,11 @@ const POLL_MS = 15_000;
 /** The WhatsApp worker runs on the shop computer, next to the dashboard. */
 const WORKER_URL = "http://localhost:3201";
 const WORKER_POLL_MS = 5_000;
+const WORKER_TOKEN = (process.env.NEXT_PUBLIC_WA_WORKER_TOKEN || "").trim();
+
+function workerHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return WORKER_TOKEN ? { ...extra, Authorization: `Bearer ${WORKER_TOKEN}` } : extra;
+}
 
 interface WorkerStatus {
   state: string;
@@ -50,19 +55,25 @@ export function VerificationView({ clock }: { clock: Date }) {
   const [workerOffline, setWorkerOffline] = useState(false);
   const [pairPhone, setPairPhone] = useState("+974 ");
   const [pairing, setPairing] = useState(false);
+  const lastPollError = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const response = await kitchenFetch<{ ok: true; codes: PendingCode[] }>(
         "/api/admin/phone-otps"
       );
+      lastPollError.current = null;
       setCodes(response.codes);
     } catch (error) {
       if (isUnauthorized(error)) {
         unauthorized();
         return;
       }
-      notify(errorMessage(error), "error");
+      const message = errorMessage(error);
+      if (lastPollError.current !== message) {
+        lastPollError.current = message;
+        notify(message, "error");
+      }
     } finally {
       setLoading(false);
     }
@@ -82,7 +93,10 @@ export function VerificationView({ clock }: { clock: Date }) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4_000);
     try {
-      const response = await fetch(`${WORKER_URL}/status`, { signal: controller.signal });
+      const response = await fetch(`${WORKER_URL}/status`, {
+        signal: controller.signal,
+        headers: workerHeaders(),
+      });
       if (!response.ok) throw new Error("offline");
       setWorker((await response.json()) as WorkerStatus);
       setWorkerOffline(false);
@@ -108,13 +122,23 @@ export function VerificationView({ clock }: { clock: Date }) {
     try {
       const response = await fetch(`${WORKER_URL}/pair`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: workerHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ phone: pairPhone }),
       });
-      if (!response.ok) throw new Error("worker");
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "Could not reach the WhatsApp worker. Is it running?");
+      }
       await loadWorker();
-    } catch {
-      notify("Could not reach the WhatsApp worker. Is it running?", "error");
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Could not reach the WhatsApp worker. Is it running?",
+        "error"
+      );
     } finally {
       setPairing(false);
     }
@@ -130,11 +154,19 @@ export function VerificationView({ clock }: { clock: Date }) {
   };
 
   /** Stops the WhatsApp worker from sending the same code twice. */
-  const markSent = (id: string) => {
-    void kitchenFetch("/api/admin/phone-otps", {
-      method: "POST",
-      body: JSON.stringify({ id }),
-    }).catch(() => {});
+  const markSent = async (id: string) => {
+    try {
+      await kitchenFetch("/api/admin/phone-otps", {
+        method: "POST",
+        body: JSON.stringify({ id }),
+      });
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(error), "error");
+    }
   };
 
   return (
@@ -305,7 +337,7 @@ export function VerificationView({ clock }: { clock: Date }) {
                   href={whatsappLink(entry)}
                   target="_blank"
                   rel="noreferrer"
-                  onClick={() => markSent(entry.id)}
+                  onClick={() => void markSent(entry.id)}
                   className="btn btn-green btn-sm"
                 >
                   Send on WhatsApp

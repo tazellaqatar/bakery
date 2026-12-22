@@ -39,11 +39,21 @@ export function defaultStoreSettings(): StoreSettings {
   };
 }
 
+export interface ReadStoreSettingsOptions {
+  /** Throw instead of returning defaults when the settings row cannot be read. */
+  strict?: boolean;
+}
+
 /** Reads the single store settings row, falling back to Doha defaults. */
-export async function readStoreSettings(): Promise<StoreSettings> {
+export async function readStoreSettings(
+  options: ReadStoreSettingsOptions = {}
+): Promise<StoreSettings> {
   const fallback = defaultStoreSettings();
   const supabase = getSupabaseAdmin();
-  if (!supabase) return fallback;
+  if (!supabase) {
+    if (options.strict) throw new Error("Store settings are unavailable: Supabase is not configured.");
+    return fallback;
+  }
   const { data, error } = await supabase
     .from("store_settings")
     .select(
@@ -51,7 +61,12 @@ export async function readStoreSettings(): Promise<StoreSettings> {
     )
     .eq("id", 1)
     .maybeSingle();
-  if (error || !data) return fallback;
+  if (error || !data) {
+    if (options.strict) {
+      throw new Error(error?.message || "Store settings row is missing.");
+    }
+    return fallback;
+  }
   return {
     takingOrders: data.taking_orders !== false,
     deliveryFeeCents: normalizeDeliveryFeeCents(data.delivery_fee_cents),

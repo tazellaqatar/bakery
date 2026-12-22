@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   BAKERY,
+  availableFlavors,
   boxInfoFrom,
   formatBoxPrice,
   puddingByIdFrom,
@@ -63,6 +64,8 @@ export default async function HomePage() {
     value: `${box.size} for ${formatBoxPrice(box.price)}`,
     note: box.blurb,
   }));
+  // Customer-facing counts should match what can actually be ordered today.
+  const flavourCount = availableFlavors(menu.flavors).length;
 
   return (
     <>
@@ -82,7 +85,7 @@ export default async function HomePage() {
               <span className="text-raspberry-ink">Gotta love dough.</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-relaxed text-ink/75 sm:text-lg">
-              {menu.flavors.length} flavours, three treats - puddings, cookies and cinnamon rolls.
+              {flavourCount} flavours, three treats - puddings, cookies and cinnamon rolls.
               Build your box, pick delivery, and we&apos;ll bake it fresh the day
               you want it.
             </p>
@@ -95,7 +98,7 @@ export default async function HomePage() {
               </Link>
             </div>
             <p className="mt-5 text-xs font-semibold uppercase tracking-[0.14em] text-ink/55">
-              Boxes of 4 · 6 · 12  -  from {fromPrice} · no account needed
+              Boxes of 4 · 6 · 12  -  from {fromPrice} · sign in with your phone for points
             </p>
           </div>
 
@@ -142,7 +145,7 @@ export default async function HomePage() {
             </span>
 
             <div className="animate-float absolute bottom-[9%] right-[-2%] rotate-[-5deg] rounded-full bg-ink px-4 py-2.5 text-xs font-bold text-cream shadow-xl sm:right-[1%]">
-              {menu.flavors.length} flavours · 1 box
+              {flavourCount} flavours · 1 box
             </div>
           </div>
         </div>
@@ -158,7 +161,7 @@ export default async function HomePage() {
                   <span className="text-raspberry">every day.</span>
                 </h2>
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-cream/70">
-                  Mix and match all {menu.flavors.length} flavours, as puddings, cookies or
+                  Mix and match all {flavourCount} flavours, as puddings, cookies or
                   cinnamon rolls. Boxed, sealed and ready for pick-up or delivery.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
@@ -214,7 +217,7 @@ export default async function HomePage() {
               Pick your box size.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
-              One flat price, {menu.flavors.length} flavours, three treats - zero decisions left to make.
+              One flat price, {flavourCount} flavours, three treats - zero decisions left to make.
             </p>
           </div>
 
@@ -385,8 +388,8 @@ export default async function HomePage() {
                 It lands on our kitchen board.
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-ink/70">
-                No account needed. One tap sends your box straight to the
-                kitchen.
+                One tap sends your box straight to the kitchen - check out as a guest or
+                sign in for Cult Card points.
               </p>
             </article>
 
@@ -592,7 +595,7 @@ export default async function HomePage() {
                 </div>
               </div>
               <p className="mt-5 text-sm leading-relaxed text-ink/70">
-                No accounts needed. Pay securely with MyFatoorah at checkout, or send a
+                Pay securely with MyFatoorah at checkout, or send a
                 message and we&apos;ll sort your box, allergens and all.
               </p>
               <div className="mt-6 rounded-[22px] bg-pink/70 p-5">

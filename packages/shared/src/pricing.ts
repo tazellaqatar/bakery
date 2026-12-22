@@ -1,51 +1,5 @@
-import type { CartLine, DetailedCartLine, Product } from "./types";
-
-export const TAX_RATE = 0.0825;
 export const POINTS_PER_DOLLAR = 1;
 export const REWARD_THRESHOLD = 100;
-
-/** Format a price in cents as "$4.50". Safe on every JS runtime (no Intl needed). */
-export function formatPrice(cents: number): string {
-  const sign = cents < 0 ? "-" : "";
-  const abs = Math.abs(Math.round(cents));
-  const dollars = Math.floor(abs / 100);
-  const remainder = (abs % 100).toString().padStart(2, "0");
-  return `${sign}$${dollars}.${remainder}`;
-}
-
-export function detailCartLines(lines: CartLine[], products: Product[]): DetailedCartLine[] {
-  const result: DetailedCartLine[] = [];
-  for (const line of lines) {
-    const product = products.find((p) => p.id === line.productId);
-    if (!product || line.quantity <= 0) continue;
-    result.push({ ...line, product, lineTotal: product.price * line.quantity });
-  }
-  return result;
-}
-
-export function cartSubtotal(lines: DetailedCartLine[]): number {
-  return lines.reduce((sum, line) => sum + line.lineTotal, 0);
-}
-
-export function cartCount(lines: CartLine[]): number {
-  return lines.reduce((sum, line) => sum + line.quantity, 0);
-}
-
-export function orderTotals(
-  subtotal: number,
-  deliveryFee = 0
-): { subtotal: number; tax: number; deliveryFee: number; total: number } {
-  const tax = Math.round(subtotal * TAX_RATE);
-  return { subtotal, tax, deliveryFee, total: subtotal + tax + deliveryFee };
-}
-
-export const DELIVERY_FEE = 499;
-export const FREE_DELIVERY_OVER = 3500;
-
-/** Flat delivery fee, free over the threshold. */
-export function deliveryFeeFor(subtotal: number): number {
-  return subtotal >= FREE_DELIVERY_OVER ? 0 : DELIVERY_FEE;
-}
 
 /** "26 QAR" or "26.50 QAR" for a cent amount. */
 export function formatQarCents(cents: number): string {

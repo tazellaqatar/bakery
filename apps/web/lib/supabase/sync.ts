@@ -1,6 +1,6 @@
 "use client";
 
-import type { BoxOrder, Customer, DeliveryAddress } from "@bakery/shared";
+import type { Customer, DeliveryAddress } from "@bakery/shared";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T | null> {
   try {
@@ -15,63 +15,38 @@ async function api<T>(path: string, init?: RequestInit): Promise<T | null> {
   }
 }
 
-/** Kitchen order sync lives in /api/admin/orders; kept for older callers. */
-export async function pullOrders(): Promise<BoxOrder[] | null> {
-  const data = await api<{ orders: BoxOrder[] }>("/api/admin/orders");
-  return data?.orders ?? null;
+/** Reads the signed-in customer session from the httpOnly cookie. */
+export async function pullSession(): Promise<{ ok: boolean; customer: Customer | null } | null> {
+  return api<{ ok: boolean; customer: Customer | null }>("/api/auth/session", {
+    cache: "no-store",
+  });
 }
 
-/** Saves a box order (and its items) to Supabase. Demo/seed boxes stay local. */
-export function pushOrder(order: BoxOrder): void {
-  if (order.origin === "seed") return;
-  void api("/api/orders", { method: "POST", body: JSON.stringify(order) });
-}
-
-/** Updates an existing order row (status, payment fields...). */
-export function pushOrderPatch(id: string, _patch: Partial<BoxOrder>): void {
-  // Public order patches are limited to payment fields on the server; kitchen
-  // workflow changes go through /api/admin/orders instead.
-  void id;
-  void _patch;
-}
-
-/** Upserts a customer profile (and its default address) in Supabase. */
-export async function pushCustomer(customer: Customer): Promise<Customer | null> {
-  const data = await api<{ customer: Customer }>("/api/customers", {
-    method: "POST",
-    body: JSON.stringify(customer),
+/** Refreshes the signed-in customer's profile (points, saved address). */
+export async function pullCustomer(): Promise<Customer | null> {
+  const data = await api<{ customer: Customer | null }>("/api/customers", {
+    cache: "no-store",
   });
   return data?.customer ?? null;
 }
 
-/** Looks up a customer profile by email. */
-export async function pullCustomer(email: string): Promise<Customer | null> {
-  const data = await api<{ customer: Customer | null }>(
-    `/api/customers?email=${encodeURIComponent(email)}`
-  );
-  return data?.customer ?? null;
+/** Ends the web customer session (clears the httpOnly cookie). */
+export async function signOutCustomer(): Promise<void> {
+  await api("/api/auth/session", { method: "DELETE" });
 }
 
-/** Persists a customer's chosen profile avatar. */
-export function pushAvatar(customerId: string, avatar: string): void {
+/** Persists the signed-in customer's chosen profile avatar. */
+export function pushAvatar(avatar: string): void {
   void api("/api/customers", {
     method: "PATCH",
-    body: JSON.stringify({ id: customerId, avatar }),
+    body: JSON.stringify({ avatar }),
   });
 }
 
-/** Persists the latest points balance for a customer. */
-export function pushPoints(customerId: string, points: number): void {
+/** Persists the default delivery address for the signed-in customer. */
+export function pushAddress(address: DeliveryAddress): void {
   void api("/api/customers", {
     method: "PATCH",
-    body: JSON.stringify({ id: customerId, points }),
-  });
-}
-
-/** Persists the default delivery address for a customer. */
-export function pushAddress(customerId: string, address: DeliveryAddress): void {
-  void api("/api/customers", {
-    method: "PATCH",
-    body: JSON.stringify({ id: customerId, address }),
+    body: JSON.stringify({ address }),
   });
 }

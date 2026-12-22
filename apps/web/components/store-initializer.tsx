@@ -1,34 +1,37 @@
 "use client";
 
 import { useEffect } from "react";
-import { useOrdersStore, useSessionStore } from "@/lib/store";
-import { pullCustomer } from "@/lib/supabase/sync";
+import { useSessionStore } from "@/lib/store";
+import { pullCustomer, pullSession } from "@/lib/supabase/sync";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** Seeds demo data once the persisted stores are available, then syncs from Supabase. */
+/** Restores the signed-in customer from Supabase once the stores hydrate. */
 export function StoreInitializer() {
   const hydrated = useHydrated();
-  const orderCount = useOrdersStore((state) => state.orders.length);
-  const seed = useOrdersStore((state) => state.seed);
-  const customerEmail = useSessionStore((state) => state.customer?.email);
+  const customerId = useSessionStore((state) => state.customer?.id);
   const hydrateCustomer = useSessionStore((state) => state.hydrateCustomer);
 
+  // The httpOnly cookie is the source of truth for web sign-in. Restore or
+  // clear the local profile from the session, then refresh its points/address.
   useEffect(() => {
-    if (hydrated && orderCount === 0) seed();
-  }, [hydrated, orderCount, seed]);
-
-  // Refresh the signed-in profile (points, saved addresses) from Supabase.
-  useEffect(() => {
-    if (!hydrated || !customerEmail) return;
+    if (!hydrated) return;
     let cancelled = false;
-    void pullCustomer(customerEmail).then((saved) => {
-      if (cancelled || !saved) return;
-      hydrateCustomer(saved);
+    void pullSession().then((session) => {
+      if (cancelled || !session?.ok) return;
+      if (!session.customer) {
+        if (useSessionStore.getState().customer) hydrateCustomer(null);
+        return;
+      }
+      hydrateCustomer(session.customer);
+      void pullCustomer().then((saved) => {
+        if (cancelled || !saved) return;
+        if (useSessionStore.getState().customer?.id === saved.id) hydrateCustomer(saved);
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [hydrated, customerEmail, hydrateCustomer]);
+  }, [hydrated, customerId, hydrateCustomer]);
 
   return null;
 }

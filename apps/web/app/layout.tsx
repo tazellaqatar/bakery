@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     template: `%s · ${BAKERY.name}`,
   },
   description:
-    "Gotta Love Dough bakes Basque-style puddings, cookies and cinnamon rolls to order in Doha, Qatar. Build a box of 4, 6 or 12 - Lotus Biscoff, Classic Basque, Oreo or Toasted Almond - and send it straight to the kitchen.",
+    "Gotta Love Dough bakes Basque-style puddings, cookies and cinnamon rolls to order in Doha, Qatar. Build a box of 4, 6 or 12 - Hibiscus, Biscoff, Kinder Bueno, Crème Brûlée, Cookies & Cream, Oreo, Tiramisu, Peanut Butter, Corn Flakes or Chocolate Fudge - and send it straight to the kitchen.",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

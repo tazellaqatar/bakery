@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { simulateBoxOrder, type BoardStatus, type TablesUpdate } from "@bakery/shared";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
+  applyOrderPoints,
   createOrderRecord,
   getOrderById,
   isKitchenStatus,
@@ -53,32 +54,8 @@ export async function POST() {
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }
-
-  // A simulated delivery should exercise the same Shipday path a real one
-  // takes, so the kitchen can see the integration working end to end.
-  let order = result.order;
-  let shipday:
-    | { attempted: boolean; ok: boolean; orderId?: string; error?: string }
-    | undefined;
-  if (order.fulfillment === "delivery") {
-    const [settings, payment] = await Promise.all([
-      readStoreSettings(),
-      readPaymentSettings(),
-    ]);
-    const supabase = getSupabaseAdmin() as AdminSupabase | null;
-    if (supabase && settings.shipdayAutoPush && payment.shipdayApiKey.trim()) {
-      const push = await syncOrderToShipday(supabase, order);
-      order = push.order;
-      shipday = {
-        attempted: push.attempted,
-        ok: push.ok,
-        orderId: push.orderId,
-        error: push.error,
-      };
-    }
-  }
-
-  return NextResponse.json({ ok: true, order, shipday });
+  // Simulated boxes stay local to the board and are never sent to Shipday.
+  return NextResponse.json({ ok: true, order: result.order });
 }
 
 export async function PATCH(request: Request) {
@@ -139,18 +116,63 @@ export async function PATCH(request: Request) {
         : null;
   }
 
-  const { error } = await supabase.from("orders").update(patch).eq("id", id);
-  if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  // The paid transition is claimed with a conditional update, so two requests
+  // at once can't both award points, send a push, or push the order to Shipday.
+  let claimedPaid = false;
+  if (patch.payment_status === "paid" && current.paymentStatus !== "paid") {
+    const { data: claimed, error } = await supabase
+      .from("orders")
+      .update(patch)
+      .eq("id", id)
+      .neq("payment_status", "paid")
+      .select("id");
+    if (error) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    claimedPaid = Boolean(claimed?.length);
+    if (!claimedPaid) {
+      // Another request marked it paid first; still apply the other edits.
+      const rest = { ...patch };
+      delete rest.payment_status;
+      const { error: restError } = await supabase.from("orders").update(rest).eq("id", id);
+      if (restError) {
+        return NextResponse.json({ ok: false, error: restError.message }, { status: 500 });
+      }
+    }
+  } else {
+    const { error } = await supabase.from("orders").update(patch).eq("id", id);
+    if (error) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
   }
 
   let order = (await getOrderById(supabase, id)) ?? current;
   let shipday: Awaited<ReturnType<typeof syncOrderToShipday>> | null = null;
 
-  const becamePaid = body?.paymentStatus === "paid" && current.paymentStatus !== "paid";
-  if (becamePaid && order.fulfillment === "delivery" && !order.shipdayOrderId) {
-    const settings = await readStoreSettings();
-    if (settings.shipdayAutoPush) {
+  const becamePaid = claimedPaid;
+  if (becamePaid && order.paymentMethod === "online") {
+    // Online orders earn/redeem points and get their "Order received" push
+    // only when the kitchen confirms the payment (cash did this at creation).
+    await applyOrderPoints(supabase, order);
+    if (order.customerId) {
+      await pushToCustomer(
+        supabase,
+        order.customerId,
+        null,
+        "Order received",
+        `We've got your ${order.size}-box order ${order.code}. We'll let you know when it's baking.`,
+        { url: "/orders" }
+      );
+    }
+  }
+  if (
+    becamePaid &&
+    order.fulfillment === "delivery" &&
+    order.origin !== "simulated" &&
+    !order.shipdayOrderId
+  ) {
+    const [settings, payment] = await Promise.all([readStoreSettings(), readPaymentSettings()]);
+    if (settings.shipdayAutoPush && payment.shipdayApiKey.trim()) {
       shipday = await syncOrderToShipday(supabase, order);
       order = shipday.order;
     }

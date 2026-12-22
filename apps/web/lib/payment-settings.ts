@@ -90,7 +90,10 @@ export async function writePaymentSettings(settings: PaymentSettings): Promise<v
       shipday_api_key: settings.shipdayApiKey || null,
       updated_at: new Date().toISOString(),
     });
-    if (!error) return;
+    if (error) {
+      throw new Error(`Could not save payment settings: ${error.message}`);
+    }
+    return;
   }
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(FILE, JSON.stringify(settings, null, 2), "utf8");

@@ -23,7 +23,7 @@ export async function GET() {
       .limit(500),
     supabase
       .from("orders")
-      .select("id, customer_id, name, contact, price, payment_status, status, created_at")
+      .select("id, customer_id, name, contact, price, delivery_fee, payment_status, status, created_at")
       .order("created_at", { ascending: false })
       .limit(500),
   ]);
@@ -47,7 +47,9 @@ export async function GET() {
         lat: address.lat ?? undefined,
         lng: address.lng ?? undefined,
       }));
-    const linked = orders.filter((order) => order.customer_id === row.id);
+    const linked = orders.filter(
+      (order) => order.customer_id === row.id && order.status !== "cancelled"
+    );
     return {
       id: row.id,
       name: row.name,
@@ -59,7 +61,7 @@ export async function GET() {
       ordersCount: linked.length,
       paidTotal: linked
         .filter((order) => order.payment_status === "paid")
-        .reduce((sum, order) => sum + order.price, 0),
+        .reduce((sum, order) => sum + order.price + (order.delivery_fee ?? 0), 0),
       lastOrderAt: linked[0]?.created_at ?? null,
     };
   });

@@ -236,7 +236,12 @@ export function AccountingView({
   const cashPaidTotal = sumTotals(cashPaid);
   const onlinePaidTotal = sumTotals(onlinePaid);
   const onlineOpenTotal = sumTotals(onlineOpen);
-  const driverCount = dueBuckets.filter((bucket) => !bucket.pickup).length;
+  // Count real drivers only: the pickup counter and unassigned deliveries are
+  // not drivers.
+  const driverBuckets = dueBuckets.filter((bucket) => !bucket.pickup);
+  const driverCount = driverBuckets.filter((bucket) => bucket.label !== "Unassigned").length;
+  const unassignedCount = driverBuckets.length - driverCount;
+  const pickupCount = dueBuckets.filter((bucket) => bucket.pickup).length;
 
   return (
     <div>
@@ -269,7 +274,11 @@ export function AccountingView({
           value={formatQarCents(cashUnpaidTotal)}
           detail={`${cashUnpaid.length} unpaid cash order${
             cashUnpaid.length === 1 ? "" : "s"
-          } across ${driverCount} driver${driverCount === 1 ? "" : "s"} and pickup counter.`}
+          } across ${driverCount} driver${driverCount === 1 ? "" : "s"}${
+            unassignedCount
+              ? `, ${unassignedCount} unassigned deliver${unassignedCount === 1 ? "y" : "ies"}`
+              : ""
+          }${pickupCount ? " and the pickup counter" : ""}.`}
           tone="cash"
         />
         <StatCard
@@ -299,7 +308,7 @@ export function AccountingView({
       <section className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <p className="micro text-raspberry-ink">Cash due per driver</p>
+            <p className="micro text-raspberry-ink">Cash due by driver &amp; counter</p>
             <h2 className="display mt-1.5 text-2xl text-ink sm:text-3xl">
               Who owes what in cash.
             </h2>

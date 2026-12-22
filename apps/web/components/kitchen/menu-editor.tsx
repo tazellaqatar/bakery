@@ -388,7 +388,13 @@ export function MenuEditor({
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           {draft.boxes.map((box) => {
             const priceNumber = Number(box.price);
-            const validPrice = box.price.trim() !== "" && Number.isFinite(priceNumber) && priceNumber >= 0;
+            const validPrice =
+              box.price.trim() !== "" &&
+              Number.isFinite(priceNumber) &&
+              Number.isInteger(priceNumber) &&
+              priceNumber >= 0;
+            const fractionalPrice =
+              box.price.trim() !== "" && Number.isFinite(priceNumber) && !Number.isInteger(priceNumber);
             const perTreat = validPrice ? (priceNumber / box.size).toFixed(priceNumber % box.size === 0 ? 0 : 2) : null;
             return (
               <article
@@ -453,6 +459,8 @@ export function MenuEditor({
                       for a {box.size}-box
                       {perTreat ? <> (about {perTreat} QAR a treat)</> : null}.
                     </>
+                  ) : fractionalPrice ? (
+                    "Prices are in whole QAR - round it to a whole number (for example 26)."
                   ) : (
                     "Enter a price to see how it reads to customers."
                   )}

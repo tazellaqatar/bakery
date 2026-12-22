@@ -23,13 +23,23 @@ export default function ProductScreen() {
   const [format, setFormat] = useState<ProductFormat>("pudding");
 
   const found = menu.flavors.find((entry) => entry.id === id);
-  const flavor = found && found.available !== false ? found : undefined;
+  const soldOut = Boolean(found && found.available === false);
+  const flavor = found && !soldOut ? found : undefined;
 
   if (!flavor) {
     return (
       <Screen edges={["top", "bottom"]}>
         <View style={styles.centered}>
-          <Text style={styles.notFound}>We couldn&apos;t find that flavour.</Text>
+          <Text style={styles.notFound}>
+            {soldOut
+              ? `${found?.name ?? "That flavour"} is sold out right now.`
+              : "We couldn't find that flavour."}
+          </Text>
+          {soldOut ? (
+            <Text style={styles.notFoundBody}>
+              Check back soon, or pick another treat from the shop.
+            </Text>
+          ) : null}
           <PillButton label="Back to the shop" onPress={() => router.replace("/shop")} />
         </View>
       </Screen>
@@ -163,6 +173,7 @@ export default function ProductScreen() {
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32, gap: 16 },
   notFound: { fontFamily: Fonts.display, fontSize: 24, color: Colors.ink, textAlign: "center" },
+  notFoundBody: { fontFamily: Fonts.sans, fontSize: 13.5, lineHeight: 20, color: Colors.inkSoft, textAlign: "center" },
   topBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
   backButton: { width: 40, height: 40, borderRadius: Radius.pill, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.line, alignItems: "center", justifyContent: "center", ...Shadow },
   topBrand: { flex: 1, alignItems: "center" },

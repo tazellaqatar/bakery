@@ -16,6 +16,7 @@ import {
   type MenuData,
   type ProductFormat,
   type Pudding,
+  type Tables,
   type TablesUpdate,
 } from "@bakery/shared";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
@@ -203,31 +204,47 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
     throw new Error("Nothing to update.");
   }
 
-  const imageIds = flavorUpdates
-    .filter(
-      (flavor) =>
-        (flavor.image !== undefined || flavor.formatDetails !== undefined) &&
-        isFlavorId(flavor.id)
-    )
-    .map((flavor) => flavor.id);
-  const previousImages = new Map<string, string>();
-  const previousDetails = new Map<string, FlavorFormatDetails>();
-  if (imageIds.length) {
-    const { data, error } = await supabase
-      .from("flavors")
-      .select("id, image, format_details")
-      .in("id", imageIds);
-    if (error) throw new Error(error.message);
-    for (const row of data ?? []) {
-      previousImages.set(row.id, row.image ?? "");
-      previousDetails.set(row.id, normalizeFormatDetails(row.format_details));
-    }
-  }
-  const removedImages = new Set<string>();
-  const finalPictures = new Map<string, string[]>();
-
+  // Validate every id and value before touching the database, so a bad field
+  // can never leave the menu half-saved.
   for (const flavor of flavorUpdates) {
     if (!isFlavorId(flavor.id)) throw new Error(`Unknown flavour: ${String(flavor.id)}`);
+  }
+  for (const box of boxUpdates) {
+    if (!VALID_SIZES.includes(box.size as BoxSize)) {
+      throw new Error(`Unknown box size: ${String(box.size)}`);
+    }
+  }
+
+  const flavorIds = [...new Set(flavorUpdates.map((flavor) => flavor.id))];
+  const { data: previousFlavorRows, error: previousFlavorError } = await supabase
+    .from("flavors")
+    .select("*")
+    .in("id", flavorIds);
+  if (previousFlavorError) throw new Error(previousFlavorError.message);
+  const previousFlavors = new Map(
+    (previousFlavorRows ?? []).map((row) => [row.id, row as Tables<"flavors">])
+  );
+
+  const { data: previousBoxRows, error: previousBoxError } = await supabase
+    .from("box_sizes")
+    .select("*");
+  if (previousBoxError) throw new Error(previousBoxError.message);
+  const previousBoxes = new Map(
+    (previousBoxRows ?? []).map((row) => [row.size, row as Tables<"box_sizes">])
+  );
+
+  const removedImages = new Set<string>();
+  const finalPictures = new Map<string, string[]>();
+  const flavorPatches: Array<{
+    id: string;
+    patch: TablesUpdate<"flavors">;
+    previous: Tables<"flavors"> | undefined;
+  }> = [];
+
+  for (const flavor of flavorUpdates) {
+    const previous = previousFlavors.get(flavor.id);
+    const previousImage = previous?.image ?? "";
+    const previousDetails = normalizeFormatDetails(previous?.format_details);
     const patch: TablesUpdate<"flavors"> = {};
     if (flavor.name !== undefined) {
       const name = String(flavor.name).trim();
@@ -264,18 +281,13 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
     // Remember which upload files this flavour used before and after, so replaced
     // pictures can be removed from storage once the save succeeds.
     if (flavor.image !== undefined || flavor.formatDetails !== undefined) {
-      const nextImage =
-        (patch.image as string | undefined) ?? previousImages.get(flavor.id) ?? "";
+      const nextImage = (patch.image as string | undefined) ?? previousImage;
       const nextDetails =
         flavor.formatDetails !== undefined
           ? normalizeFormatDetails(patch.format_details as FlavorFormatDetails)
-          : (previousDetails.get(flavor.id) ?? {});
+          : previousDetails;
       const kept = new Set(referencedPictures(nextImage, nextDetails).flatMap(uploadedPicturePaths));
-      const before = referencedPictures(
-        previousImages.get(flavor.id) ?? "",
-        previousDetails.get(flavor.id) ?? {}
-      );
-      for (const url of before) {
+      for (const url of referencedPictures(previousImage, previousDetails)) {
         for (const path of uploadedPicturePaths(url)) {
           if (!kept.has(path)) removedImages.add(path);
         }
@@ -283,9 +295,75 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
       finalPictures.set(flavor.id, referencedPictures(nextImage, nextDetails));
     }
     if (flavor.available !== undefined) patch.available = Boolean(flavor.available);
-    if (!Object.keys(patch).length) continue;
-    const { error } = await supabase.from("flavors").update(patch).eq("id", flavor.id);
-    if (error) throw new Error(error.message);
+    if (Object.keys(patch).length) flavorPatches.push({ id: flavor.id, patch, previous });
+  }
+
+  const boxPatches: Array<{
+    size: number;
+    patch: TablesUpdate<"box_sizes">;
+    previous: Tables<"box_sizes"> | undefined;
+  }> = [];
+  for (const box of boxUpdates) {
+    const patch: TablesUpdate<"box_sizes"> = {};
+    if (box.name !== undefined) {
+      const name = String(box.name).trim();
+      if (!name) throw new Error("Box name cannot be empty.");
+      patch.name = name.slice(0, 80);
+    }
+    if (box.blurb !== undefined) patch.blurb = String(box.blurb).trim().slice(0, 120);
+    if (box.price !== undefined) {
+      const price = Number(box.price);
+      // Prices are whole QAR in the editor, stored as whole-riyal cents.
+      if (!Number.isInteger(price) || price < 0) {
+        throw new Error("Box price must be a whole number of QAR (cents must be a multiple of 100).");
+      }
+      patch.price = price;
+    }
+    if (Object.keys(patch).length) {
+      boxPatches.push({
+        size: box.size,
+        patch,
+        previous: previousBoxes.get(box.size as BoxSize),
+      });
+    }
+  }
+
+  const appliedFlavors: typeof flavorPatches = [];
+  const appliedBoxes: typeof boxPatches = [];
+  try {
+    for (const entry of flavorPatches) {
+      const { error } = await supabase.from("flavors").update(entry.patch).eq("id", entry.id);
+      if (error) throw new Error(error.message);
+      appliedFlavors.push(entry);
+    }
+    for (const entry of boxPatches) {
+      const { error } = await supabase.from("box_sizes").update(entry.patch).eq("size", entry.size);
+      if (error) throw new Error(error.message);
+      appliedBoxes.push(entry);
+    }
+  } catch (error) {
+    // Put back anything already written so a failed save leaves the menu as it was.
+    for (const entry of appliedBoxes.reverse()) {
+      const restore: Record<string, unknown> = {};
+      for (const key of Object.keys(entry.patch)) {
+        restore[key] = (entry.previous as Record<string, unknown> | undefined)?.[key] ?? null;
+      }
+      await supabase
+        .from("box_sizes")
+        .update(restore as TablesUpdate<"box_sizes">)
+        .eq("size", entry.size);
+    }
+    for (const entry of appliedFlavors.reverse()) {
+      const restore: Record<string, unknown> = {};
+      for (const key of Object.keys(entry.patch)) {
+        restore[key] = (entry.previous as Record<string, unknown> | undefined)?.[key] ?? null;
+      }
+      await supabase
+        .from("flavors")
+        .update(restore as TablesUpdate<"flavors">)
+        .eq("id", entry.id);
+    }
+    throw error;
   }
 
   // The new picture is saved, so remove the old upload files from the `flavours` bucket.
@@ -302,27 +380,6 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
         .remove(toRemove)
         .catch(() => undefined);
     }
-  }
-
-  for (const box of boxUpdates) {
-    if (!VALID_SIZES.includes(box.size as BoxSize)) {
-      throw new Error(`Unknown box size: ${String(box.size)}`);
-    }
-    const patch: TablesUpdate<"box_sizes"> = {};
-    if (box.name !== undefined) {
-      const name = String(box.name).trim();
-      if (!name) throw new Error("Box name cannot be empty.");
-      patch.name = name.slice(0, 80);
-    }
-    if (box.blurb !== undefined) patch.blurb = String(box.blurb).trim().slice(0, 120);
-    if (box.price !== undefined) {
-      const price = Number(box.price);
-      if (!Number.isFinite(price) || price < 0) throw new Error("Box price must be zero or more.");
-      patch.price = Math.round(price);
-    }
-    if (!Object.keys(patch).length) continue;
-    const { error } = await supabase.from("box_sizes").update(patch).eq("size", box.size);
-    if (error) throw new Error(error.message);
   }
 
   // Drop the cached menu so the caller and the next visitor see the new values.

@@ -5,7 +5,7 @@ export const metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="bg-cream px-5 py-14 text-ink sm:px-8">
+    <section className="bg-cream px-5 py-14 text-ink sm:px-8">
       <div className="mx-auto max-w-2xl">
         <p className="micro text-raspberry-ink">Gotta Love Dough</p>
         <h1 className="display mt-3 text-4xl leading-none tracking-[-0.03em] sm:text-5xl">
@@ -78,6 +78,6 @@ export default function PrivacyPage() {
           </div>
         </section>
       </div>
-    </main>
+    </section>
   );
 }

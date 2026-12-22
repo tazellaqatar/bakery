@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isShipdayDelivered, type TablesUpdate } from "@bakery/shared";
 import { pushToCustomer } from "@/lib/push";
@@ -10,18 +11,32 @@ interface ShipdayWebhook {
   order?: { id?: number | string; order_number?: string };
 }
 
+function tokenMatches(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 /**
  * Public: Shipday order updates (driver accepted, picked up, delivered...).
- * Add this URL in the Shipday dashboard. When SHIPDAY_WEBHOOK_TOKEN is set,
- * the "token" header Shipday sends must match it.
+ * Add this URL in the Shipday dashboard. The "token" header Shipday sends
+ * must match SHIPDAY_WEBHOOK_TOKEN; a missing env value rejects every call.
  *
- * A delivered order moves to handed_over and records ALREADY_DELIVERED, so
- * the kitchen board and the customer app both show it as delivered.
+ * Orders are matched only by their unguessable Shipday order id. A delivered
+ * order moves to handed_over and records ALREADY_DELIVERED, so the kitchen
+ * board and the customer app both show it as delivered.
  */
 export async function POST(request: Request) {
   const expected = (process.env.SHIPDAY_WEBHOOK_TOKEN || "").trim();
+  if (!expected) {
+    return NextResponse.json(
+      { ok: false, error: "Shipday webhook is not configured." },
+      { status: 503 }
+    );
+  }
   const provided = (request.headers.get("token") || "").trim();
-  if (expected && provided !== expected) {
+  if (!tokenMatches(provided, expected)) {
     return NextResponse.json({ ok: false, error: "Invalid webhook token." }, { status: 401 });
   }
 
@@ -31,35 +46,17 @@ export async function POST(request: Request) {
   }
 
   const payload = (await request.json().catch(() => null)) as ShipdayWebhook | null;
-  const shipdayId = payload?.order?.id !== undefined ? String(payload.order.id) : "";
-  const code = (payload?.order?.order_number || "").trim();
-  if (!shipdayId && !code) {
+  const shipdayId = payload?.order?.id !== undefined ? String(payload.order.id).trim() : "";
+  if (!shipdayId) {
     return NextResponse.json({ ok: false, error: "Order id is missing." }, { status: 400 });
   }
 
-  let order: {
-    id: string;
-    code: string;
-    status: string;
-    shipday_status: string | null;
-    customer_id: string | null;
-  } | null = null;
-  if (shipdayId) {
-    const { data } = await supabase
-      .from("orders")
-      .select("id, code, status, shipday_status, customer_id")
-      .eq("shipday_order_id", shipdayId)
-      .limit(1);
-    order = data?.[0] ?? null;
-  }
-  if (!order && code) {
-    const { data } = await supabase
-      .from("orders")
-      .select("id, code, status, shipday_status, customer_id")
-      .eq("code", code)
-      .limit(1);
-    order = data?.[0] ?? null;
-  }
+  const { data: rows } = await supabase
+    .from("orders")
+    .select("id, code, status, shipday_status, customer_id")
+    .eq("shipday_order_id", shipdayId)
+    .limit(1);
+  const order = rows?.[0] ?? null;
   if (!order) {
     return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
   }

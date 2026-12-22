@@ -455,7 +455,7 @@ export function BoxBuilder() {
                     : `Fill ${remaining} more slot${remaining === 1 ? "" : "s"}`}
               </button>
               <p className="mt-2.5 hidden text-center text-[11px] leading-relaxed text-cream/40 sm:block">
-                No account needed. Pay securely with MyFatoorah.
+                Pay securely with MyFatoorah. Sign in for Cult Card points.
               </p>
             </div>
           </aside>

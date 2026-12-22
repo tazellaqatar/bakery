@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import type { BoxOrder, TablesUpdate } from "@bakery/shared";
+import type { BoxOrder } from "@bakery/shared";
 import { requireAdmin } from "@/lib/admin-auth";
+import { getCustomerIdFromRequest } from "@/lib/customer-auth";
 import {
   createOrderRecord,
-  isPaymentStatus,
   listOrders,
-  toBoxOrder,
   type AdminSupabase,
-  type OrderWithItems,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { readPaymentSettings } from "@/lib/payment-settings";
@@ -88,11 +86,12 @@ export async function GET(request: Request) {
   }
 }
 
-/** Public: places a new customer order. Price and day are computed on the server. */
+/** Public: places a new customer order. Price, day and points are server-side. */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as Partial<BoxOrder> | null;
   if (!body) return NextResponse.json({ ok: false, error: "Invalid order." }, { status: 400 });
-  const result = await createOrderRecord(body, { origin: "customer" });
+  const customerId = await getCustomerIdFromRequest(request);
+  const result = await createOrderRecord(body, { origin: "customer", customerId });
   if (!result.ok) {
     console.error("[orders] public order rejected", {
       id: body.id,
@@ -118,64 +117,12 @@ export async function POST(request: Request) {
 }
 
 /**
- * Public: payment callback only. Lets the browser record the MyFatoorah
- * result by order code/id; kitchen workflow fields cannot be changed here.
+ * Payment status is never set by the browser. MyFatoorah confirmation goes
+ * through /api/myfatoorah/verify, which checks the invoice with MyFatoorah.
  */
-export async function PATCH(request: Request) {
-  const supabase = getSupabaseAdmin() as AdminSupabase | null;
-  if (!supabase) {
-    return NextResponse.json({ ok: false, configured: false }, { status: 503 });
-  }
-  const body = (await request.json().catch(() => null)) as
-    | {
-        id?: string;
-        code?: string;
-        paymentStatus?: string;
-        paymentId?: string;
-        paymentUrl?: string;
-      }
-    | null;
-  if (!body?.id && !body?.code) {
-    return NextResponse.json({ ok: false, error: "Order id or code is required." }, { status: 400 });
-  }
-
-  const patch: TablesUpdate<"orders"> = { updated_at: new Date().toISOString() };
-  if (body.paymentStatus !== undefined) {
-    if (!isPaymentStatus(body.paymentStatus)) {
-      return NextResponse.json({ ok: false, error: "Unknown payment status." }, { status: 400 });
-    }
-    patch.payment_status = body.paymentStatus;
-  }
-  if (body.paymentId !== undefined) patch.payment_id = body.paymentId || null;
-  if (body.paymentUrl !== undefined) patch.payment_url = body.paymentUrl || null;
-
-  const selectQuery = supabase
-    .from("orders")
-    .select("*, order_items(flavor_id, format_id, slot_index)")
-    .limit(1);
-  const { data: existingRows } = await (body.id
-    ? selectQuery.eq("id", body.id)
-    : selectQuery.eq("code", body.code!));
-  const existingRow = existingRows?.[0];
-  if (!existingRow) {
-    return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
-  }
-
-  const { error } = await (body.id
-    ? supabase.from("orders").update(patch).eq("id", body.id)
-    : supabase.from("orders").update(patch).eq("code", body.code!));
-  if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-  }
-
-  // If this payment made a delivery order paid, auto-push it to Shipday.
-  if (body.paymentStatus === "paid" && existingRow.payment_status !== "paid") {
-    const settings = await readStoreSettings();
-    if (settings.shipdayAutoPush && existingRow.fulfillment === "delivery" && !existingRow.shipday_order_id) {
-      const order = toBoxOrder(existingRow as OrderWithItems);
-      await syncOrderToShipday(supabase, order);
-    }
-  }
-
-  return NextResponse.json({ ok: true });
+export async function PATCH() {
+  return NextResponse.json(
+    { ok: false, error: "Payment status is confirmed by the server. Use /api/myfatoorah/verify." },
+    { status: 405 }
+  );
 }

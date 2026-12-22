@@ -7,6 +7,7 @@
  * The admin dashboard connects through http://localhost:${WA_WORKER_PORT}.
  * Start it with start-worker.cmd (or `node index.cjs`).
  */
+const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -18,6 +19,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const ENV_FILE = path.join(ROOT, "apps", "web", ".env");
 const QR_FILE = path.join(__dirname, "qr.png");
 const POLL_MS = 5_000;
+const RECONNECT_MS = 5_000;
 const HTTP_PORT = Number(process.env.WA_WORKER_PORT || 3201);
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -51,6 +53,16 @@ const supabase = createClient(supabaseUrl, serviceKey, {
 });
 
 const chrome = CHROME_CANDIDATES.find((candidate) => fs.existsSync(candidate));
+const workerToken = (env.WA_WORKER_TOKEN || env.NEXT_PUBLIC_WA_WORKER_TOKEN || "").trim();
+const allowedOrigins = new Set(
+  (
+    env.WA_ALLOWED_ORIGINS ||
+    "https://gotta-love-dough.vercel.app,http://localhost:3000,http://127.0.0.1:3000"
+  )
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
 
 /* ----------------------------- Connection state ---------------------------- */
 
@@ -61,62 +73,116 @@ let pairingCode = "";
 let pairingPhone = "";
 let requestedPhone = "";
 let pairRequested = false;
+let reconnecting = false;
+let client = null;
 
-const client = new Client({
-  authStrategy: new LocalAuth({ dataPath: path.join(__dirname, ".wwebjs_auth") }),
-  puppeteer: {
-    headless: true,
-    ...(chrome ? { executablePath: chrome } : {}),
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  },
-});
+function safeTokenEqual(provided, expected) {
+  const a = Buffer.from(provided || "");
+  const b = Buffer.from(expected || "");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
-client.on("qr", async (qr) => {
-  connectionState = "qr";
-  latestQrDataUrl = await qrcode.toDataURL(qr, { width: 320, margin: 1 }).catch(() => "");
-  await qrcode.toFile(QR_FILE, qr, { width: 420, margin: 2 }).catch(() => {});
-  if (requestedPhone && !pairRequested) {
-    pairRequested = true;
-    try {
-      const code = await client.requestPairingCode(requestedPhone);
-      pairingCode = code;
-      pairingPhone = requestedPhone;
-      console.log(
-        `[pairing] On the phone: WhatsApp > Linked devices > Link with phone number, then enter ${code}`
-      );
-      return;
-    } catch (err) {
-      pairRequested = false;
-      console.log("[pairing]", err && err.message ? err.message : err);
-    }
-  }
-  console.log("[qr] New QR ready for the admin dashboard.");
-});
-client.on("ready", () => {
-  connectionState = "connected";
-  pairingCode = "";
-  latestQrDataUrl = "";
-  console.log("[ready] WhatsApp connected.");
+function normalizeQatarPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (/^974[3567]\d{7}$/.test(digits)) return digits;
+  if (/^[3567]\d{7}$/.test(digits)) return `974${digits}`;
+  return "";
+}
+
+async function requestPairingFor(phone) {
+  if (!client || connectionState === "connected" || pairRequested) return;
+  pairRequested = true;
   try {
-    fs.unlinkSync(QR_FILE);
-  } catch {}
-  void poll();
-});
-client.on("auth_failure", (message) => {
-  connectionState = "disconnected";
-  console.log("[auth_failure]", message);
-});
-client.on("disconnected", (reason) => {
-  connectionState = "disconnected";
-  console.log("[disconnected]", reason);
-});
+    const code = await client.requestPairingCode(phone);
+    pairingCode = code;
+    pairingPhone = phone;
+    console.log(
+      `[pairing] On the phone: WhatsApp > Linked devices > Link with phone number, then enter ${code}`
+    );
+  } catch (err) {
+    pairRequested = false;
+    console.log("[pairing]", err && err.message ? err.message : err);
+  }
+}
+
+function createClient() {
+  const next = new Client({
+    authStrategy: new LocalAuth({ dataPath: path.join(__dirname, ".wwebjs_auth") }),
+    puppeteer: {
+      headless: true,
+      ...(chrome ? { executablePath: chrome } : {}),
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    },
+  });
+
+  next.on("qr", async (qr) => {
+    connectionState = "qr";
+    latestQrDataUrl = await qrcode.toDataURL(qr, { width: 320, margin: 1 }).catch(() => "");
+    await qrcode.toFile(QR_FILE, qr, { width: 420, margin: 2 }).catch(() => {});
+    if (requestedPhone && !pairRequested) {
+      await requestPairingFor(requestedPhone);
+      if (pairingCode) return;
+    }
+    console.log("[qr] New QR ready for the admin dashboard.");
+  });
+  next.on("ready", () => {
+    connectionState = "connected";
+    pairingCode = "";
+    pairingPhone = "";
+    requestedPhone = "";
+    pairRequested = false;
+    latestQrDataUrl = "";
+    console.log("[ready] WhatsApp connected.");
+    try {
+      fs.unlinkSync(QR_FILE);
+    } catch {}
+    void poll();
+  });
+  next.on("auth_failure", (message) => {
+    connectionState = "disconnected";
+    console.log("[auth_failure]", message);
+    scheduleReconnect();
+  });
+  next.on("disconnected", (reason) => {
+    connectionState = "disconnected";
+    console.log("[disconnected]", reason);
+    scheduleReconnect();
+  });
+  return next;
+}
+
+function scheduleReconnect() {
+  if (reconnecting) return;
+  reconnecting = true;
+  setTimeout(async () => {
+    try {
+      if (client) {
+        await client.destroy().catch(() => {});
+      }
+    } catch {}
+    client = createClient();
+    connectionState = "starting";
+    latestQrDataUrl = "";
+    pairingCode = "";
+    pairRequested = false;
+    reconnecting = false;
+    try {
+      await client.initialize();
+    } catch (err) {
+      connectionState = "disconnected";
+      console.log("[reconnect]", err && err.message ? err.message : err);
+      scheduleReconnect();
+    }
+  }, RECONNECT_MS);
+}
 
 /* -------------------------------- Sending --------------------------------- */
 
 let busy = false;
 
 async function poll() {
-  if (busy) return;
+  if (busy || connectionState !== "connected" || !client) return;
   busy = true;
   try {
     const { data, error } = await supabase
@@ -189,15 +255,34 @@ function readBody(req) {
   });
 }
 
+function requestToken(req) {
+  const auth = String(req.headers.authorization || "");
+  if (auth.toLowerCase().startsWith("bearer ")) return auth.slice(7).trim();
+  return String(req.headers["x-worker-token"] || "").trim();
+}
+
 const server = http.createServer(async (req, res) => {
-  // The kitchen dashboard runs on another origin (https://...vercel.app).
-  res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("Access-Control-Allow-Private-Network", "true");
+  const origin = req.headers.origin;
+  if (origin) {
+    if (!allowedOrigins.has(origin)) {
+      sendJson(res, 403, { ok: false, error: "Origin not allowed." });
+      return;
+    }
+    // The kitchen dashboard runs on an allow-listed origin.
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Worker-Token");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+  }
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
+    return;
+  }
+
+  if (workerToken && !safeTokenEqual(requestToken(req), workerToken)) {
+    sendJson(res, 401, { ok: false, error: "Worker token required." });
     return;
   }
 
@@ -212,15 +297,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.method === "POST" && url.pathname === "/pair") {
+    if (connectionState === "connected") {
+      sendJson(res, 409, { ok: false, error: "WhatsApp is already connected." });
+      return;
+    }
     const body = await readBody(req);
-    const phone = String(body.phone || "").replace(/\D/g, "");
+    const phone = normalizeQatarPhone(body.phone);
     if (!phone) {
-      sendJson(res, 400, { ok: false, error: "Enter the WhatsApp phone number." });
+      sendJson(res, 400, {
+        ok: false,
+        error: "Enter a Qatar WhatsApp number like +974 5555 1234.",
+      });
       return;
     }
     requestedPhone = phone;
     pairRequested = false;
     pairingCode = "";
+    pairingPhone = "";
+    if (connectionState === "qr") {
+      await requestPairingFor(phone);
+    }
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -235,10 +331,19 @@ server.listen(HTTP_PORT, "127.0.0.1", () => {
 
 async function main() {
   if (env.PAIRING_PHONE) {
-    requestedPhone = String(env.PAIRING_PHONE).replace(/\D/g, "");
-    console.log(`[pairing] Using +${requestedPhone} for the pairing code.`);
+    requestedPhone = normalizeQatarPhone(env.PAIRING_PHONE);
+    if (requestedPhone) {
+      console.log(`[pairing] Using +${requestedPhone} for the pairing code.`);
+    }
   }
-  client.initialize();
+  client = createClient();
+  try {
+    await client.initialize();
+  } catch (err) {
+    connectionState = "disconnected";
+    console.log("[startup]", err && err.message ? err.message : err);
+    scheduleReconnect();
+  }
   setInterval(() => void poll(), POLL_MS);
 }
 

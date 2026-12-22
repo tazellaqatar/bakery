@@ -1,4 +1,6 @@
 import {
+  ORDER_TIME_SLOTS,
+  REWARD_THRESHOLD,
   boxPriceFrom,
   isActiveOrderDay,
   isFlavorId,
@@ -6,7 +8,9 @@ import {
   makeOrderCode,
   normalizeBoxSlots,
   normalizeDeliveryFeeCents,
+  normalizeQatarPhone,
   orderTimingError,
+  pointsFor,
   qatarDayLabel,
   resolveFulfillmentDateKey,
   type BoardStatus,
@@ -33,6 +37,16 @@ export type OrderWithItems = OrderRow & { order_items: ItemRow[] | null };
 export const ORDER_SELECT = "*, order_items(flavor_id, format_id, slot_index)";
 
 export type AdminSupabase = SupabaseClient<Database>;
+
+/** Qatar bounding box for delivery pins (Doha and around). */
+const QATAR_BOUNDS = { minLat: 24.4, maxLat: 26.2, minLng: 50.7, maxLng: 51.8 };
+
+/**
+ * Orders the kitchen board should show: cash orders (paid on handover),
+ * online orders once MyFatoorah confirms payment, and simulated demos.
+ * Abandoned online checkouts stay hidden.
+ */
+const BOARD_FILTER = "payment_method.eq.cash,payment_status.eq.paid,origin.eq.simulated";
 
 export function toBoxOrder(row: OrderWithItems): BoxOrder {
   return {
@@ -96,6 +110,7 @@ export async function listOrders(supabase: AdminSupabase, limit = 500): Promise<
   const { data, error } = await supabase
     .from("orders")
     .select(ORDER_SELECT)
+    .or(BOARD_FILTER)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
@@ -106,16 +121,28 @@ export async function listOrders(supabase: AdminSupabase, limit = 500): Promise<
 export async function listOrdersSince(
   supabase: AdminSupabase,
   since: string,
-  limit = 200
+  pageSize = 200
 ): Promise<BoxOrder[]> {
-  const { data, error } = await supabase
-    .from("orders")
-    .select(ORDER_SELECT)
-    .gt("updated_at", since)
-    .order("updated_at", { ascending: true })
-    .limit(limit);
-  if (error) throw new Error(error.message);
-  return (data as OrderWithItems[]).map(toBoxOrder);
+  // Drain every page: stopping at one page would drop changes past the cap,
+  // because the poll cursor moves past them on the next request.
+  const size = Math.max(1, Math.min(pageSize, 200));
+  const maxRows = 10_000;
+  const rows: OrderWithItems[] = [];
+  for (let from = 0; from < maxRows; from += size) {
+    const { data, error } = await supabase
+      .from("orders")
+      .select(ORDER_SELECT)
+      .or(BOARD_FILTER)
+      .gt("updated_at", since)
+      .order("updated_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as OrderWithItems[];
+    rows.push(...page);
+    if (page.length < size) break;
+  }
+  return rows.map(toBoxOrder);
 }
 
 export async function getOrderById(
@@ -134,6 +161,8 @@ export async function getOrderById(
 export interface CreateOrderOptions {
   origin: "customer" | "simulated";
   now?: Date;
+  /** Signed-in customer id from the session token. */
+  customerId?: string | null;
 }
 
 export type CreateOrderResult =
@@ -142,6 +171,42 @@ export type CreateOrderResult =
 
 const VALID_SIZES = [4, 6, 12];
 const PUBLIC_PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "pending"];
+
+function isValidContact(value: string): boolean {
+  if (normalizeQatarPhone(value)) return true;
+  const handle = value.replace(/^@/, "");
+  return /^[A-Za-z0-9._]{2,30}$/.test(handle) && /[A-Za-z_]/.test(handle);
+}
+
+/**
+ * Adds the order's earned points and deducts a redeemed reward in one balance
+ * update. Called once when the order becomes real: cash orders at creation,
+ * online orders when MyFatoorah confirms payment.
+ */
+export async function applyOrderPoints(
+  supabase: AdminSupabase,
+  order: Pick<BoxOrder, "customerId" | "price" | "reward">
+): Promise<void> {
+  if (!order.customerId) return;
+  const delta = pointsFor(order.price) - (order.reward ? REWARD_THRESHOLD : 0);
+  if (delta === 0) return;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const { data } = await supabase
+      .from("customers")
+      .select("points")
+      .eq("id", order.customerId)
+      .maybeSingle();
+    if (!data) return;
+    const next = Math.max(0, data.points + delta);
+    const { data: updated, error } = await supabase
+      .from("customers")
+      .update({ points: next })
+      .eq("id", order.customerId)
+      .eq("points", data.points)
+      .select("id");
+    if (!error && updated && updated.length) return;
+  }
+}
 
 /**
  * Validates a client/simulated order, applies server-side box pricing and the
@@ -163,6 +228,13 @@ export async function createOrderRecord(
   if (!name || !contact) {
     return { ok: false, status: 400, error: "Name and phone or Instagram handle are required." };
   }
+  if (!isValidContact(contact)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Add a Qatar mobile number like +974 5555 1234 or an Instagram handle.",
+    };
+  }
 
   const size = Number(raw.size);
   if (!VALID_SIZES.includes(size)) {
@@ -170,15 +242,18 @@ export async function createOrderRecord(
   }
   const slots = normalizeBoxSlots(Array.isArray(raw.slots) ? raw.slots : []);
   const reward = raw.reward === true;
-  if (!slots.length) return { ok: false, status: 400, error: "Add at least one treat to the box." };
-  if (slots.some((item) => !isFlavorId(item.flavor))) {
-    return { ok: false, status: 400, error: "One of those flavours is no longer on the menu." };
-  }
   if (reward && slots.length !== size + 1) {
     return { ok: false, status: 400, error: "A reward box needs one extra free treat." };
   }
-  if (!reward && slots.length > size) {
-    return { ok: false, status: 400, error: "More treats than fit in that box." };
+  if (!reward && slots.length !== size) {
+    return {
+      ok: false,
+      status: 400,
+      error: slots.length < size ? "Your box isn't quite full yet." : "More treats than fit in that box.",
+    };
+  }
+  if (slots.some((item) => !isFlavorId(item.flavor))) {
+    return { ok: false, status: 400, error: "One of those flavours is no longer on the menu." };
   }
 
   const fulfillment = raw.fulfillment === "delivery" ? "delivery" : raw.fulfillment === "pickup" ? "pickup" : null;
@@ -186,15 +261,58 @@ export async function createOrderRecord(
 
   const lat = Number(raw.deliveryLat);
   const lng = Number(raw.deliveryLng);
-  const hasPin = Number.isFinite(lat) && Number.isFinite(lng) && raw.deliveryLat !== undefined && raw.deliveryLng !== undefined;
+  const hasPin =
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    raw.deliveryLat !== undefined &&
+    raw.deliveryLng !== undefined &&
+    lat >= QATAR_BOUNDS.minLat &&
+    lat <= QATAR_BOUNDS.maxLat &&
+    lng >= QATAR_BOUNDS.minLng &&
+    lng <= QATAR_BOUNDS.maxLng;
   if (fulfillment === "delivery" && !hasPin) {
-    return { ok: false, status: 400, error: "Drop a pin on the map for delivery." };
+    return { ok: false, status: 400, error: "Drop a pin inside Qatar for delivery." };
   }
 
   const menu = await readMenuData();
+  for (const item of slots) {
+    const flavor = menu.flavors.find((entry) => entry.id === item.flavor);
+    if (!flavor || flavor.available === false) {
+      return { ok: false, status: 400, error: "One of those flavours is no longer available." };
+    }
+    if (!menu.formats.some((format) => format.id === item.format)) {
+      return { ok: false, status: 400, error: "One of those formats is no longer available." };
+    }
+  }
+
   const price = boxPriceFrom(menu.boxes, size as BoxOrder["size"]);
   const deliveryFee =
     fulfillment === "delivery" ? normalizeDeliveryFeeCents(menu.deliveryFeeCents) : 0;
+
+  // Link the order only to the signed-in account from the session token.
+  let customerId: string | null = null;
+  let customerEmail: string | undefined;
+  if (options.customerId) {
+    const { data: profile } = await supabase
+      .from("customers")
+      .select("id, points, email")
+      .eq("id", options.customerId)
+      .maybeSingle();
+    if (profile) {
+      customerId = profile.id;
+      customerEmail = profile.email ?? undefined;
+      if (reward && profile.points < REWARD_THRESHOLD) {
+        return {
+          ok: false,
+          status: 400,
+          error: `You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`,
+        };
+      }
+    }
+  }
+  if (reward && !customerId) {
+    return { ok: false, status: 400, error: "Sign in to redeem your Cult Card reward." };
+  }
 
   // Auto-assign the delivery driver with the fewest active orders, if the
   // kitchen turned that on and has a driver list.
@@ -218,25 +336,14 @@ export async function createOrderRecord(
     }
   }
 
-  // Link the order to the account that placed it (for push updates).
-  const customerEmail =
-    typeof raw.customerEmail === "string" ? raw.customerEmail.trim().toLowerCase() : "";
-  let customerId: string | null = null;
-  if (customerEmail) {
-    const { data: profile } = await supabase
-      .from("customers")
-      .select("id")
-      .eq("email", customerEmail)
-      .maybeSingle();
-    customerId = profile?.id ?? null;
-  }
-
   const fulfillmentDate = resolveFulfillmentDateKey(
     { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
     now
   );
-  const timeWindow =
-    typeof raw.window === "string" && raw.window.trim() ? raw.window.trim() : "12pm - 2pm";
+  const timeWindow = typeof raw.window === "string" ? raw.window.trim() : "";
+  if (!(ORDER_TIME_SLOTS as readonly string[]).includes(timeWindow)) {
+    return { ok: false, status: 400, error: "Pick one of the available time windows." };
+  }
   if (options.origin === "customer") {
     if (!menu.takingOrders) {
       return {
@@ -266,14 +373,6 @@ export async function createOrderRecord(
       : requestedPayment && PUBLIC_PAYMENT_STATUSES.includes(requestedPayment)
         ? requestedPayment
         : "unpaid";
-  const paymentUrl =
-    paymentMethod === "online" && typeof raw.paymentUrl === "string" && raw.paymentUrl
-      ? raw.paymentUrl
-      : null;
-  const paymentId =
-    paymentMethod === "online" && typeof raw.paymentId === "string" && raw.paymentId
-      ? raw.paymentId
-      : null;
 
   const row: TablesInsert<"orders"> = {
     id,
@@ -303,8 +402,8 @@ export async function createOrderRecord(
     origin: options.origin,
     payment_status: paymentStatus,
     payment_method: paymentMethod,
-    payment_id: paymentId,
-    payment_url: paymentUrl,
+    payment_id: null,
+    payment_url: null,
   };
 
   let insertError = (await supabase.from("orders").insert(row)).error;
@@ -312,7 +411,18 @@ export async function createOrderRecord(
   // give it a fresh code instead of dropping it.
   for (let attempt = 0; insertError?.code === "23505" && attempt < 5; attempt++) {
     const existing = await getOrderById(supabase, id);
-    if (existing) return { ok: true, order: existing, duplicate: true };
+    if (existing) {
+      // A retried request may return its own order, but never someone else's.
+      const sameOwner = customerId
+        ? existing.customerId === customerId
+        : !existing.customerId && existing.contact === row.contact;
+      if (sameOwner) return { ok: true, order: existing, duplicate: true };
+      return {
+        ok: false,
+        status: 409,
+        error: "That order reference is already in use. Refresh and try again.",
+      };
+    }
     row.code = makeOrderCode();
     insertError = (await supabase.from("orders").insert(row)).error;
   }
@@ -329,15 +439,22 @@ export async function createOrderRecord(
 
   const created = await getOrderById(supabase, id);
   if (!created) return { ok: false, status: 500, error: "Order was saved but could not be read back." };
-  if (customerId) {
-    await pushToCustomer(
-      supabase,
-      customerId,
-      customerEmail,
-      "Order received",
-      `We've got your ${size}-box order ${created.code}. We'll let you know when it's baking.`,
-      { url: "/orders" }
-    );
+  if (customerEmail) created.customerEmail = customerEmail;
+
+  // Cash orders are confirmed straight away; online orders get their points
+  // and "Order received" push only once MyFatoorah confirms payment.
+  if (created.paymentMethod === "cash") {
+    await applyOrderPoints(supabase, created);
+    if (customerId) {
+      await pushToCustomer(
+        supabase,
+        customerId,
+        null,
+        "Order received",
+        `We've got your ${size}-box order ${created.code}. We'll let you know when it's baking.`,
+        { url: "/orders" }
+      );
+    }
   }
   return { ok: true, order: created };
 }

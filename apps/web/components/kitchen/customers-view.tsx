@@ -22,34 +22,36 @@ export function CustomersView() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  /** One place that fetches the list; callers decide how to show the result. */
+  const fetchCustomers = useCallback(async (): Promise<AdminCustomer[]> => {
+    const response = await kitchenFetch<CustomersResponse>("/api/admin/customers");
+    return response.customers;
+  }, []);
+
   const loadCustomers = useCallback(
-    async (initial = false) => {
-      if (!initial) setLoading(true);
+    async () => {
       try {
-        const response = await kitchenFetch<CustomersResponse>("/api/admin/customers");
-        setCustomers(response.customers);
+        setCustomers(await fetchCustomers());
         setError(null);
       } catch (caught) {
         if (isUnauthorized(caught)) {
           unauthorized();
           return;
         }
-        const message = errorMessage(caught);
-        if (initial) setError(message);
-        else notify(message, "error");
+        notify(errorMessage(caught), "error");
       } finally {
         setLoading(false);
       }
     },
-    [notify, unauthorized]
+    [fetchCustomers, notify, unauthorized]
   );
 
   useEffect(() => {
     let cancelled = false;
-    kitchenFetch<CustomersResponse>("/api/admin/customers")
-      .then((response) => {
+    fetchCustomers()
+      .then((list) => {
         if (cancelled) return;
-        setCustomers(response.customers);
+        setCustomers(list);
         setError(null);
       })
       .catch((caught) => {
@@ -66,7 +68,7 @@ export function CustomersView() {
     return () => {
       cancelled = true;
     };
-  }, [unauthorized]);
+  }, [fetchCustomers, unauthorized]);
 
   const needle = query.trim().toLowerCase();
   const visibleAddresses = (customer: AdminCustomer) => customer.addresses ?? [];
@@ -102,7 +104,10 @@ export function CustomersView() {
           ) : null}
           <button
             type="button"
-            onClick={() => void loadCustomers()}
+            onClick={() => {
+              setLoading(true);
+              void loadCustomers();
+            }}
             disabled={loading}
             className="btn btn-outline btn-sm"
           >

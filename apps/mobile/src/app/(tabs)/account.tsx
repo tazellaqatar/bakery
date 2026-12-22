@@ -161,7 +161,7 @@ export default function AccountScreen() {
     setSending(true);
     try {
       const normalized = suEmail.trim().toLowerCase();
-      const err = await requestCode(phone, "signup", suName.trim());
+      const err = await requestCode(phone, "signup", suName.trim(), normalized);
       if (err) {
         setFormError(err);
         return;
@@ -199,7 +199,7 @@ export default function AccountScreen() {
     setFormError(null);
     setSending(true);
     try {
-      const err = await requestCode(pending.phone, pending.mode, pending.name);
+      const err = await requestCode(pending.phone, pending.mode, pending.name, pending.email);
       if (err) setFormError(err);
     } finally {
       setSending(false);
@@ -508,7 +508,7 @@ export default function AccountScreen() {
         <Reveal delay={110}>
           <Text style={styles.blockMicro}>Orders</Text>
           <Text style={styles.historyHeading}>Your box history.</Text>
-          <Text style={styles.historySub}>Boxes you send from this device show up here with their live status.</Text>
+          <Text style={styles.historySub}>Boxes you order while signed in show up here with their live status.</Text>
           {myOrders.length === 0 ? (
             <View style={styles.historyEmpty}>
               <Text style={styles.historyEmptyText}>No boxes yet.</Text>

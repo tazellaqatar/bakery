@@ -2,8 +2,10 @@ import type { BoxOrder, Customer, DeliveryAddress } from "@bakery/shared";
 import { WEB_API_BASE } from "@/lib/config";
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: string;
+  /** Signed customer session token, sent as a Bearer header. */
+  token?: string;
   /** Give up after this long so a dead network can't hang the UI. */
   timeoutMs?: number;
 }
@@ -17,9 +19,11 @@ async function api<T>(path: string, options: RequestOptions = {}): Promise<T | n
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (options.token) headers.Authorization = `Bearer ${options.token}`;
     const response = await fetch(`${WEB_API_BASE}${path}`, {
       method: options.method ?? "GET",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: options.body,
       signal: controller.signal,
     });
@@ -32,73 +36,94 @@ async function api<T>(path: string, options: RequestOptions = {}): Promise<T | n
   }
 }
 
-/** Upserts a customer profile (and default address) and returns the stored copy. */
-export async function syncCustomer(customer: Customer): Promise<Customer | null> {
-  const data = await api<{ customer: Customer }>("/api/customers", {
-    method: "POST",
-    body: JSON.stringify(customer),
+/** Refreshes the signed-in customer's profile (points, saved address). */
+export async function pullCustomer(token: string): Promise<Customer | null> {
+  const data = await api<{ customer: Customer | null }>("/api/customers", {
+    token,
+    timeoutMs: 8_000,
   });
   return data?.customer ?? null;
 }
 
-/** Looks up a saved profile by email. */
-export async function pullCustomer(email: string): Promise<Customer | null> {
-  const data = await api<{ customer: Customer | null }>(
-    `/api/customers?email=${encodeURIComponent(email)}`
-  );
-  return data?.customer ?? null;
-}
-
-/** Persists the chosen profile avatar for a synced customer. */
-export function syncAvatar(customerId: string, avatar: string): void {
+/** Persists the chosen profile avatar for the signed-in customer. */
+export function syncAvatar(token: string, avatar: string): void {
   void api("/api/customers", {
     method: "PATCH",
-    body: JSON.stringify({ id: customerId, avatar }),
+    token,
+    body: JSON.stringify({ avatar }),
   });
 }
 
-/** Persists a points balance change for a synced customer. */
-export function syncPoints(customerId: string, points: number): void {
+/** Saves a delivery address for the signed-in customer. */
+export function syncAddress(token: string, address: DeliveryAddress): void {
   void api("/api/customers", {
     method: "PATCH",
-    body: JSON.stringify({ id: customerId, points }),
+    token,
+    body: JSON.stringify({ address }),
   });
 }
 
-/** Saves a delivery address for a synced customer. */
-export function syncAddress(customerId: string, address: DeliveryAddress): void {
-  void api("/api/customers", {
-    method: "PATCH",
-    body: JSON.stringify({ id: customerId, address }),
-  });
+export interface CreateOrderResult {
+  ok: boolean;
+  order?: BoxOrder;
+  error?: string;
+}
+
+/**
+ * Sends a box order to the server and reports its answer. The server
+ * validates the box, prices it and links the signed-in account from the
+ * token, so callers must wait for this before showing success.
+ */
+export async function createOrder(
+  order: BoxOrder,
+  token?: string | null,
+  timeoutMs = 10_000
+): Promise<CreateOrderResult> {
+  if (order.origin === "seed") return { ok: false, error: "Demo boxes cannot be ordered." };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${WEB_API_BASE}/api/orders`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(order),
+      signal: controller.signal,
+    });
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      order?: BoxOrder;
+      error?: string;
+    } | null;
+    if (!response.ok || !data?.ok || !data.order) {
+      return {
+        ok: false,
+        error: data?.error || "Couldn't reach the kitchen. Check your connection and try again.",
+      };
+    }
+    return { ok: true, order: data.order };
+  } catch {
+    return {
+      ok: false,
+      error: "Couldn't reach the kitchen. Check your connection and try again.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
  * Saves a box order and its items. Resolves to the stored order, or null when
  * the request did not make it - callers should keep a local copy and retry.
  */
-export async function syncOrder(order: BoxOrder, timeoutMs = 10_000): Promise<BoxOrder | null> {
-  if (order.origin === "seed") return null;
-  const data = await api<{ ok?: boolean; order?: BoxOrder }>("/api/orders", {
-    method: "POST",
-    body: JSON.stringify(order),
-    timeoutMs,
-  });
-  return data?.order ?? null;
-}
-
-/** Updates an order row (status / payment fields). */
-export function syncOrderPatch(id: string, patch: Partial<BoxOrder>): void {
-  void api("/api/orders", {
-    method: "PATCH",
-    body: JSON.stringify({
-      id,
-      status: patch.status,
-      paymentStatus: patch.paymentStatus,
-      paymentId: patch.paymentId,
-      paymentUrl: patch.paymentUrl,
-    }),
-  });
+export async function syncOrder(
+  order: BoxOrder,
+  token?: string | null,
+  timeoutMs = 10_000
+): Promise<BoxOrder | null> {
+  const result = await createOrder(order, token, timeoutMs);
+  return result.ok && result.order ? result.order : null;
 }
 
 export interface OrderStatusUpdate {

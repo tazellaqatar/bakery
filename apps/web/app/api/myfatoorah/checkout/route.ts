@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
-import {
-  boxPriceFrom,
-  isActiveOrderDay,
-  normalizeDeliveryFeeCents,
-  normalizeMenu,
-  orderTimingError,
-  orderTotalCents,
-} from "@bakery/shared";
-import { readMenuData } from "@/lib/menu-server";
+import { orderTotalCents } from "@bakery/shared";
+import { getOrderById, type AdminSupabase } from "@/lib/orders-server";
 import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 type Mode = "test" | "live";
 
@@ -18,76 +12,57 @@ function fatoorahPhone(raw: string): string | undefined {
   return /^(?:\+|00)?\d{3,14}$/.test(cleaned) ? cleaned : undefined;
 }
 
-const VALID_BOX_SIZES = [4, 6, 12];
+/** Public origin of this site, used for the server-built payment callback. */
+function siteOrigin(request: Request): string {
+  const configured = (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    ""
+  ).trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const vercel = (process.env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  if (vercel) return `https://${vercel}`;
+  return new URL(request.url).origin;
+}
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as {
-      boxSize?: number;
-      fulfillment?: string;
-      fulfillmentDate?: string;
-      customerName?: string;
-      customerPhone?: string;
+      orderId?: string;
       customerEmail?: string;
-      reference?: string;
-      callbackUrl?: string;
-      errorUrl?: string;
-      description?: string;
     };
+    const orderId = (body.orderId || "").trim();
+    if (!orderId) {
+      return NextResponse.json(
+        { ok: false, error: "Start the order before opening payment." },
+        { status: 400 }
+      );
+    }
 
-    // Always use the server-stored MyFatoorah settings - never trust keys,
-    // mode or amounts sent by the browser.
-    const [stored, menu] = await Promise.all([readPaymentSettings(), readMenuData()]);
+    const supabase = getSupabaseAdmin() as AdminSupabase | null;
+    if (!supabase) {
+      return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
+    }
+    const order = await getOrderById(supabase, orderId);
+    if (!order || order.origin !== "customer") {
+      return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
+    }
+    if (order.paymentMethod !== "online") {
+      return NextResponse.json(
+        { ok: false, error: "This order is set to pay in cash." },
+        { status: 400 }
+      );
+    }
+    if (order.paymentStatus === "paid") {
+      return NextResponse.json({ ok: false, error: "This order is already paid." }, { status: 400 });
+    }
+
+    // Always use the server-stored MyFatoorah settings and order totals -
+    // never trust keys, mode or amounts sent by the browser.
+    const stored = await readPaymentSettings();
     const apiKey = (stored.myfatoorahApiKey || "").trim();
     const mode: Mode = stored.mode === "live" ? "live" : "test";
     const currencyIso = (stored.currencyIso || "QAR").trim().toUpperCase() || "QAR";
-
-    if (!menu.takingOrders) {
-      return NextResponse.json(
-        { ok: false, error: "We're not taking new orders right now. Please check back soon." },
-        { status: 400 }
-      );
-    }
-
-    const boxSize = Number(body.boxSize);
-    if (!VALID_BOX_SIZES.includes(boxSize)) {
-      return NextResponse.json(
-        { ok: false, error: "Choose a 4, 6 or 12 box before paying." },
-        { status: 400 }
-      );
-    }
-    const fulfillment = body.fulfillment === "delivery" ? "delivery" : body.fulfillment === "pickup" ? "pickup" : null;
-    if (!fulfillment) {
-      return NextResponse.json(
-        { ok: false, error: "Choose pickup or delivery before paying." },
-        { status: 400 }
-      );
-    }
-    const fulfillmentDate = (body.fulfillmentDate || "").trim();
-    if (!isActiveOrderDay(fulfillmentDate, menu.activeOrderDays)) {
-      return NextResponse.json(
-        { ok: false, error: "We're not taking orders for that day. Pick another day." },
-        { status: 400 }
-      );
-    }
-    const timingError = orderTimingError(fulfillmentDate, null, menu.lastOrderTime);
-    if (timingError) {
-      return NextResponse.json({ ok: false, error: timingError }, { status: 400 });
-    }
-    const normalized = normalizeMenu(menu);
-    const boxCents = boxPriceFrom(normalized.boxes, boxSize as 4 | 6 | 12);
-    const deliveryFeeCents =
-      fulfillment === "delivery" ? normalizeDeliveryFeeCents(normalized.deliveryFeeCents) : 0;
-    // Box prices are stored in cents; MyFatoorah charges QAR.
-    const amount = Math.round(orderTotalCents(boxCents, deliveryFeeCents)) / 100;
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json({ ok: false, error: "That box has no price set yet." }, { status: 400 });
-    }
-
-    const customerName = (body.customerName || "").trim() || "Customer";
-    const reference = (body.reference || "").trim();
-    const customerPhone = fatoorahPhone(body.customerPhone || "");
-
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Payments aren't connected yet. Please contact the bakery." },
@@ -95,10 +70,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const callbackUrl = (body.callbackUrl || "").trim();
-    const errorUrl = (body.errorUrl || callbackUrl || "").trim();
+    const amount =
+      Math.round(orderTotalCents(order.price, order.deliveryFee ?? 0)) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return NextResponse.json({ ok: false, error: "That box has no price set yet." }, { status: 400 });
+    }
 
-    const mfRes = await fetch(      `${myfatoorahBaseUrl(mode, currencyIso)}/v2/SendPayment`, {
+    let customerEmail = (body.customerEmail || "").trim().toLowerCase();
+    if (order.customerId) {
+      const { data: profile } = await supabase
+        .from("customers")
+        .select("email")
+        .eq("id", order.customerId)
+        .maybeSingle();
+      if (profile?.email) customerEmail = profile.email;
+    }
+
+    const callbackUrl = `${siteOrigin(request)}/payment/callback?order=${encodeURIComponent(order.id)}`;
+    const errorUrl = `${callbackUrl}&result=failed`;
+
+    const mfRes = await fetch(`${myfatoorahBaseUrl(mode, currencyIso)}/v2/SendPayment`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -107,15 +98,15 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         NotificationOption: "LNK",
         InvoiceValue: amount,
-        CustomerName: customerName,
-        CustomerReference: reference || undefined,
-        CustomerMobile: customerPhone,
-        CustomerEmail: (body.customerEmail || "").trim() || undefined,
-        CallBackUrl: callbackUrl || undefined,
-        ErrorUrl: errorUrl || undefined,
+        CustomerName: order.name,
+        CustomerReference: order.code,
+        CustomerMobile: fatoorahPhone(order.contact),
+        CustomerEmail: /^\S+@\S+\.\S+$/.test(customerEmail) ? customerEmail : undefined,
+        CallBackUrl: callbackUrl,
+        ErrorUrl: errorUrl,
         Language: "EN",
         DisplayCurrencyIso: currencyIso,
-        CustomerNote: (body.description || "").trim() || undefined,
+        CustomerNote: `${order.size}-box order ${order.code}`,
       }),
       cache: "no-store",
     });
@@ -129,7 +120,7 @@ export async function POST(request: Request) {
         }
       | null;
 
-    if (!mfRes.ok || !data?.IsSuccess || !data.Data?.InvoiceURL) {
+    if (!mfRes.ok || !data?.IsSuccess || !data.Data?.InvoiceURL || !data.Data?.InvoiceId) {
       const validation = data?.ValidationErrors?.map((e) => e.Error).filter(Boolean).join(" ");
       const message =
         validation ||
@@ -140,13 +131,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: message }, { status: 400 });
     }
 
+    const invoiceId = String(data.Data.InvoiceId);
+    const now = new Date().toISOString();
+    const { error: saveError } = await supabase
+      .from("orders")
+      .update({
+        payment_id: invoiceId,
+        payment_url: data.Data.InvoiceURL,
+        payment_status: "pending",
+        updated_at: now,
+      })
+      .eq("id", order.id);
+    if (saveError) {
+      return NextResponse.json({ ok: false, error: saveError.message }, { status: 500 });
+    }
+
     return NextResponse.json({
       ok: true,
-      invoiceId: data.Data.InvoiceId ? String(data.Data.InvoiceId) : undefined,
+      invoiceId,
       paymentUrl: data.Data.InvoiceURL,
-      reference: data.Data.CustomerReference || reference,
+      reference: data.Data.CustomerReference || order.code,
       amount,
-      deliveryFee: deliveryFeeCents / 100,
       currencyIso,
     });
   } catch (error) {

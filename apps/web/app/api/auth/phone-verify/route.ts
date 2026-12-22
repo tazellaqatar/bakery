@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { normalizeQatarPhone } from "@bakery/shared";
 import { toCustomer, type CustomerWithAddresses } from "@/lib/customer-profile";
+import { customerToken, setCustomerCookie } from "@/lib/customer-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
@@ -56,16 +57,41 @@ export async function POST(request: Request) {
     );
   }
   if (otp) {
-    if (otp.attempts >= MAX_ATTEMPTS) {
-      return NextResponse.json(
-        { ok: false, error: "Too many wrong tries. Ask for a new code." },
-        { status: 429 }
-      );
+    // Count this try with a compare-and-set loop, so parallel guesses can't
+    // all read the same attempt count and share one try.
+    let attempts = otp.attempts;
+    for (;;) {
+      if (attempts >= MAX_ATTEMPTS) {
+        return NextResponse.json(
+          { ok: false, error: "Too many wrong tries. Ask for a new code." },
+          { status: 429 }
+        );
+      }
+      const { data: bumped, error } = await supabase
+        .from("phone_otps")
+        .update({ attempts: attempts + 1 })
+        .eq("id", otp.id)
+        .eq("attempts", attempts)
+        .is("consumed_at", null)
+        .select("attempts");
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      }
+      if (bumped?.length) break;
+      const { data: fresh } = await supabase
+        .from("phone_otps")
+        .select("attempts")
+        .eq("id", otp.id)
+        .is("consumed_at", null)
+        .maybeSingle();
+      if (!fresh) {
+        return NextResponse.json(
+          { ok: false, error: "That code expired. Ask for a new one." },
+          { status: 400 }
+        );
+      }
+      attempts = fresh.attempts;
     }
-    await supabase
-      .from("phone_otps")
-      .update({ attempts: otp.attempts + 1 })
-      .eq("id", otp.id);
     if (otp.code !== code) {
       return NextResponse.json(
         { ok: false, error: "That code is wrong. Check the WhatsApp message." },
@@ -74,13 +100,22 @@ export async function POST(request: Request) {
     }
   }
 
-  const consume = async () => {
-    if (!otp) return;
-    await supabase
+  /** Marks the code used. False means another request used it first. */
+  const consume = async (): Promise<boolean> => {
+    if (!otp) return true;
+    const { data: consumed, error } = await supabase
       .from("phone_otps")
       .update({ consumed_at: new Date().toISOString() })
-      .eq("id", otp.id);
+      .eq("id", otp.id)
+      .is("consumed_at", null)
+      .select("id");
+    return !error && Boolean(consumed?.length);
   };
+  const codeAlreadyUsed = () =>
+    NextResponse.json(
+      { ok: false, error: "That code was already used. Ask for a new one." },
+      { status: 400 }
+    );
 
   const mode = (otp?.mode ?? body?.mode) === "signin" ? "signin" : "signup";
   const { data: existing } = await supabase
@@ -89,10 +124,13 @@ export async function POST(request: Request) {
     .eq("phone", phone)
     .maybeSingle();
   if (existing) {
-    await consume();
+    if (!(await consume())) return codeAlreadyUsed();
+    const customer = toCustomer(existing as CustomerWithAddresses);
+    if (customer.id) await setCustomerCookie(customer.id);
     return NextResponse.json({
       ok: true,
-      customer: toCustomer(existing as CustomerWithAddresses),
+      customer,
+      token: customer.id ? customerToken(customer.id) : undefined,
     });
   }
   if (mode === "signin") {
@@ -148,8 +186,11 @@ export async function POST(request: Request) {
     );
   }
   await consume();
+  const customer = toCustomer(created as CustomerWithAddresses);
+  if (customer.id) await setCustomerCookie(customer.id);
   return NextResponse.json({
     ok: true,
-    customer: toCustomer(created as CustomerWithAddresses),
+    customer,
+    token: customer.id ? customerToken(customer.id) : undefined,
   });
 }

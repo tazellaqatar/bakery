@@ -27,13 +27,8 @@ You can start developing by editing the files inside the **src/app** directory. 
 
 ## Get a fresh project
 
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+This app was generated from an Expo starter, but it is now a real app: there is
+no reset script. Create a new Expo project instead if you need a blank one.
 
 ### Other setup steps
 

@@ -401,7 +401,9 @@ function printTicketSilently(
 }
 
 function csvCell(value: string | number): string {
-  const text = String(value ?? "");
+  let text = String(value ?? "");
+  // Stop spreadsheet formula injection from customer-entered fields.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -2016,17 +2018,9 @@ export function KitchenBoard() {
   }, []);
 
   const unauthorized = useCallback(() => {
+    handleSignedOut();
     setLoginNotice("Your kitchen session ended. Enter the passcode to sign back in.");
-    setAuth("signed-out");
-    setOrders([]);
-    setMenu(null);
-    setSettings(null);
-    setPayments(null);
-    setSelectedId(null);
-    setDataError(null);
-    setLoadingData(true);
-    setView("orders");
-  }, []);
+  }, [handleSignedOut]);
 
   const applyOrder = useCallback((order: BoxOrder) => {
     setOrders((prev) => {
@@ -2042,7 +2036,12 @@ export function KitchenBoard() {
     if (!incoming.length) return;
     setOrders((prev) => {
       const byId = new Map(prev.map((entry) => [entry.id, entry]));
-      for (const order of incoming) byId.set(order.id, order);
+      for (const order of incoming) {
+        const existing = byId.get(order.id);
+        // A slow response must not overwrite a newer update already on screen.
+        if (existing?.updatedAt && order.updatedAt && order.updatedAt < existing.updatedAt) continue;
+        byId.set(order.id, order);
+      }
       return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     });
   }, []);
@@ -2197,16 +2196,21 @@ export function KitchenBoard() {
       if (order.status !== "new" || order.fulfillmentDate !== todayKey) continue;
       const printAt = parseLastOrderTime(settings.slotPrintTimes[order.window]);
       if (printAt === null || nowMinutes < printAt) continue;
-      if (seen.has(order.id)) continue;
-      seen.add(order.id);
-      printed = true;
-      printTicketSilently(
+      // Older builds stored only one key; check both the id and the code.
+      if (seen.has(order.id) || seen.has(order.code)) continue;
+      const ok = printTicketSilently(
         order,
         menu,
         settings,
         aggregateItems(order, menu),
         350 + index * 900
       );
+      // Only remember it once the printer window was opened; a failure is
+      // retried on the next clock tick.
+      if (!ok) continue;
+      seen.add(order.id);
+      seen.add(order.code);
+      printed = true;
       index += 1;
     }
     if (printed) writePrintedOrderIds(seen);
@@ -2670,7 +2674,7 @@ export function KitchenBoard() {
         </aside>
 
         {/* Main */}
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-7 sm:py-7 xl:px-10 xl:py-8">
+        <section className="min-w-0 flex-1 px-4 py-5 sm:px-7 sm:py-7 xl:px-10 xl:py-8">
           {view === "orders" ? (
             <OrdersView
               orders={orders}
@@ -2722,7 +2726,7 @@ export function KitchenBoard() {
               onSignedOut={handleSignedOut}
             />
           ) : null}
-        </main>
+        </section>
 
         {/* Order detail drawer */}
         {selectedOrder ? (

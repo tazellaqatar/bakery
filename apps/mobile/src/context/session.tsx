@@ -5,13 +5,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import type { Customer, DeliveryAddress } from "@bakery/shared";
 import { WEB_API_BASE } from "@/lib/config";
-import { registerForPush } from "@/lib/push";
-import { pullCustomer, syncAddress, syncAvatar, syncPoints } from "@/lib/sync";
+import { registerForPush, unregisterPush } from "@/lib/push";
+import { pullCustomer, syncAddress, syncAvatar } from "@/lib/sync";
 
 export type AuthMode = "signin" | "signup";
 
@@ -27,6 +29,7 @@ interface AuthResponse {
   ok?: boolean;
   error?: string;
   customer?: Customer;
+  token?: string;
 }
 
 const SESSION_STORAGE_KEY = "gotta-love-dough/mobile-session";
@@ -66,12 +69,20 @@ async function postAuth(path: string, body: unknown): Promise<AuthResponse> {
 interface SessionContextValue {
   ready: boolean;
   customer: Customer | null;
+  /** Signed session token for authenticated API calls. */
+  token: string | null;
   /** Creates a WhatsApp code. Resolves to an error message, or null when made. */
-  requestCode: (phone: string, mode: AuthMode, name?: string) => Promise<string | null>;
+  requestCode: (
+    phone: string,
+    mode: AuthMode,
+    name?: string,
+    email?: string
+  ) => Promise<string | null>;
   /** Checks the code, then signs in or creates the profile. */
   verifyCode: (input: VerifyCodeInput) => Promise<string | null>;
   signOut: () => void;
-  addPoints: (points: number) => void;
+  /** Reloads the signed-in profile from the server (points, saved address). */
+  refreshCustomer: () => Promise<void>;
   addAddress: (address: DeliveryAddress) => void;
   setAvatar: (avatar: string) => void;
 }
@@ -80,7 +91,17 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const customerRef = useRef<Customer | null>(null);
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    customerRef.current = customer;
+  }, [customer]);
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   // Restore the Cult Card once on startup.
   useEffect(() => {
@@ -89,16 +110,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (cancelled || !raw) return;
         try {
-          const parsed = JSON.parse(raw) as { customer?: Customer | null };
+          const parsed = JSON.parse(raw) as { customer?: Customer | null; token?: string | null };
           const restored = parsed.customer;
-          if (!restored || restored.email === LEGACY_DEMO_EMAIL) return;
+          const restoredToken = typeof parsed.token === "string" ? parsed.token : null;
+          if (!restored || !restoredToken || restored.email === LEGACY_DEMO_EMAIL) return;
           setCustomer(restored);
-          void pullCustomer(restored.email).then((saved) => {
+          setToken(restoredToken);
+          void pullCustomer(restoredToken).then((saved) => {
             if (!saved) return;
             setCustomer((current) =>
-              current && current.email === restored.email
-                ? mergeProfile(saved, current)
-                : current
+              current && current.id === restored.id ? mergeProfile(saved, current) : current
             );
           });
         } catch {
@@ -115,19 +136,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer })).catch(() => {});
-  }, [customer, ready]);
+    if (!customer || !token) {
+      AsyncStorage.removeItem(SESSION_STORAGE_KEY).catch(() => {});
+      return;
+    }
+    AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer, token })).catch(() => {});
+  }, [customer, token, ready]);
 
   // Keep this device's push token attached to whoever is signed in.
   useEffect(() => {
-    if (!customer?.email) return;
-    void registerForPush(customer.email);
-  }, [customer?.email]);
+    if (!customer?.id || !token) return;
+    void registerForPush(token);
+  }, [customer?.id, token]);
 
-  const requestCode = useCallback(async (phone: string, mode: AuthMode, name?: string) => {
-    const data = await postAuth("/api/auth/phone-otp", { phone, mode, name });
-    return data.ok ? null : data.error ?? "Could not create the code.";
+  const refreshCustomer = useCallback(async () => {
+    const currentToken = tokenRef.current;
+    if (!currentToken) return;
+    const saved = await pullCustomer(currentToken);
+    if (!saved) return;
+    setCustomer((current) => {
+      if (!current || (current.id && saved.id && current.id !== saved.id)) return current;
+      return mergeProfile(saved, current);
+    });
   }, []);
+
+  // Points are awarded/deducted by the kitchen server; refresh when the app
+  // comes back to the foreground (e.g. after paying in the browser).
+  useEffect(() => {
+    if (!ready || !token) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshCustomer();
+    });
+    return () => subscription.remove();
+  }, [ready, token, refreshCustomer]);
+
+  const requestCode = useCallback(
+    async (phone: string, mode: AuthMode, name?: string, email?: string) => {
+      const data = await postAuth("/api/auth/phone-otp", { phone, mode, name, email });
+      return data.ok ? null : data.error ?? "Could not create the code.";
+    },
+    []
+  );
 
   const verifyCode = useCallback(async (input: VerifyCodeInput) => {
     const data = await postAuth("/api/auth/phone-verify", input);
@@ -135,47 +184,60 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return data.error ?? "Could not verify that code.";
     }
     setCustomer(data.customer);
+    setToken(data.token ?? null);
     return null;
   }, []);
 
-  const signOut = useCallback(() => setCustomer(null), []);
+  const signOut = useCallback(() => {
+    const currentToken = tokenRef.current;
+    const hadCustomer = customerRef.current;
+    setCustomer(null);
+    setToken(null);
+    if (hadCustomer && currentToken) void unregisterPush(currentToken);
+  }, []);
 
-  const addPoints = useCallback(
-    (points: number) => {
-      if (!customer) return;
-      const next = { ...customer, points: Math.max(0, customer.points + points) };
-      setCustomer(next);
-      if (next.id) syncPoints(next.id, next.points);
-    },
-    [customer]
-  );
+  const addAddress = useCallback((address: DeliveryAddress) => {
+    const current = customerRef.current;
+    if (!current) return;
+    const addresses = [...(current.addresses ?? [])];
+    if (addresses.length) addresses[0] = address;
+    else addresses.push(address);
+    setCustomer({ ...current, addresses });
+    const currentToken = tokenRef.current;
+    if (currentToken) syncAddress(currentToken, address);
+  }, []);
 
-  const addAddress = useCallback(
-    (address: DeliveryAddress) => {
-      if (!customer) return;
-      const addresses = [...(customer.addresses ?? [])];
-      if (addresses.length) addresses[0] = address;
-      else addresses.push(address);
-      const next = { ...customer, addresses };
-      setCustomer(next);
-      if (next.id) syncAddress(next.id, address);
-    },
-    [customer]
-  );
-
-  const setAvatar = useCallback(
-    (avatar: string) => {
-      if (!customer) return;
-      const next = { ...customer, avatar };
-      setCustomer(next);
-      if (next.id) syncAvatar(next.id, avatar);
-    },
-    [customer]
-  );
+  const setAvatar = useCallback((avatar: string) => {
+    const current = customerRef.current;
+    if (!current) return;
+    setCustomer({ ...current, avatar });
+    const currentToken = tokenRef.current;
+    if (currentToken) syncAvatar(currentToken, avatar);
+  }, []);
 
   const value = useMemo(
-    () => ({ ready, customer, requestCode, verifyCode, signOut, addPoints, addAddress, setAvatar }),
-    [ready, customer, requestCode, verifyCode, signOut, addPoints, addAddress, setAvatar]
+    () => ({
+      ready,
+      customer,
+      token,
+      requestCode,
+      verifyCode,
+      signOut,
+      refreshCustomer,
+      addAddress,
+      setAvatar,
+    }),
+    [
+      ready,
+      customer,
+      token,
+      requestCode,
+      verifyCode,
+      signOut,
+      refreshCustomer,
+      addAddress,
+      setAvatar,
+    ]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

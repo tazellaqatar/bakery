@@ -56,8 +56,6 @@ function buildHtml(center: Coords) {
       if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(payload);
     }
 
-    send({ lat: start[0], lng: start[1] });
-
     map.on('click', function(e) {
       marker.setLatLng(e.latlng);
       send(e.latlng);
@@ -97,6 +95,7 @@ function MapPickerInner({
 }) {
   const webRef = useRef<any>(null);
   const [pin, setPin] = useState<Coords>(initial ?? DEFAULT);
+  const [picked, setPicked] = useState(Boolean(initial));
   const [locating, setLocating] = useState(false);
   const [ready, setReady] = useState(false);
   const html = useMemo(() => buildHtml(initial ?? DEFAULT), [initial]);
@@ -109,6 +108,7 @@ function MapPickerInner({
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       setPin(coords);
+      setPicked(true);
       webRef.current?.injectJavaScript(`window.setPin(${coords.lat}, ${coords.lng}); true;`);
     } finally {
       setLocating(false);
@@ -143,7 +143,16 @@ function MapPickerInner({
           onMessage={(e: WebViewMessageEvent) => {
             try {
               const msg = JSON.parse(e.nativeEvent.data) as { type: string; lat: number; lng: number };
-              if (msg.type === "pin") setPin({ lat: msg.lat, lng: msg.lng });
+              if (
+                msg.type === "pin" &&
+                typeof msg.lat === "number" &&
+                typeof msg.lng === "number" &&
+                Number.isFinite(msg.lat) &&
+                Number.isFinite(msg.lng)
+              ) {
+                setPin({ lat: msg.lat, lng: msg.lng });
+                setPicked(true);
+              }
             } catch {}
           }}
           style={styles.webview}
@@ -157,7 +166,7 @@ function MapPickerInner({
         <View style={styles.coordsRow}>
           <Text style={styles.coordsLabel}>Pinned</Text>
           <Text style={styles.coordsValue}>
-            {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}
+            {picked ? `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : "Tap the map to choose"}
           </Text>
         </View>
         <View style={styles.actions}>
@@ -166,9 +175,11 @@ function MapPickerInner({
           </Pressable>
           <Pressable
             onPress={() => onConfirm(pin)}
-            style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.9 }]}
+            disabled={!picked}
+            style={({ pressed }) => [styles.primaryBtn, !picked && { opacity: 0.45 }, pressed && picked && { opacity: 0.9 }]}
             accessibilityRole="button"
             accessibilityLabel="Save this location"
+            accessibilityState={{ disabled: !picked }}
           >
             <Text style={styles.primaryBtnText}>Save this pin</Text>
           </Pressable>
