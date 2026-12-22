@@ -23,6 +23,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@bakery/shared";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { readMenuData } from "@/lib/menu-server";
+import { pushToCustomer } from "@/lib/push";
 import { readStoreSettings } from "@/lib/store-settings";
 
 export type OrderRow = Tables<"orders">;
@@ -59,6 +60,7 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
       })),
     status: row.status as BoxOrder["status"],
     origin: row.origin as BoxOrder["origin"],
+    customerId: row.customer_id ?? undefined,
     paymentStatus: row.payment_status as BoxOrder["paymentStatus"],
     paymentMethod: row.payment_method === "cash" ? "cash" : "online",
     paymentId: row.payment_id ?? undefined,
@@ -216,6 +218,19 @@ export async function createOrderRecord(
     }
   }
 
+  // Link the order to the account that placed it (for push updates).
+  const customerEmail =
+    typeof raw.customerEmail === "string" ? raw.customerEmail.trim().toLowerCase() : "";
+  let customerId: string | null = null;
+  if (customerEmail) {
+    const { data: profile } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("email", customerEmail)
+      .maybeSingle();
+    customerId = profile?.id ?? null;
+  }
+
   const fulfillmentDate = resolveFulfillmentDateKey(
     { fulfillmentDate: raw.fulfillmentDate, day: raw.day },
     now
@@ -282,6 +297,7 @@ export async function createOrderRecord(
     price,
     delivery_fee: deliveryFee,
     driver,
+    customer_id: customerId,
     reward,
     status: "new",
     origin: options.origin,
@@ -313,6 +329,16 @@ export async function createOrderRecord(
 
   const created = await getOrderById(supabase, id);
   if (!created) return { ok: false, status: 500, error: "Order was saved but could not be read back." };
+  if (customerId) {
+    await pushToCustomer(
+      supabase,
+      customerId,
+      customerEmail,
+      "Order received",
+      `We've got your ${size}-box order ${created.code}. We'll let you know when it's baking.`,
+      { url: "/orders" }
+    );
+  }
   return { ok: true, order: created };
 }
 

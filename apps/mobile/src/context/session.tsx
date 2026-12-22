@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Customer, DeliveryAddress } from "@bakery/shared";
 import { WEB_API_BASE } from "@/lib/config";
+import { registerForPush } from "@/lib/push";
 import { pullCustomer, syncAddress, syncAvatar, syncPoints } from "@/lib/sync";
 
 export type AuthMode = "signin" | "signup";
@@ -116,6 +117,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ customer })).catch(() => {});
   }, [customer, ready]);
+
+  // Keep this device's push token attached to whoever is signed in.
+  useEffect(() => {
+    if (!customer?.email) return;
+    void registerForPush(customer.email);
+  }, [customer?.email]);
 
   const requestCode = useCallback(async (phone: string, mode: AuthMode, name?: string) => {
     const data = await postAuth("/api/auth/phone-otp", { phone, mode, name });

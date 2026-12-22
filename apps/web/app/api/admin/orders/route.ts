@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { simulateBoxOrder, type TablesUpdate } from "@bakery/shared";
+import { simulateBoxOrder, type BoardStatus, type TablesUpdate } from "@bakery/shared";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
   createOrderRecord,
@@ -11,6 +11,7 @@ import {
   type AdminSupabase,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { pushToCustomer } from "@/lib/push";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
@@ -152,6 +153,35 @@ export async function PATCH(request: Request) {
     if (settings.shipdayAutoPush) {
       shipday = await syncOrderToShipday(supabase, order);
       order = shipday.order;
+    }
+  }
+
+  // Tell the customer's phone about each step of their order.
+  if (patch.status !== undefined && current.status !== order.status) {
+    const updates: Partial<Record<BoardStatus, { title: string; body: string }>> = {
+      new: { title: "Order received", body: `Order ${order.code} is back on the board.` },
+      baking: { title: "Baking now", body: `Order ${order.code}: your treats are in the oven.` },
+      ready: {
+        title: "Boxed and ready",
+        body:
+          order.fulfillment === "delivery"
+            ? `Order ${order.code} is packed and waiting for the driver.`
+            : `Order ${order.code} is ready for pickup.`,
+      },
+      handed_over: {
+        title: order.fulfillment === "delivery" ? "Out for delivery" : "Picked up",
+        body:
+          order.fulfillment === "delivery"
+            ? `Order ${order.code} is on its way to you.`
+            : `Order ${order.code} has been picked up. Enjoy!`,
+      },
+      cancelled: { title: "Order cancelled", body: `Order ${order.code} was cancelled.` },
+    };
+    const update = updates[order.status];
+    if (update) {
+      await pushToCustomer(supabase, order.customerId, null, update.title, update.body, {
+        url: "/orders",
+      });
     }
   }
 

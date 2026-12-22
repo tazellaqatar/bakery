@@ -42,36 +42,47 @@ export async function POST(request: Request) {
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!otp) {
+
+  // App Review can't receive a WhatsApp code, so a configured test code works
+  // for one number while the app is in review. Unset means no bypass.
+  const reviewPhone = normalizeQatarPhone(process.env.PHONE_OTP_REVIEW_PHONE || "");
+  const reviewCode = (process.env.PHONE_OTP_REVIEW_CODE || "").trim();
+  const review = Boolean(reviewPhone && reviewCode && phone === reviewPhone && code === reviewCode);
+
+  if (!otp && !review) {
     return NextResponse.json(
       { ok: false, error: "That code expired. Ask for a new one." },
       { status: 400 }
     );
   }
-  if (otp.attempts >= MAX_ATTEMPTS) {
-    return NextResponse.json(
-      { ok: false, error: "Too many wrong tries. Ask for a new code." },
-      { status: 429 }
-    );
-  }
-  await supabase
-    .from("phone_otps")
-    .update({ attempts: otp.attempts + 1 })
-    .eq("id", otp.id);
-  if (otp.code !== code) {
-    return NextResponse.json(
-      { ok: false, error: "That code is wrong. Check the WhatsApp message." },
-      { status: 400 }
-    );
+  if (otp) {
+    if (otp.attempts >= MAX_ATTEMPTS) {
+      return NextResponse.json(
+        { ok: false, error: "Too many wrong tries. Ask for a new code." },
+        { status: 429 }
+      );
+    }
+    await supabase
+      .from("phone_otps")
+      .update({ attempts: otp.attempts + 1 })
+      .eq("id", otp.id);
+    if (otp.code !== code) {
+      return NextResponse.json(
+        { ok: false, error: "That code is wrong. Check the WhatsApp message." },
+        { status: 400 }
+      );
+    }
   }
 
-  const consume = () =>
-    supabase
+  const consume = async () => {
+    if (!otp) return;
+    await supabase
       .from("phone_otps")
       .update({ consumed_at: new Date().toISOString() })
       .eq("id", otp.id);
+  };
 
-  const mode = otp.mode === "signin" ? "signin" : "signup";
+  const mode = (otp?.mode ?? body?.mode) === "signin" ? "signin" : "signup";
   const { data: existing } = await supabase
     .from("customers")
     .select("*, customer_addresses(*)")
@@ -93,11 +104,11 @@ export async function POST(request: Request) {
 
   // The code stays usable until the profile actually exists, so a typo in
   // the email can be fixed without asking for a new code.
-  const name = (body?.name || otp.name || "").trim();
+  const name = (body?.name || otp?.name || "").trim();
   if (!name) {
     return NextResponse.json({ ok: false, error: "Enter your name." }, { status: 400 });
   }
-  const email = (body?.email || otp.email || "").trim().toLowerCase();
+  const email = (body?.email || otp?.email || "").trim().toLowerCase();
   if (!EMAIL_PATTERN.test(email)) {
     return NextResponse.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
   }

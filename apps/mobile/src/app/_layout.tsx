@@ -1,6 +1,8 @@
-import { Stack } from "expo-router";
+import { Stack, router, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
+import * as Notifications from "expo-notifications";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BoxProvider } from "@/context/box";
@@ -11,7 +13,33 @@ import { SplashOverlay } from "@/components/splash";
 import { BoxToast } from "@/components/toast";
 import { Colors } from "@/constants/theme";
 
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+/** Opens the screen named in a tapped push (data.url). */
+function useNotificationObserver() {
+  useEffect(() => {
+    function redirect(notification: Notifications.Notification) {
+      const url = notification.request.content.data?.url;
+      if (typeof url === "string") router.push(url as Href);
+    }
+    const response = Notifications.getLastNotificationResponse();
+    if (response?.notification) redirect(response.notification);
+    const subscription = Notifications.addNotificationResponseReceivedListener((event) => {
+      redirect(event.notification);
+    });
+    return () => subscription.remove();
+  }, []);
+}
+
 export default function RootLayout() {
+  useNotificationObserver();
   const [fontsLoaded, fontError] = useFonts({
     Archivo_600SemiBold: require("../../assets/fonts/archivo-600.ttf"),
     Archivo_700Bold: require("../../assets/fonts/archivo-700.ttf"),

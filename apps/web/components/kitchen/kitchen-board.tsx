@@ -51,6 +51,7 @@ import {
 import { AccountingView } from "@/components/kitchen/accounting-view";
 import { CustomersView } from "@/components/kitchen/customers-view";
 import { MenuEditor } from "@/components/kitchen/menu-editor";
+import { NotificationsView } from "@/components/kitchen/notifications-view";
 import { SettingsView } from "@/components/kitchen/settings-view";
 import { VerificationView } from "@/components/kitchen/verification-view";
 import {
@@ -68,7 +69,15 @@ import type {
 
 /* --------------------------------- Types -------------------------------- */
 
-type View = "orders" | "bake" | "menu" | "customers" | "accounting" | "verifications" | "settings";
+type View =
+  | "orders"
+  | "bake"
+  | "menu"
+  | "customers"
+  | "accounting"
+  | "verifications"
+  | "notifications"
+  | "settings";
 type AuthState = "checking" | "signed-out" | "signed-in";
 type DayFilter = "today" | "tomorrow" | "later" | "past" | "all";
 type StatusFilter = "all" | BoardStatus;
@@ -2519,6 +2528,7 @@ export function KitchenBoard() {
     { id: "customers", label: "Customers" },
     { id: "accounting", label: "Accounting" },
     { id: "verifications", label: "WhatsApp codes" },
+    { id: "notifications", label: "Notifications" },
     { id: "settings", label: "Settings" },
   ];
 
@@ -2700,6 +2710,8 @@ export function KitchenBoard() {
           ) : null}
 
           {view === "verifications" ? <VerificationView clock={clock} /> : null}
+
+          {view === "notifications" ? <NotificationsView /> : null}
 
           {view === "settings" ? (
             <SettingsView

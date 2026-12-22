@@ -244,6 +244,8 @@ export interface BoxOrder {
   origin?: "seed" | "customer" | "simulated";
   /** Account email that placed the order, so history stays per account. */
   customerEmail?: string;
+  /** Customer profile linked to the order, when one matched. */
+  customerId?: string;
   paymentStatus?: PaymentStatus;
   /** Chosen payment method; older orders default to online. */
   paymentMethod?: PaymentMethod;

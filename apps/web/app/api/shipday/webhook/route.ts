@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isShipdayDelivered, type TablesUpdate } from "@bakery/shared";
+import { pushToCustomer } from "@/lib/push";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 interface ShipdayWebhook {
@@ -36,12 +37,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Order id is missing." }, { status: 400 });
   }
 
-  let order: { id: string; code: string; status: string; shipday_status: string | null } | null =
-    null;
+  let order: {
+    id: string;
+    code: string;
+    status: string;
+    shipday_status: string | null;
+    customer_id: string | null;
+  } | null = null;
   if (shipdayId) {
     const { data } = await supabase
       .from("orders")
-      .select("id, code, status, shipday_status")
+      .select("id, code, status, shipday_status, customer_id")
       .eq("shipday_order_id", shipdayId)
       .limit(1);
     order = data?.[0] ?? null;
@@ -49,7 +55,7 @@ export async function POST(request: Request) {
   if (!order && code) {
     const { data } = await supabase
       .from("orders")
-      .select("id, code, status, shipday_status")
+      .select("id, code, status, shipday_status, customer_id")
       .eq("code", code)
       .limit(1);
     order = data?.[0] ?? null;
@@ -72,6 +78,16 @@ export async function POST(request: Request) {
   const { error } = await supabase.from("orders").update(patch).eq("id", order.id);
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  }
+  if (delivered && !alreadyDelivered && order.status !== "cancelled") {
+    await pushToCustomer(
+      supabase,
+      order.customer_id,
+      null,
+      "Delivered",
+      `Order ${order.code} was delivered. Enjoy your treats!`,
+      { url: "/orders" }
+    );
   }
   return NextResponse.json({ ok: true });
 }
