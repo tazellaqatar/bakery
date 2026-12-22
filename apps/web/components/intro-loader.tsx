@@ -73,7 +73,7 @@ export function IntroLoader() {
         <span className="wordmark text-lg lowercase text-ink sm:text-xl">
           gotta love dough
         </span>
-        <span className="micro text-ink/60">PDX | USA</span>
+        <span className="micro text-ink/60">DOH | QAT</span>
       </div>
 
       <div className="relative flex flex-1 items-center justify-center">
