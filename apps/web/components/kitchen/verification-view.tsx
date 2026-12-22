@@ -20,6 +20,16 @@ interface PendingCode {
 }
 
 const POLL_MS = 15_000;
+/** The WhatsApp worker runs on the shop computer, next to the dashboard. */
+const WORKER_URL = "http://localhost:3201";
+const WORKER_POLL_MS = 5_000;
+
+interface WorkerStatus {
+  state: string;
+  qrDataUrl: string;
+  pairingCode: string;
+  pairingPhone: string;
+}
 
 function whatsappLink(entry: PendingCode): string {
   const digits = entry.phone.replace(/\D/g, "");
@@ -36,6 +46,10 @@ export function VerificationView({ clock }: { clock: Date }) {
   const { notify, unauthorized } = useKitchenSession();
   const [codes, setCodes] = useState<PendingCode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [worker, setWorker] = useState<WorkerStatus | null>(null);
+  const [workerOffline, setWorkerOffline] = useState(false);
+  const [pairPhone, setPairPhone] = useState("+974 ");
+  const [pairing, setPairing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +76,49 @@ export function VerificationView({ clock }: { clock: Date }) {
       window.clearInterval(timer);
     };
   }, [load]);
+
+  /** Reads the local worker so the connection can be set up from here. */
+  const loadWorker = useCallback(async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4_000);
+    try {
+      const response = await fetch(`${WORKER_URL}/status`, { signal: controller.signal });
+      if (!response.ok) throw new Error("offline");
+      setWorker((await response.json()) as WorkerStatus);
+      setWorkerOffline(false);
+    } catch {
+      setWorker(null);
+      setWorkerOffline(true);
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => void loadWorker(), 0);
+    const timer = window.setInterval(() => void loadWorker(), WORKER_POLL_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [loadWorker]);
+
+  const requestPairing = async () => {
+    setPairing(true);
+    try {
+      const response = await fetch(`${WORKER_URL}/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: pairPhone }),
+      });
+      if (!response.ok) throw new Error("worker");
+      await loadWorker();
+    } catch {
+      notify("Could not reach the WhatsApp worker. Is it running?", "error");
+    } finally {
+      setPairing(false);
+    }
+  };
 
   const copyCode = async (code: string) => {
     try {
@@ -98,6 +155,96 @@ export function VerificationView({ clock }: { clock: Date }) {
           {codes.length} waiting · {qatarTimeLabel(clock)}
         </span>
       </div>
+
+      {/* WhatsApp connection, served by the worker on this computer */}
+      <section className="mt-6 rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="micro text-raspberry-ink">WhatsApp connection</p>
+            <h2 className="display mt-1.5 text-2xl text-ink">
+              {workerOffline
+                ? "The WhatsApp worker is not running."
+                : worker?.state === "connected"
+                  ? "WhatsApp is connected."
+                  : "Link your WhatsApp."}
+            </h2>
+            <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">
+              {workerOffline
+                ? "Start it on this computer by opening tools\\wa-worker\\start-worker.cmd, then it reconnects automatically."
+                : worker?.state === "connected"
+                  ? "New codes are sent automatically from the bakery's WhatsApp. You can still send them by hand below."
+                  : "Scan the QR with the bakery phone, or get a pairing code and type it under Linked devices."}
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+              workerOffline
+                ? "bg-butter text-ink"
+                : worker?.state === "connected"
+                  ? "bg-leaf-soft text-leaf"
+                  : "bg-pink/60 text-ink"
+            }`}
+          >
+            {workerOffline
+              ? "Worker offline"
+              : worker?.state === "connected"
+                ? "Connected"
+                : worker?.state === "qr"
+                  ? "Waiting for phone"
+                  : worker?.state ?? "Starting..."}
+          </span>
+        </div>
+
+        {!workerOffline && worker?.state !== "connected" ? (
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row">
+            {worker?.qrDataUrl ? (
+              <div
+                role="img"
+                aria-label="WhatsApp linking QR code"
+                className="h-[220px] w-[220px] shrink-0 rounded-2xl bg-white bg-contain bg-center bg-no-repeat p-2 ring-1 ring-ink/10"
+                style={{ backgroundImage: `url(${worker.qrDataUrl})` }}
+              />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-ink/75">
+                <li>Open WhatsApp on the bakery phone.</li>
+                <li>
+                  Tap <strong>Linked devices</strong> → <strong>Link a device</strong> and scan the
+                  QR, or tap <strong>Link with phone number</strong>.
+                </li>
+                <li>If you use the phone number option, enter the pairing code below.</li>
+              </ol>
+              {worker?.pairingCode ? (
+                <div className="mt-3 rounded-2xl bg-cream px-4 py-3">
+                  <p className="micro text-ink/45">
+                    Pairing code{worker.pairingPhone ? ` for +${worker.pairingPhone}` : ""}
+                  </p>
+                  <p className="mt-1 font-mono text-2xl font-extrabold tracking-[0.22em] text-ink">
+                    {worker.pairingCode}
+                  </p>
+                </div>
+              ) : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input
+                  className="field max-w-[220px]"
+                  value={pairPhone}
+                  onChange={(event) => setPairPhone(event.target.value)}
+                  placeholder="+974 5555 1234"
+                  inputMode="tel"
+                />
+                <button
+                  type="button"
+                  disabled={pairing}
+                  onClick={() => void requestPairing()}
+                  className="btn btn-dark btn-sm"
+                >
+                  {pairing ? "Requesting..." : "Get pairing code"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
 
       {loading && !codes.length ? (
         <p className="mt-6 text-sm font-semibold text-ink-soft">Checking for codes...</p>
