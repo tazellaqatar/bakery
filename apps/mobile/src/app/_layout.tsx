@@ -25,17 +25,12 @@ Notifications.setNotificationHandler({
 /** Opens the screen named in a tapped push (data.url). */
 function useNotificationObserver() {
   useEffect(() => {
-    if (Platform.OS === "web") return;
     function redirect(notification: Notifications.Notification) {
       const url = notification.request.content.data?.url;
       if (typeof url === "string") router.push(url as Href);
     }
-    let response: Notifications.NotificationResponse | null = null;
-    try {
-      response = Notifications.getLastNotificationResponse();
-    } catch {
-      // Notifications may be unavailable in some environments.
-    }
+    if (Platform.OS === "web") return;
+    const response = Notifications.getLastNotificationResponse();
     if (response?.notification) redirect(response.notification);
     const subscription = Notifications.addNotificationResponseReceivedListener((event) => {
       redirect(event.notification);
@@ -75,7 +70,6 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="product/[id]" />
                 <Stack.Screen name="box" />
-                <Stack.Screen name="daily-game" />
               </Stack>
               <BoxToast />
             </View>

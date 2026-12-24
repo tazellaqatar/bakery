@@ -239,8 +239,6 @@ export interface BoxOrder {
   slots: Array<BoxItem | AnyFlavorId>;
   /** Includes a free extra treat redeemed with 100 Cult Card points (one extra slot). */
   reward?: boolean;
-  /** Daily game gift applied as a free extra slot (claimed on this order). */
-  gamePlayId?: string;
   status: BoardStatus;
   /** Where the order came from - seed, customer checkout, or the simulate button. */
   origin?: "seed" | "customer" | "simulated";

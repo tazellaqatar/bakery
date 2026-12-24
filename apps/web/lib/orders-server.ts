@@ -1,8 +1,6 @@
 import {
-  DAILY_GAME_GIFT_DAYS,
   ORDER_TIME_SLOTS,
   REWARD_THRESHOLD,
-  addDaysKey,
   boxPriceFrom,
   isActiveOrderDay,
   isFlavorId,
@@ -14,7 +12,6 @@ import {
   orderTimingError,
   pointsFor,
   qatarDayLabel,
-  qatarTodayKey,
   resolveFulfillmentDateKey,
   type BoardStatus,
   type BoxOrder,
@@ -32,7 +29,6 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { readMenuData } from "@/lib/menu-server";
 import { pushToCustomer } from "@/lib/push";
 import { readStoreSettings } from "@/lib/store-settings";
-import { releaseGamePlay } from "@/lib/daily-game";
 
 export type OrderRow = Tables<"orders">;
 type ItemRow = Pick<Tables<"order_items">, "flavor_id" | "format_id" | "slot_index">;
@@ -70,7 +66,6 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     price: row.price,
     deliveryFee: row.delivery_fee ?? 0,
     reward: row.reward === true,
-    gamePlayId: row.game_play_id ?? undefined,
     slots: [...(row.order_items ?? [])]
       .sort((a, b) => a.slot_index - b.slot_index)
       .map((item) => ({
@@ -247,15 +242,10 @@ export async function createOrderRecord(
   }
   const slots = normalizeBoxSlots(Array.isArray(raw.slots) ? raw.slots : []);
   const reward = raw.reward === true;
-  const gamePlayId = typeof raw.gamePlayId === "string" ? raw.gamePlayId.trim() : "";
-  if (reward && gamePlayId) {
-    return { ok: false, status: 400, error: "Use one free extra treat per box." };
+  if (reward && slots.length !== size + 1) {
+    return { ok: false, status: 400, error: "A reward box needs one extra free treat." };
   }
-  const extraTreat = reward || Boolean(gamePlayId);
-  if (extraTreat && slots.length !== size + 1) {
-    return { ok: false, status: 400, error: "A free extra treat needs one extra slot." };
-  }
-  if (!extraTreat && slots.length !== size) {
+  if (!reward && slots.length !== size) {
     return {
       ok: false,
       status: 400,
@@ -322,48 +312,6 @@ export async function createOrderRecord(
   }
   if (reward && !customerId) {
     return { ok: false, status: 400, error: "Sign in to redeem your Cult Card reward." };
-  }
-
-  // Daily game gift: a free add-on attached as the last slot of the box. It
-  // must belong to the signed-in account, be revealed, unclaimed and recent.
-  if (gamePlayId) {
-    if (!customerId) {
-      return { ok: false, status: 401, error: "Sign in to use your daily game gift." };
-    }
-    const { data: play, error: playError } = await supabase
-      .from("daily_game_plays")
-      .select("*")
-      .eq("id", gamePlayId)
-      .maybeSingle();
-    if (playError) return { ok: false, status: 500, error: playError.message };
-    if (
-      !play ||
-      play.customer_id !== customerId ||
-      !play.revealed_at ||
-      play.claimed_order_id ||
-      play.game_date < addDaysKey(qatarTodayKey(now), -DAILY_GAME_GIFT_DAYS + 1)
-    ) {
-      return { ok: false, status: 409, error: "That free treat isn't available anymore." };
-    }
-    const giftSlot = slots[slots.length - 1];
-    if (giftSlot.flavor !== play.prize_flavor || giftSlot.format !== play.prize_format) {
-      return {
-        ok: false,
-        status: 400,
-        error: "Your daily game gift is a different treat. Refresh the box and try again.",
-      };
-    }
-    // Claim atomically so two boxes can't spend the same gift.
-    const { data: claimed, error: claimError } = await supabase
-      .from("daily_game_plays")
-      .update({ claimed_order_id: id })
-      .eq("id", gamePlayId)
-      .is("claimed_order_id", null)
-      .select("id");
-    if (claimError) return { ok: false, status: 500, error: claimError.message };
-    if (!claimed?.length) {
-      return { ok: false, status: 409, error: "That free treat has already been used." };
-    }
   }
 
   // Auto-assign the delivery driver with the fewest active orders, if the
@@ -450,7 +398,6 @@ export async function createOrderRecord(
     driver,
     customer_id: customerId,
     reward,
-    game_play_id: gamePlayId || null,
     status: "new",
     origin: options.origin,
     payment_status: paymentStatus,
@@ -469,10 +416,7 @@ export async function createOrderRecord(
       const sameOwner = customerId
         ? existing.customerId === customerId
         : !existing.customerId && existing.contact === row.contact;
-      if (sameOwner) {
-        if (gamePlayId) await releaseGamePlay(supabase, id);
-        return { ok: true, order: existing, duplicate: true };
-      }
+      if (sameOwner) return { ok: true, order: existing, duplicate: true };
       return {
         ok: false,
         status: 409,
@@ -483,7 +427,6 @@ export async function createOrderRecord(
     insertError = (await supabase.from("orders").insert(row)).error;
   }
   if (insertError) {
-    if (gamePlayId) await releaseGamePlay(supabase, id);
     return { ok: false, status: 500, error: insertError.message };
   }
 
@@ -491,15 +434,11 @@ export async function createOrderRecord(
   const { error: itemError } = await supabase.from("order_items").insert(items);
   if (itemError) {
     await supabase.from("orders").delete().eq("id", id);
-    if (gamePlayId) await releaseGamePlay(supabase, id);
     return { ok: false, status: 500, error: itemError.message };
   }
 
   const created = await getOrderById(supabase, id);
-  if (!created) {
-    if (gamePlayId) await releaseGamePlay(supabase, id);
-    return { ok: false, status: 500, error: "Order was saved but could not be read back." };
-  }
+  if (!created) return { ok: false, status: 500, error: "Order was saved but could not be read back." };
   if (customerEmail) created.customerEmail = customerEmail;
 
   // Cash orders are confirmed straight away; online orders get their points

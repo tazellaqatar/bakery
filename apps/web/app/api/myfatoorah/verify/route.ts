@@ -4,7 +4,6 @@ import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
 import { pushToCustomer } from "@/lib/push";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
-import { releaseGamePlay } from "@/lib/daily-game";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 interface InvoiceStatusData {
@@ -147,7 +146,6 @@ async function verifyOrder(orderId: string) {
       .update({ payment_status: "failed", updated_at: now })
       .eq("id", order.id)
       .neq("payment_status", "paid");
-    await releaseGamePlay(supabase, order.id);
     return NextResponse.json({ ok: true, status: "failed", code: order.code });
   }
 
