@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   KeyboardAvoidingView,
@@ -25,6 +25,7 @@ import {
   daysBetweenKeys,
   formatLabelFrom,
   formatQarCents,
+  gamePrizeLabel,
   normalizeDeliveryFeeCents,
   orderTotalCents,
   orderableDayKeys,
@@ -38,6 +39,7 @@ import {
 
   type BoxItem,
   type BoxOrder,
+  type DailyGamePrize,
   type FulfillmentType,
   type FlavorId,
   type PaymentMethod,
@@ -57,6 +59,7 @@ import { MapPicker } from "@/components/map-picker";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
 import { createOrder } from "@/lib/sync";
+import { getDailyGame } from "@/lib/daily-game";
 
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
@@ -154,6 +157,19 @@ export default function BoxCheckoutScreen() {
   const [useReward, setUseReward] = useState(false);
   const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
   const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
+  const [gameGift, setGameGift] = useState<DailyGamePrize | null>(null);
+
+  // An unclaimed daily-game prize is added automatically as a free extra slot.
+  useEffect(() => {
+    if (!sessionReady || !token || !customer?.id) return;
+    let active = true;
+    void getDailyGame(token).then((result) => {
+      if (active && result.ok) setGameGift(result.state?.gift ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sessionReady, token, customer?.id]);
 
   const firstName = customer?.name.split(" ")[0];
   const rewardFlavors = availableFlavors(menu.flavors);
@@ -369,6 +385,10 @@ export default function BoxCheckoutScreen() {
       setError("Please pin your delivery location on the map.");
       return;
     }
+    if (useReward && gameGift) {
+      setError("Your daily game gift is already your free treat for this box.");
+      return;
+    }
     if (useReward && !canRedeemReward) {
       setError(`You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`);
       return;
@@ -379,11 +399,15 @@ export default function BoxCheckoutScreen() {
     }
 
     const filled = slots.filter((slot): slot is BoxItem => slot !== null);
+    const fulfillmentDate = selectedDayKey;
+    const reuse = createdOrder?.paymentMethod === paymentMethod ? createdOrder : null;
+    const giftSlot: BoxItem | null =
+      gameGift && !reuse
+        ? { flavor: gameGift.prizeFlavor as FlavorId, format: gameGift.prizeFormat }
+        : null;
     const rewardItem: BoxItem | null =
       useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
     const boxPrice = boxPriceFrom(menu.boxes, size);
-    const fulfillmentDate = selectedDayKey;
-    const reuse = createdOrder?.paymentMethod === paymentMethod ? createdOrder : null;
     const order: BoxOrder = {
       id: reuse?.id ?? makeBoxId(),
       code: reuse?.code ?? makeOrderCode(),
@@ -401,8 +425,9 @@ export default function BoxCheckoutScreen() {
       size,
       price: boxPrice,
       deliveryFee,
-      slots: rewardItem ? [...filled, rewardItem] : filled,
+      slots: giftSlot ? [...filled, giftSlot] : rewardItem ? [...filled, rewardItem] : filled,
       reward: rewardItem ? true : undefined,
+      gamePlayId: giftSlot && gameGift ? gameGift.id : undefined,
       status: "new",
       origin: "customer",
       customerEmail: customer.email,
@@ -432,6 +457,7 @@ export default function BoxCheckoutScreen() {
         placeOrder(serverOrder);
         clear();
         setCreatedOrder(null);
+        setGameGift(null);
         setEarned(pointDelta);
         setSent(serverOrder);
         void refreshCustomer();
@@ -462,6 +488,7 @@ export default function BoxCheckoutScreen() {
       placeOrder(pendingOrder);
       clear();
       setCreatedOrder(null);
+      setGameGift(null);
       setEarned(0);
       setSent(pendingOrder);
       void refreshCustomer();
@@ -571,7 +598,20 @@ export default function BoxCheckoutScreen() {
             </View>
           </View>
 
-          {customer ? (
+          {gameGift ? (
+            <View style={styles.gameGiftCard}>
+              <Text style={styles.rewardEyebrow}>Daily game gift · free add-on</Text>
+              <Text style={styles.rewardTitle}>
+                {gamePrizeLabel(gameGift, menu)} added for free
+              </Text>
+              <Text style={styles.rewardSub}>
+                Your daily game treat joins this box automatically at 0 QAR. You can use Cult Card
+                points on your next box.
+              </Text>
+            </View>
+          ) : null}
+
+          {customer && !gameGift ? (
             <View style={[styles.rewardCard, useReward && styles.rewardCardActive]}>
               <Text style={styles.rewardEyebrow}>Cult Card reward</Text>
               <Text style={styles.rewardTitle}>
@@ -809,7 +849,7 @@ export default function BoxCheckoutScreen() {
           <View style={styles.totalCard}>
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>
-                {size}-box{useReward && rewardFlavor ? " + free treat" : ""}
+                {size}-box{gameGift || (useReward && rewardFlavor) ? " + free treat" : ""}
               </Text>
               <Text style={styles.totalValue}>{formatBoxPrice(price)}</Text>
             </View>
@@ -839,6 +879,14 @@ export default function BoxCheckoutScreen() {
                   : "Secure card payment by MyFatoorah"}
               </Text>
             </View>
+            {gameGift ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalSub}>
+                  Daily game gift: {gamePrizeLabel(gameGift, menu)}
+                </Text>
+                <Text style={styles.rewardValue}>FREE</Text>
+              </View>
+            ) : null}
             {useReward && rewardFlavor ? (
               <View style={styles.totalRow}>
                 <Text style={styles.totalSub}>
@@ -1105,6 +1153,15 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: Colors.raspberryInk,
     marginTop: 4,
+  },
+  gameGiftCard: {
+    marginTop: 16,
+    backgroundColor: Colors.butter,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "rgba(74,18,48,0.1)",
+    padding: 16,
+    ...Shadow,
   },
   rewardCard: {
     marginTop: 16,

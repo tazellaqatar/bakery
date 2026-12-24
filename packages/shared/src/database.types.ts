@@ -124,6 +124,51 @@ export type Database = {
         }
         Relationships: []
       }
+      daily_game_plays: {
+        Row: {
+          claimed_order_id: string | null
+          created_at: string
+          customer_id: string
+          game_date: string
+          id: string
+          prize_flavor: string
+          prize_format: string
+          reminder_sent_at: string | null
+          revealed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_order_id?: string | null
+          created_at?: string
+          customer_id: string
+          game_date: string
+          id?: string
+          prize_flavor: string
+          prize_format: string
+          reminder_sent_at?: string | null
+          revealed_at?: string | null
+        }
+        Update: {
+          claimed_order_id?: string | null
+          created_at?: string
+          customer_id?: string
+          game_date?: string
+          id?: string
+          prize_flavor?: string
+          prize_format?: string
+          reminder_sent_at?: string | null
+          revealed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daily_game_plays_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deleted_orders: {
         Row: {
           code: string | null
@@ -269,6 +314,7 @@ export type Database = {
           driver: string | null
           fulfillment: string
           fulfillment_date: string | null
+          game_play_id: string | null
           id: string
           name: string
           note: string | null
@@ -302,6 +348,7 @@ export type Database = {
           driver?: string | null
           fulfillment: string
           fulfillment_date?: string | null
+          game_play_id?: string | null
           id: string
           name: string
           note?: string | null
@@ -334,6 +381,7 @@ export type Database = {
           driver?: string | null
           fulfillment?: string
           fulfillment_date?: string | null
+          game_play_id?: string | null
           id?: string
           name?: string
           note?: string | null
@@ -366,6 +414,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_game_play_id_fkey"
+            columns: ["game_play_id"]
+            isOneToOne: false
+            referencedRelation: "daily_game_plays"
             referencedColumns: ["id"]
           },
         ]

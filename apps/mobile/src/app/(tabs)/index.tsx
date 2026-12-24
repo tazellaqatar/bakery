@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
-import { useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import {
   BAKERY,
   availableFlavors,
   formatBoxPrice,
+  gamePrizeLabel,
+  type DailyGameState,
   type BoxSize,
 } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
@@ -19,6 +21,7 @@ import { ProductCard } from "@/components/product-card";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
+import { getDailyGame } from "@/lib/daily-game";
 
 const STEPS = [
   {
@@ -47,7 +50,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const { setSize } = useBox();
   const { menu } = useMenu();
-  const { customer } = useSession();
+  const { customer, token } = useSession();
+  const [gameState, setGameState] = useState<DailyGameState | null>(null);
   const [query, setQuery] = useState("");
   const flavors = useMemo(() => availableFlavors(menu.flavors), [menu.flavors]);
   const sixBox = menu.boxes.find((entry) => entry.size === 6) ?? menu.boxes[0];
@@ -59,6 +63,30 @@ export default function HomeScreen() {
     if (!q) return [];
     return flavors.filter((p) => [p.name, p.tagline, p.description].join(" ").toLowerCase().includes(q)).slice(0, 4);
   }, [flavors, query]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!token || !customer?.id) {
+        setGameState(null);
+        return;
+      }
+      let active = true;
+      void getDailyGame(token).then((result) => {
+        if (active && result.ok) setGameState(result.state ?? null);
+      });
+      return () => {
+        active = false;
+      };
+    }, [token, customer?.id])
+  );
+
+  const gameReady = Boolean(
+    gameState?.eligible && (gameState.today && !gameState.today.revealed ? !gameState.today.revealed : Boolean(gameState.gift))
+  );
+  const gameReadyLabel =
+    gameState?.gift && gameState.today?.revealed
+      ? `Free ${gamePrizeLabel(gameState.gift, menu)} waiting for your next box.`
+      : "Tap to see what free treat you can add today.";
 
   const startBox = (size: BoxSize) => {
     setSize(size);
@@ -110,6 +138,31 @@ export default function HomeScreen() {
             ) : null}
           </View>
         </Reveal>
+
+        {gameReady ? (
+          <Reveal delay={30}>
+            <Pressable
+              onPress={() => router.push("/daily-game")}
+              style={({ pressed }) => [
+                styles.gameBanner,
+                pressed && { opacity: 0.88 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Open your daily game"
+            >
+              <Text style={styles.gameBannerEmoji} aria-hidden={true}>
+                🎁
+              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.gameBannerTitle}>Your daily game is ready</Text>
+                <Text style={styles.gameBannerBody}>{gameReadyLabel}</Text>
+              </View>
+              <Text style={styles.gameBannerArrow} aria-hidden={true}>
+                &gt;
+              </Text>
+            </Pressable>
+          </Reveal>
+        ) : null}
 
         {/* Hero */}
         <Reveal delay={40}>
@@ -280,6 +333,37 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   headerWrap: { backgroundColor: Colors.paper },
+  gameBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 14,
+    backgroundColor: Colors.butter,
+    borderRadius: 24,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: "rgba(74,18,48,0.08)",
+    ...Shadow,
+  },
+  gameBannerEmoji: { fontSize: 26 },
+  gameBannerTitle: {
+    fontFamily: Fonts.sansBold,
+    fontSize: 13.5,
+    color: Colors.ink,
+  },
+  gameBannerBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: Colors.inkSoft,
+    marginTop: 2,
+  },
+  gameBannerArrow: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Colors.ink,
+  },
   content: { paddingBottom: 132 },
 
   greetingBlock: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },

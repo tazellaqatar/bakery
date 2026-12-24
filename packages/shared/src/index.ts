@@ -3,6 +3,7 @@ export * from "./catalog";
 export * from "./box";
 export * from "./pricing";
 export * from "./menu";
+export * from "./game";
 export * from "./qatar";
 export type {
   Database,

@@ -16,6 +16,7 @@ import { pushToCustomer } from "@/lib/push";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings } from "@/lib/store-settings";
 import { syncOrderToShipday } from "@/lib/shipday-sync";
+import { releaseGamePlay } from "@/lib/daily-game";
 
 export async function GET(request: Request) {
   const denied = await requireAdmin();
@@ -176,6 +177,11 @@ export async function PATCH(request: Request) {
       shipday = await syncOrderToShipday(supabase, order);
       order = shipday.order;
     }
+  }
+
+  // Give back a daily game gift if the order was cancelled before handover.
+  if (patch.status === "cancelled") {
+    await releaseGamePlay(supabase, id);
   }
 
   // Tell the customer's phone about each step of their order.

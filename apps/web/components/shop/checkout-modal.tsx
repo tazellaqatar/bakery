@@ -13,6 +13,7 @@ import {
   formatBoxPrice,
   formatLabelFrom,
   formatQarCents,
+  gamePrizeLabel,
   makeOrderCode,
   normalizeBoxItem,
   normalizeDeliveryFeeCents,
@@ -24,6 +25,7 @@ import {
   qatarTodayKey,
   type BoxItem,
   type BoxOrder,
+  type DailyGamePrize,
   type FulfillmentType,
   type FlavorId,
   type PaymentMethod,
@@ -116,8 +118,23 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [useReward, setUseReward] = useState(false);
   const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
   const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
+  const [gameGift, setGameGift] = useState<DailyGamePrize | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+
+  useEffect(() => {
+    if (!customer?.email) return;
+    let cancelled = false;
+    void fetch("/api/daily-game", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { gift?: DailyGamePrize | null } | null) => {
+        if (!cancelled && data?.gift) setGameGift(data.gift);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [customer?.email]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -237,6 +254,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       setError("Your box isn't quite full yet.");
       return;
     }
+    if (useReward && gameGift) {
+      setError("Your daily game gift is already your free treat for this box.");
+      return;
+    }
     if (useReward && !canRedeem) {
       setError(`You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`);
       return;
@@ -246,6 +267,9 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       return;
     }
 
+    const giftItem: BoxItem | null = gameGift
+      ? { flavor: gameGift.prizeFlavor as FlavorId, format: gameGift.prizeFormat }
+      : null;
     const order: BoxOrder = {
       id: makeBoxId(),
       code: makeOrderCode(),
@@ -269,8 +293,9 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       size,
       price,
       deliveryFee,
-      slots: rewardItem ? [...chosen, rewardItem] : chosen,
+      slots: giftItem ? [...chosen, giftItem] : rewardItem ? [...chosen, rewardItem] : chosen,
       reward: rewardItem ? true : undefined,
+      gamePlayId: giftItem ? gameGift?.id : undefined,
       status: "new",
       origin: "customer",
       paymentMethod,
@@ -305,6 +330,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
         addOrder(serverOrder);
         clearBox();
         setCreatedOrder(null);
+        setGameGift(null);
         void refreshCustomer();
         setPlacedOrder(serverOrder);
         return;
@@ -336,6 +362,7 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       });
       clearBox();
       setCreatedOrder(null);
+      setGameGift(null);
       void refreshCustomer();
       redirectToPayment(data.paymentUrl);
     } catch (paymentError) {
@@ -739,6 +766,11 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                           {count}x {pudding.name}
                         </span>
                       ))}
+                      {gameGift ? (
+                        <span className="rounded-full bg-pink px-3 py-1 text-xs font-bold text-ink">
+                          + Free game treat: {gamePrizeLabel(gameGift, menu)}
+                        </span>
+                      ) : null}
                       {rewardItem ? (
                         <span className="rounded-full bg-pink px-3 py-1 text-xs font-bold text-ink">
                           + Free extra: {puddingByIdFrom(flavors, rewardItem.flavor).name}{" "}
@@ -796,7 +828,17 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                     ) : null}
                   </div>
 
-                  {customer ? (
+                  {gameGift ? (
+                    <div className="rounded-[24px] bg-butter/70 p-4 ring-1 ring-ink/5">
+                      <p className="micro text-raspberry-ink">Daily game gift · free add-on</p>
+                      <p className="mt-1 text-sm font-bold text-ink">
+                        {gamePrizeLabel(gameGift, menu)} added for free
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                        It joins this box at 0 QAR. Save your Cult Card points for another box.
+                      </p>
+                    </div>
+                  ) : customer ? (
                     <div className="rounded-[24px] bg-paper p-4 ring-1 ring-ink/5">
                       <p className="micro text-raspberry-ink">Cult Card reward</p>
                       <p className="mt-1 text-sm font-bold text-ink">
