@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import * as Notifications from "expo-notifications";
 import { useEffect } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BoxProvider } from "@/context/box";
 import { MenuProvider } from "@/context/menu";
@@ -25,11 +25,17 @@ Notifications.setNotificationHandler({
 /** Opens the screen named in a tapped push (data.url). */
 function useNotificationObserver() {
   useEffect(() => {
+    if (Platform.OS === "web") return;
     function redirect(notification: Notifications.Notification) {
       const url = notification.request.content.data?.url;
       if (typeof url === "string") router.push(url as Href);
     }
-    const response = Notifications.getLastNotificationResponse();
+    let response: Notifications.NotificationResponse | null = null;
+    try {
+      response = Notifications.getLastNotificationResponse();
+    } catch {
+      // Notifications may be unavailable in some environments.
+    }
     if (response?.notification) redirect(response.notification);
     const subscription = Notifications.addNotificationResponseReceivedListener((event) => {
       redirect(event.notification);

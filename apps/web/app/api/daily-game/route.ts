@@ -4,6 +4,17 @@ import { getCustomerIdFromRequest } from "@/lib/customer-auth";
 import { ensureTodayGame, getDailyGameState, hasBoughtBox } from "@/lib/daily-game";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Cache-Control": "no-store",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS });
+}
+
 /** Signed-in customer: today's game state and any free gift waiting for a box. */
 export async function GET(request: Request) {
   const customerId = await getCustomerIdFromRequest(request);
@@ -18,7 +29,7 @@ export async function GET(request: Request) {
     const state = await getDailyGameState(supabase, customerId);
     return NextResponse.json(
       { ok: true, ...state },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers: CORS }
     );
   } catch (error) {
     return NextResponse.json(
@@ -79,7 +90,7 @@ export async function POST(request: Request) {
       claimedOrderId: current.claimed_order_id,
     };
     const state = await getDailyGameState(supabase, customerId);
-    return NextResponse.json({ ok: true, prize, ...state });
+    return NextResponse.json({ ok: true, prize, ...state }, { headers: CORS });
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : "Could not play today." },

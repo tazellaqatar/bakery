@@ -11,6 +11,7 @@ function projectId(): string | undefined {
 }
 
 async function currentExpoToken(askPermission: boolean): Promise<string | null> {
+  if (Platform.OS === "web") return null;
   const current = await Notifications.getPermissionsAsync();
   let status = current.status;
   if (status !== "granted" && askPermission) {
@@ -51,6 +52,7 @@ export async function registerForPush(sessionToken: string): Promise<void> {
 
 /** Detaches this device from the signed-out account so it stops getting its pushes. */
 export async function unregisterPush(sessionToken: string): Promise<void> {
+  if (Platform.OS === "web") return;
   try {
     let token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
     if (!token) token = await currentExpoToken(false);
