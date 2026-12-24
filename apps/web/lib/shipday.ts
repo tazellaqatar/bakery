@@ -4,7 +4,6 @@ import {
   normalizeQatarPhone,
   orderTotalCents,
   puddingByIdFrom,
-  slotBounds,
   type BoxOrder,
   type MenuData,
   type StoreSettings,
@@ -42,14 +41,15 @@ function customerPhone(order: BoxOrder, fallback: string): string {
   return fromFallback || fromContact;
 }
 
-/** Shipday expects a full datetime; use the start of the chosen Doha window. */
+/**
+ * Shipday requires `yyyy-MM-dd` for expectedDeliveryDate (a full datetime with
+ * an offset is rejected with "Expected delivery date should be yyyy-MM-dd
+ * format"). The chosen time window goes in deliveryInstruction instead.
+ */
 function expectedDeliveryDate(order: BoxOrder): string | undefined {
-  if (!order.fulfillmentDate) return undefined;
-  const bounds = slotBounds(order.window);
-  const minutes = bounds?.start ?? 12 * 60;
-  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
-  const mm = String(minutes % 60).padStart(2, "0");
-  return `${order.fulfillmentDate}T${hh}:${mm}:00+03:00`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(order.fulfillmentDate || "")
+    ? order.fulfillmentDate
+    : undefined;
 }
 
 function aggregateItems(
@@ -91,7 +91,8 @@ async function buildShipdayPayload(order: BoxOrder, store: StoreSettings, menu: 
     restaurantAddress: store.shopAddress,
     restaurantPhoneNumber: store.shopPhone,
     expectedDeliveryDate: expectedDeliveryDate(order),
-    deliveryInstruction: [cashNote, order.note].filter(Boolean).join(" ") || undefined,
+    deliveryInstruction:
+      [`Window: ${order.window}`, cashNote, order.note].filter(Boolean).join(" ") || undefined,
     pickupLatitude: store.shopLat,
     pickupLongitude: store.shopLng,
     deliveryLatitude: order.deliveryLat,
