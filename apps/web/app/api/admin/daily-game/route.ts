@@ -1,32 +1,18 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { listPushTokens, sendExpoPush } from "@/lib/push";
 import { ensureTodayGame } from "@/lib/daily-game";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-function tokenMatches(provided: string, expected: string): boolean {
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
-async function isAllowed(request: Request): Promise<boolean> {
-  const secret = (process.env.CRON_SECRET || "").trim();
-  const provided = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (secret && provided && tokenMatches(provided, secret)) return true;
-  // The kitchen dashboard can also trigger today's blast manually.
-  return !(await requireAdmin());
-}
-
 /**
- * Daily 10am Doha push (vercel.json cron at 07:00 UTC). Every signed-in
- * customer who has bought a box gets one game per day and one reminder push;
+ * Kitchen-only: manually send today's daily-game reminder push. Each customer
+ * who has bought a box gets at most one game and one reminder per Doha day;
  * tapping the push opens /daily-game. The prize is a free add-on for their
  * next box, never a standalone product.
  */
-async function runDailyGame() {
+export async function POST() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return NextResponse.json({ ok: false, error: "Supabase is not configured." }, { status: 503 });
@@ -92,22 +78,4 @@ async function runDailyGame() {
   }
 
   return NextResponse.json({ ok: true, eligibleCustomers: ids.length, reminded, sent });
-}
-
-export async function GET(request: Request) {
-  if (!(await isAllowed(request))) {
-    return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
-  }
-  try {
-    return await runDailyGame();
-  } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Could not send reminders." },
-      { status: 500 }
-    );
-  }
-}
-
-export async function POST(request: Request) {
-  return GET(request);
 }

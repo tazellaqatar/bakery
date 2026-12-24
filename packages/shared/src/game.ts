@@ -2,8 +2,6 @@ import { formatInfo } from "./box";
 import { availableFlavors, formatLabelFrom, puddingByIdFrom, type MenuData } from "./menu";
 import type { ProductFormat } from "./types";
 
-/** Doha hour (UTC+3) when the daily game reminder goes out. Cron fires at 07:00 UTC. */
-export const DAILY_GAME_HOUR_DOHA = 10;
 /** How many days an unclaimed daily game gift stays valid at checkout. */
 export const DAILY_GAME_GIFT_DAYS = 7;
 export const DAILY_GAME_FORMATS: ProductFormat[] = ["pudding", "cookie", "cinnamon-roll"];

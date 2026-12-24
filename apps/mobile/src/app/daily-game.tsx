@@ -316,7 +316,7 @@ export default function DailyGameScreen() {
                 style={styles.cardButton}
               />
             )}
-            <Text style={styles.footnote}>Next game drops tomorrow at 10am Doha time.</Text>
+            <Text style={styles.footnote}>Next game drops tomorrow - tap again then.</Text>
           </View>
         ) : (
           <View style={styles.card}>
@@ -349,7 +349,7 @@ export default function DailyGameScreen() {
         <View style={styles.rulesCard}>
           <Text style={styles.rulesTitle}>How it works</Text>
           <Text style={styles.rulesBody}>
-            {"1. Order a box to unlock the game.\n2. Every day at 10am we'll remind you to tap and reveal.\n3. Your free cookie, pudding or cinnamon roll joins your next box automatically.\n4. A new surprise every Doha day."}
+            {"1. Order a box to unlock the game.\n2. Tap to reveal a free cookie, pudding or cinnamon roll.\n3. Your prize joins your next box automatically at 0 QAR.\n4. A new surprise every Doha day."}
           </Text>
         </View>
       </ScrollView>

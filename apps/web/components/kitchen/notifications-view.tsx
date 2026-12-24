@@ -86,7 +86,7 @@ export function NotificationsView() {
         eligibleCustomers: number;
         reminded: number;
         sent: number;
-      }>("/api/cron/daily-game", { method: "POST" });
+      }>("/api/admin/daily-game", { method: "POST" });
       notify(
         `Daily game pushed to ${response.reminded} of ${response.eligibleCustomers} eligible customers (${response.sent} devices).`
       );
@@ -195,9 +195,9 @@ export function NotificationsView() {
         <p className="micro text-raspberry-ink">Daily free-treat game</p>
         <h2 className="display mt-1.5 text-2xl text-ink">Remind customers to play.</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          Runs automatically every day at 10am Doha time. It sends one push to signed-in customers
+          Runs only when you tap below. It sends one push to signed-in customers
           who have ordered a box, inviting them to tap and reveal a free cookie, pudding or cinnamon
-          roll add-on for their next box. Tap below to send today&apos;s reminder now.
+          roll add-on for their next box.
         </p>
         <button
           type="button"
