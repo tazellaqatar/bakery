@@ -13,7 +13,7 @@ const http = require("http");
 const path = require("path");
 const qrcode = require("qrcode");
 const { Client, LocalAuth } = require("whatsapp-web.js");
-const { createClient } = require("@supabase/supabase-js");
+const { createClient: createSupabaseClient } = require("@supabase/supabase-js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const ENV_FILE = path.join(ROOT, "apps", "web", ".env");
@@ -48,7 +48,7 @@ if (!supabaseUrl || !serviceKey) {
   console.error("Supabase settings missing (apps/web/.env).");
   process.exit(1);
 }
-const supabase = createClient(supabaseUrl, serviceKey, {
+const supabase = createSupabaseClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
