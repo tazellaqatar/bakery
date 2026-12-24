@@ -79,7 +79,7 @@ export default function RootLayout() {
               </Stack>
               <BoxToast />
             </View>
-            <SplashOverlay ready={fontsLoaded || Boolean(fontError)} />
+            <SplashOverlay ready={fontsLoaded || Boolean(fontError) || Platform.OS === "web"} />
           </OrdersProvider>
           </BoxProvider>
         </MenuProvider>

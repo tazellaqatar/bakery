@@ -442,6 +442,24 @@ export default function AccountScreen() {
           </View>
         </Reveal>
 
+        <Reveal delay={50}>
+          <Pressable
+            onPress={() => router.push("/daily-game")}
+            style={({ pressed }) => [styles.gameCard, pressed && { opacity: 0.88 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Open your daily game"
+          >
+            <Text style={styles.gameCardEmoji} aria-hidden={true}>🎁</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.gameCardTitle}>Daily free-treat game</Text>
+              <Text style={styles.gameCardSub}>
+                Tap once a day to reveal a free cookie, pudding or cinnamon roll for your next box.
+              </Text>
+            </View>
+            <Text style={styles.gameCardArrow} aria-hidden={true}>&gt;</Text>
+          </Pressable>
+        </Reveal>
+
         <Reveal delay={70}>
           <View style={styles.addressCard}>
             <View style={styles.addressHead}>
@@ -602,6 +620,11 @@ const styles = StyleSheet.create({
   memberButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
   redeemedNote: { fontFamily: Fonts.sansSemi, fontSize: 12, lineHeight: 17, color: Colors.ink, backgroundColor: "rgba(253,248,245,0.62)", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, marginTop: 12, overflow: "hidden" },
   addressCard: { marginTop: 14, backgroundColor: Colors.white, borderRadius: 28, borderWidth: 1, borderColor: Colors.line, padding: 16, ...Shadow },
+  gameCard: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14, backgroundColor: Colors.butter, borderRadius: 26, borderWidth: 1, borderColor: "rgba(74,18,48,0.08)", paddingVertical: 14, paddingHorizontal: 16, ...Shadow },
+  gameCardEmoji: { fontSize: 26 },
+  gameCardTitle: { fontFamily: Fonts.sansBold, fontSize: 13.5, color: Colors.ink },
+  gameCardSub: { fontFamily: Fonts.sans, fontSize: 11.5, lineHeight: 16, color: Colors.inkSoft, marginTop: 2 },
+  gameCardArrow: { fontFamily: Fonts.display, fontSize: 22, color: Colors.ink },
   addressHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
   addressTitle: { fontFamily: Fonts.display, fontSize: 22, letterSpacing: -0.6, color: Colors.ink, marginTop: 4 },
   addressSub: { fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17, color: Colors.inkSoft, marginTop: 4 },
