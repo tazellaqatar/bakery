@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireOwner } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { listPushTokens, sendExpoPush } from "@/lib/push";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** Kitchen-only: how many devices can receive a push. */
 export async function GET() {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -24,7 +24,7 @@ export async function GET() {
 
 /** Kitchen-only: send a push to every device, or to one customer's devices. */
 export async function POST(request: Request) {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {

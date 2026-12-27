@@ -60,7 +60,6 @@ import {
   unlockOrderAudio,
   writeOrderSound,
 } from "@/components/kitchen/order-sound";
-import { StockEditor } from "@/components/kitchen/stock-editor";
 import { SettingsView } from "@/components/kitchen/settings-view";
 import { VerificationView } from "@/components/kitchen/verification-view";
 import {
@@ -1325,8 +1324,7 @@ function OrdersView({
   onSearch: (value: string) => void;
   onSelect: (id: string) => void;
   onAdvance: (order: BoxOrder) => void;
-  /** Owner only; staff do not get the simulate button. */
-  onSimulate?: () => void;
+  onSimulate: () => void;
   onRefresh: () => void;
   onToggleAutoPrint: () => void;
   onToggleOrderSound: () => void;
@@ -1599,16 +1597,12 @@ function OrdersView({
           <p className="display text-2xl text-ink">No orders on the board yet.</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
             When a customer checks out on the website or app, their box lands right here in New.
-            {onSimulate
-              ? " Want to see how it works? Press \u201cSimulate an order\u201d."
-              : null}
+            Want to see how it works? Press &ldquo;Simulate an order&rdquo;.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {onSimulate ? (
-              <button type="button" onClick={onSimulate} className="btn btn-raspberry btn-sm">
-                + Simulate an order
-              </button>
-            ) : null}
+            <button type="button" onClick={onSimulate} className="btn btn-raspberry btn-sm">
+              + Simulate an order
+            </button>
             <a
               href="/"
               target="_blank"
@@ -1933,7 +1927,8 @@ function LoginScreen({
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           This keeps the kitchen board just for the Gotta Love Dough team. The owner passcode
-          opens every section; the staff passcode opens Orders and Menu &amp; stock.
+          opens every section; the staff passcode opens everything except Accounting and WhatsApp
+          codes.
         </p>
 
         {notice ? (
@@ -2625,26 +2620,26 @@ export function KitchenBoard() {
     ? orders.find((order) => order.id === selectedId) ?? null
     : null;
 
-  // Staff only ever get Orders and Menu. Anything else (or an unknown role)
-  // falls back to Orders, and the server rejects staff on owner-only routes.
+  // Staff get every section except Accounting and WhatsApp codes. A staff
+  // session can never land on those views (or an unknown role on any view).
   const isOwner = role === "owner";
-  const activeView: View = isOwner || view === "orders" || view === "menu" ? view : "orders";
+  const activeView: View =
+    isOwner || (view !== "accounting" && view !== "verifications") ? view : "orders";
 
-  const navItems: Array<{ id: View; label: string; badge?: number }> = isOwner
-    ? [
-        { id: "orders", label: "Orders", badge: openCount },
-        { id: "bake", label: "Bake list", badge: bakeTotal },
-        { id: "menu", label: "Menu & prices" },
-        { id: "customers", label: "Customers" },
-        { id: "accounting", label: "Accounting" },
-        { id: "verifications", label: "WhatsApp codes" },
-        { id: "notifications", label: "Notifications" },
-        { id: "settings", label: "Settings" },
-      ]
-    : [
-        { id: "orders", label: "Orders", badge: openCount },
-        { id: "menu", label: "Menu & stock" },
-      ];
+  const navItems: Array<{ id: View; label: string; badge?: number }> = [
+    { id: "orders", label: "Orders", badge: openCount },
+    { id: "bake", label: "Bake list", badge: bakeTotal },
+    { id: "menu", label: "Menu & prices" },
+    { id: "customers", label: "Customers" },
+    ...(isOwner
+      ? ([
+          { id: "accounting", label: "Accounting" },
+          { id: "verifications", label: "WhatsApp codes" },
+        ] as Array<{ id: View; label: string; badge?: number }>)
+      : []),
+    { id: "notifications", label: "Notifications" },
+    { id: "settings", label: "Settings" },
+  ];
 
   return (
     <KitchenSessionContext.Provider value={sessionValue}>
@@ -2721,51 +2716,47 @@ export function KitchenBoard() {
           </nav>
 
           <div className="flex flex-col gap-2.5 lg:mt-auto lg:gap-3.5">
-            {isOwner ? (
-              <>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.takingOrders}
-                  onClick={() => void toggleTakingOrders()}
-                  disabled={savingTaking}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl bg-cream/[0.06] p-3 text-left transition-colors hover:bg-cream/[0.1] disabled:opacity-60"
-                >
-                  <span>
-                    <span className="block text-sm font-bold text-cream">Taking orders</span>
-                    <span className="text-[11px] text-cream/45">
-                      {savingTaking
-                        ? "Saving..."
-                        : settings.takingOrders
-                          ? "Checkout is open"
-                          : "Checkout is paused"}
-                    </span>
-                  </span>
-                  <span
-                    className={cx(
-                      "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-                      settings.takingOrders ? "bg-leaf" : "bg-cream/20"
-                    )}
-                  >
-                    <span
-                      className={cx(
-                        "absolute top-0.5 h-5 w-5 rounded-full bg-cream shadow transition-transform",
-                        settings.takingOrders ? "translate-x-[22px]" : "translate-x-0.5"
-                      )}
-                    />
-                  </span>
-                </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.takingOrders}
+              onClick={() => void toggleTakingOrders()}
+              disabled={savingTaking}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-cream/[0.06] p-3 text-left transition-colors hover:bg-cream/[0.1] disabled:opacity-60"
+            >
+              <span>
+                <span className="block text-sm font-bold text-cream">Taking orders</span>
+                <span className="text-[11px] text-cream/45">
+                  {savingTaking
+                    ? "Saving..."
+                    : settings.takingOrders
+                      ? "Checkout is open"
+                      : "Checkout is paused"}
+                </span>
+              </span>
+              <span
+                className={cx(
+                  "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                  settings.takingOrders ? "bg-leaf" : "bg-cream/20"
+                )}
+              >
+                <span
+                  className={cx(
+                    "absolute top-0.5 h-5 w-5 rounded-full bg-cream shadow transition-transform",
+                    settings.takingOrders ? "translate-x-[22px]" : "translate-x-0.5"
+                  )}
+                />
+              </span>
+            </button>
 
-                <button
-                  type="button"
-                  onClick={() => void simulateOrder()}
-                  className="btn btn-raspberry btn-sm w-full"
-                  title="Drops a pretend order onto the board so you can practise the steps."
-                >
-                  + Simulate an order
-                </button>
-              </>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => void simulateOrder()}
+              className="btn btn-raspberry btn-sm w-full"
+              title="Drops a pretend order onto the board so you can practise the steps."
+            >
+              + Simulate an order
+            </button>
 
             <div className="flex items-center justify-between gap-2 px-1">
               <Link
@@ -2807,24 +2798,18 @@ export function KitchenBoard() {
               onSearch={setSearch}
               onSelect={setSelectedId}
               onAdvance={(order) => void advanceOrder(order)}
-              onSimulate={isOwner ? () => void simulateOrder() : undefined}
+              onSimulate={() => void simulateOrder()}
               onRefresh={() => void refreshOrders()}
               onToggleAutoPrint={toggleAutoPrint}
               onToggleOrderSound={toggleOrderSound}
             />
           ) : null}
 
-          {isOwner && activeView === "bake" ? <BakeListView orders={orders} menu={menu} /> : null}
+          {activeView === "bake" ? <BakeListView orders={orders} menu={menu} /> : null}
 
-          {activeView === "menu" ? (
-            isOwner ? (
-              <MenuEditor menu={menu} onMenuUpdated={setMenu} />
-            ) : (
-              <StockEditor menu={menu} onMenuUpdated={setMenu} />
-            )
-          ) : null}
+          {activeView === "menu" ? <MenuEditor menu={menu} onMenuUpdated={setMenu} /> : null}
 
-          {isOwner && activeView === "customers" ? <CustomersView /> : null}
+          {activeView === "customers" ? <CustomersView /> : null}
 
           {isOwner && activeView === "accounting" ? (
             <AccountingView
@@ -2837,12 +2822,14 @@ export function KitchenBoard() {
 
           {isOwner && activeView === "verifications" ? <VerificationView clock={clock} /> : null}
 
-          {isOwner && activeView === "notifications" ? <NotificationsView /> : null}
+          {activeView === "notifications" ? <NotificationsView /> : null}
 
-          {isOwner && activeView === "settings" ? (
+          {activeView === "settings" ? (
             <SettingsView
+              key={role ?? "unknown"}
               settings={settings}
               payments={payments}
+              isOwner={isOwner}
               onSettingsUpdated={setSettings}
               onPaymentsUpdated={setPayments}
               onSignedOut={handleSignedOut}

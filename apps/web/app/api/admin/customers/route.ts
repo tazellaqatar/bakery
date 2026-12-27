@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { DeliveryAddress, Tables } from "@bakery/shared";
-import { requireOwner } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 type CustomerRow = Tables<"customers">;
@@ -8,7 +8,7 @@ type AddressRow = Tables<"customer_addresses">;
 type CustomerWithAddresses = CustomerRow & { customer_addresses: AddressRow[] | null };
 
 export async function GET() {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {

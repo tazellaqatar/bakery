@@ -143,12 +143,15 @@ function KeyInput({
 export function SettingsView({
   settings,
   payments,
+  isOwner,
   onSettingsUpdated,
   onPaymentsUpdated,
   onSignedOut,
 }: {
   settings: StoreSettings;
   payments: PaymentsSummary;
+  /** Passcodes and staff access are owner-only; staff see the rest of Settings. */
+  isOwner: boolean;
   onSettingsUpdated: (settings: StoreSettings) => void;
   onPaymentsUpdated: (payments: PaymentsSummary) => void;
   onSignedOut: () => void;
@@ -773,8 +776,9 @@ export function SettingsView({
       <p className="micro text-raspberry-ink">Settings</p>
       <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">Connections &amp; shop.</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
-        Connect payments and deliveries, pause orders, update the pickup address, and change the
-        kitchen passcode. Keys are stored on the server and never shown to customers.
+        Connect payments and deliveries, pause orders, and update the pickup address
+        {isOwner ? ", and change the kitchen passcodes" : ""}. Keys are stored on the server and
+        never shown to customers.
       </p>
 
       <div className="mt-7 space-y-5">
@@ -1377,105 +1381,111 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Passcode */}
+        {/* Passcodes (owner only) and sign out */}
         <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="micro text-raspberry-ink">Kitchen access</p>
-              <h2 className="display mt-1.5 text-2xl text-ink">Passcodes &amp; sign out</h2>
+              <p className="micro text-raspberry-ink">{isOwner ? "Kitchen access" : "Session"}</p>
+              <h2 className="display mt-1.5 text-2xl text-ink">
+                {isOwner ? "Passcodes & sign out" : "Sign out"}
+              </h2>
               <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
-                The owner passcode opens every section of the kitchen board. Change it whenever
-                you like — changing it signs out any other device.
+                {isOwner
+                  ? "The owner passcode opens every section of the kitchen board. The staff passcode opens everything except Accounting and WhatsApp codes. Changing a passcode signs out devices using the old one."
+                  : "Sign out on this device when you're finished. Orders keep coming in on the board."}
               </p>
             </div>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="block">
-              <span className="micro text-ink/45">New owner passcode</span>
-              <div className="mt-1.5">
-                <KeyInput
-                  id="new-passcode"
-                  value={passcode}
-                  onChange={setPasscode}
-                  show={showPasscode}
-                  onToggleShow={() => setShowPasscode((value) => !value)}
-                  placeholder="4 to 32 characters"
-                />
+          {isOwner ? (
+            <>
+              <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                <label className="block">
+                  <span className="micro text-ink/45">New owner passcode</span>
+                  <div className="mt-1.5">
+                    <KeyInput
+                      id="new-passcode"
+                      value={passcode}
+                      onChange={setPasscode}
+                      show={showPasscode}
+                      onToggleShow={() => setShowPasscode((value) => !value)}
+                      placeholder="4 to 32 characters"
+                    />
+                  </div>
+                </label>
+                <button
+                  type="button"
+                  onClick={changePasscode}
+                  disabled={savingPasscode || !passcode.trim()}
+                  className="btn btn-dark btn-sm sm:mb-0.5"
+                >
+                  {savingPasscode ? "Saving..." : "Change passcode"}
+                </button>
               </div>
-            </label>
-            <button
-              type="button"
-              onClick={changePasscode}
-              disabled={savingPasscode || !passcode.trim()}
-              className="btn btn-dark btn-sm sm:mb-0.5"
-            >
-              {savingPasscode ? "Saving..." : "Change passcode"}
-            </button>
-          </div>
 
-          {/* Staff passcode */}
-          <div className="mt-6 border-t border-ink/10 pt-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-extrabold text-ink">Staff passcode</p>
-                <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-soft">
-                  Lets kitchen staff sign in to Orders and Menu &amp; stock only. They can mark
-                  flavours out of stock, but can&apos;t see customers, accounting, notifications or
-                  settings, and can&apos;t change prices. Leave blank and save to turn staff access
-                  off.
-                </p>
-              </div>
-              <StatusPill
-                ok={Boolean(settings.staffPasscode)}
-                okLabel="Staff access on"
-                offLabel="Staff access off"
-              />
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <label className="block">
-                <span className="micro text-ink/45">
-                  {settings.staffPasscode ? "New staff passcode" : "Staff passcode"}
-                </span>
-                <div className="mt-1.5">
-                  <KeyInput
-                    id="staff-passcode"
-                    value={staffPasscode}
-                    onChange={setStaffPasscode}
-                    show={showStaffPasscode}
-                    onToggleShow={() => setShowStaffPasscode((value) => !value)}
-                    placeholder={
-                      settings.staffPasscode
-                        ? "Enter a new staff passcode"
-                        : "4 to 32 characters"
-                    }
+              {/* Staff passcode */}
+              <div className="mt-6 border-t border-ink/10 pt-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-extrabold text-ink">Staff passcode</p>
+                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-soft">
+                      Lets kitchen staff sign in to everything except Accounting and WhatsApp
+                      codes. Passcodes stay owner-only. Leave blank and save to turn staff access
+                      off.
+                    </p>
+                  </div>
+                  <StatusPill
+                    ok={Boolean(settings.staffPasscode)}
+                    okLabel="Staff access on"
+                    offLabel="Staff access off"
                   />
                 </div>
-              </label>
-              <button
-                type="button"
-                onClick={() => void saveStaffPasscode()}
-                disabled={savingStaffPasscode || !staffPasscode.trim()}
-                className="btn btn-dark btn-sm sm:mb-0.5"
-              >
-                {savingStaffPasscode
-                  ? "Saving..."
-                  : settings.staffPasscode
-                    ? "Change staff passcode"
-                    : "Set staff passcode"}
-              </button>
-            </div>
-            {settings.staffPasscode ? (
-              <button
-                type="button"
-                onClick={() => void saveStaffPasscode("")}
-                disabled={savingStaffPasscode}
-                className="mt-2.5 text-xs font-bold text-raspberry-ink underline underline-offset-2 disabled:opacity-50"
-              >
-                Turn off staff access
-              </button>
-            ) : null}
-          </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                  <label className="block">
+                    <span className="micro text-ink/45">
+                      {settings.staffPasscode ? "New staff passcode" : "Staff passcode"}
+                    </span>
+                    <div className="mt-1.5">
+                      <KeyInput
+                        id="staff-passcode"
+                        value={staffPasscode}
+                        onChange={setStaffPasscode}
+                        show={showStaffPasscode}
+                        onToggleShow={() => setShowStaffPasscode((value) => !value)}
+                        placeholder={
+                          settings.staffPasscode
+                            ? "Enter a new staff passcode"
+                            : "4 to 32 characters"
+                        }
+                      />
+                    </div>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void saveStaffPasscode()}
+                    disabled={savingStaffPasscode || !staffPasscode.trim()}
+                    className="btn btn-dark btn-sm sm:mb-0.5"
+                  >
+                    {savingStaffPasscode
+                      ? "Saving..."
+                      : settings.staffPasscode
+                        ? "Change staff passcode"
+                        : "Set staff passcode"}
+                  </button>
+                </div>
+                {settings.staffPasscode ? (
+                  <button
+                    type="button"
+                    onClick={() => void saveStaffPasscode("")}
+                    disabled={savingStaffPasscode}
+                    className="mt-2.5 text-xs font-bold text-raspberry-ink underline underline-offset-2 disabled:opacity-50"
+                  >
+                    Turn off staff access
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3.5">
             <div>

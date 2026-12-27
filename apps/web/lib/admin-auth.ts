@@ -198,11 +198,8 @@ export function adminUnauthorized(): NextResponse {
   );
 }
 
-export function adminForbidden(): NextResponse {
-  return NextResponse.json(
-    { ok: false, error: "Only the owner can do that." },
-    { status: 403 }
-  );
+export function adminForbidden(message = "Only the owner can do that."): NextResponse {
+  return NextResponse.json({ ok: false, error: message }, { status: 403 });
 }
 
 /** Returns an error response when not signed in, or null when allowed (any role). */

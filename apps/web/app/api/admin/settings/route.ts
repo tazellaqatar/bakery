@@ -3,16 +3,26 @@ import {
   MAX_DELIVERY_RADIUS_KM,
   normalizeQatarPhone,
   parseLastOrderTime,
+  type AdminRole,
   type StoreSettings,
 } from "@bakery/shared";
 import {
+  adminForbidden,
   adminUnauthorized,
   getAdminRole,
-  requireOwner,
   setAdminCookie,
 } from "@/lib/admin-auth";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings, writeStoreSettings } from "@/lib/store-settings";
+
+/** Staff can use the settings page, but passcodes are never sent to staff. */
+function forRole(settings: StoreSettings, role: AdminRole): StoreSettings {
+  if (role === "owner") return settings;
+  const redacted = { ...settings };
+  delete redacted.kitchenPasscode;
+  delete redacted.staffPasscode;
+  return redacted;
+}
 
 async function paymentsSummary() {
   const payments = await readPaymentSettings();
@@ -28,23 +38,24 @@ export async function GET() {
   const role = await getAdminRole();
   if (!role) return adminUnauthorized();
   const [settings, payments] = await Promise.all([readStoreSettings(), paymentsSummary()]);
-  if (role !== "owner") {
-    // Staff need the shop/board fields to work Orders, but never the passcodes.
-    delete settings.kitchenPasscode;
-    delete settings.staffPasscode;
-  }
   return NextResponse.json(
-    { ok: true, settings, payments },
+    { ok: true, settings: forRole(settings, role), payments },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
 
 export async function PUT(request: Request) {
-  const denied = await requireOwner();
-  if (denied) return denied;
+  const role = await getAdminRole();
+  if (!role) return adminUnauthorized();
   const body = (await request.json().catch(() => null)) as Partial<StoreSettings> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, error: "Invalid settings payload." }, { status: 400 });
+  }
+  if (
+    role !== "owner" &&
+    (body.kitchenPasscode !== undefined || body.staffPasscode !== undefined)
+  ) {
+    return adminForbidden("Only the owner can change passcodes or staff access.");
   }
 
   if (body.kitchenPasscode !== undefined) {
@@ -205,7 +216,11 @@ export async function PUT(request: Request) {
     if (next.kitchenPasscode && next.kitchenPasscode !== current.kitchenPasscode) {
       await setAdminCookie(next.kitchenPasscode, "owner");
     }
-    return NextResponse.json({ ok: true, settings: next, payments: await paymentsSummary() });
+    return NextResponse.json({
+      ok: true,
+      settings: forRole(next, role),
+      payments: await paymentsSummary(),
+    });
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : "Could not save settings." },

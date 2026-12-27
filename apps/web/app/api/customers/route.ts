@@ -79,7 +79,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   }
-  if ((await getAdminRole()) !== "owner") {
+  if (!(await getAdminRole())) {
     return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
   }
   const email = new URL(request.url).searchParams.get("email")?.trim().toLowerCase();

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { isFlavorId, isProductFormat } from "@bakery/shared";
-import { requireOwner } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { uploadedPicturePaths } from "@/lib/menu-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -22,7 +22,7 @@ const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 /** Resizes and compresses an admin upload into WebP hero, card and list pictures. */
 export async function POST(request: Request) {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   const form = await request.formData().catch(() => null);
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
 
 /** Deletes uploaded pictures that were never saved. Pictures in the live menu are kept. */
 export async function DELETE(request: Request) {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as { urls?: unknown } | null;

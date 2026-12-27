@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { simulateBoxOrder, type BoardStatus, type TablesUpdate } from "@bakery/shared";
-import { requireAdmin, requireOwner } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import {
   applyOrderPoints,
   createOrderRecord,
@@ -45,9 +45,9 @@ export async function GET(request: Request) {
   }
 }
 
-/** Adds a simulated order to the real board (origin "simulated"). Owner only. */
+/** Adds a simulated order to the real board (origin "simulated"). */
 export async function POST() {
-  const denied = await requireOwner();
+  const denied = await requireAdmin();
   if (denied) return denied;
   const simulated = simulateBoxOrder(new Date());
   const result = await createOrderRecord(simulated, { origin: "simulated" });

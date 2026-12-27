@@ -108,7 +108,7 @@ export interface StaffMember {
   role: "owner" | "staff";
 }
 
-/** Kitchen board access level: the owner sees everything, staff only Orders and Menu. */
+/** Kitchen board access: the owner sees everything; staff see everything except Accounting and WhatsApp codes. */
 export type AdminRole = "owner" | "staff";
 
 export interface FulfillmentSlot {
@@ -296,7 +296,7 @@ export interface StoreSettings {
   kitchenWhatsapp: string;
   /** Only returned to signed-in owner sessions. */
   kitchenPasscode?: string;
-  /** Staff passcode: only opens Orders and Menu & stock. Owner-only; empty = staff access off. */
+  /** Staff passcode: opens everything except Accounting and WhatsApp codes. Owner-only; empty = staff access off. */
   staffPasscode?: string;
   shopName: string;
   shopAddress: string;
