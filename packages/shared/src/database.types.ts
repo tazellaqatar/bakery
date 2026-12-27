@@ -501,6 +501,7 @@ export type Database = {
           shop_name: string
           shop_phone: string
           slot_print_times: Json
+          staff_passcode: string
           taking_orders: boolean
           updated_at: string
         }
@@ -522,6 +523,7 @@ export type Database = {
           shop_name?: string
           shop_phone?: string
           slot_print_times?: Json
+          staff_passcode?: string
           taking_orders?: boolean
           updated_at?: string
         }
@@ -542,6 +544,7 @@ export type Database = {
           shop_name?: string
           shop_phone?: string
           slot_print_times?: Json
+          staff_passcode?: string
           taking_orders?: boolean
           updated_at?: string
         }

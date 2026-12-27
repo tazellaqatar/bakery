@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireOwner } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** Kitchen-only: pending WhatsApp codes, with the code so staff can send it. */
 export async function GET() {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -28,7 +28,7 @@ export async function GET() {
 
 /** Marks a code as sent when staff send it by hand from WhatsApp Web. */
 export async function POST(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
   if (!supabase) {

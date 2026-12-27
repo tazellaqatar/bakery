@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import type { AdminRole } from "@bakery/shared";
 import { readStoreSettings } from "@/lib/store-settings";
 
 export const KITCHEN_COOKIE = "gld_kitchen";
@@ -76,9 +77,29 @@ async function currentPasscode(): Promise<string | null> {
   }
 }
 
-/** HMAC of the current passcode; changing the passcode invalidates old cookies. */
-export function passcodeToken(passcode: string): string {
-  return createHmac("sha256", signingSecret()).update(`gld-kitchen:${passcode}`).digest("hex");
+/**
+ * The staff passcode. Empty means staff access is turned off. Env wins over
+ * the settings row, same as the owner passcode.
+ */
+async function currentStaffPasscode(): Promise<string | null> {
+  const envPasscode = (process.env.KITCHEN_STAFF_PASSCODE || "").trim();
+  if (envPasscode) return envPasscode;
+  try {
+    const settings = await readStoreSettings({ strict: process.env.NODE_ENV === "production" });
+    const stored = (settings.staffPasscode || "").trim();
+    return stored || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * HMAC of the current passcode; changing the passcode invalidates old cookies.
+ * Owner tokens keep the original format so signed-in owners stay signed in.
+ */
+export function passcodeToken(passcode: string, role: AdminRole = "owner"): string {
+  const subject = role === "staff" ? `gld-kitchen:staff:${passcode}` : `gld-kitchen:${passcode}`;
+  return createHmac("sha256", signingSecret()).update(subject).digest("hex");
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -88,32 +109,69 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-/** True when the request carries a valid kitchen session cookie. */
-export async function isAdminAuthenticated(): Promise<boolean> {
+interface AdminSession {
+  role: AdminRole;
+  passcode: string;
+}
+
+/** Validates the session cookie against the current owner or staff passcode. */
+async function readAdminSession(): Promise<AdminSession | null> {
   const store = await cookies();
   const token = store.get(KITCHEN_COOKIE)?.value;
-  if (!token) return false;
-  const passcode = await currentPasscode();
-  if (!passcode) return false;
+  if (!token) return null;
+  const [ownerPasscode, staffPasscode] = await Promise.all([
+    currentPasscode(),
+    currentStaffPasscode(),
+  ]);
   try {
-    const expected = passcodeToken(passcode);
-    return safeEqual(token, expected);
+    if (ownerPasscode && safeEqual(token, passcodeToken(ownerPasscode, "owner"))) {
+      return { role: "owner", passcode: ownerPasscode };
+    }
+    // A staff passcode that matches the owner passcode is treated as unset.
+    if (
+      staffPasscode &&
+      staffPasscode !== ownerPasscode &&
+      safeEqual(token, passcodeToken(staffPasscode, "staff"))
+    ) {
+      return { role: "staff", passcode: staffPasscode };
+    }
   } catch {
-    return false;
+    return null;
   }
+  return null;
 }
 
-export async function verifyPasscode(passcode: string): Promise<boolean> {
-  const expected = await currentPasscode();
-  if (!expected) return false;
+/** The signed-in role, or null when the request carries no valid session cookie. */
+export async function getAdminRole(): Promise<AdminRole | null> {
+  return (await readAdminSession())?.role ?? null;
+}
+
+/** True when the request carries a valid kitchen session cookie (owner or staff). */
+export async function isAdminAuthenticated(): Promise<boolean> {
+  return (await getAdminRole()) !== null;
+}
+
+/** Returns the role the passcode belongs to, or null when it isn't right. */
+export async function verifyPasscode(passcode: string): Promise<AdminRole | null> {
   const given = passcode.trim();
-  if (!given) return false;
-  return safeEqual(given, expected);
+  if (!given) return null;
+  const [ownerPasscode, staffPasscode] = await Promise.all([
+    currentPasscode(),
+    currentStaffPasscode(),
+  ]);
+  if (ownerPasscode && safeEqual(given, ownerPasscode)) return "owner";
+  if (staffPasscode && staffPasscode !== ownerPasscode && safeEqual(given, staffPasscode)) {
+    return "staff";
+  }
+  return null;
 }
 
-export async function setAdminCookie(passcode: string): Promise<void> {
+export async function setAdminCookie(
+  passcode: string,
+  role: AdminRole = "owner"
+): Promise<void> {
   const store = await cookies();
-  store.set(KITCHEN_COOKIE, passcodeToken(passcode.trim()), {
+  store.set(KITCHEN_COOKIE, passcodeToken(passcode.trim(), role), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -140,7 +198,21 @@ export function adminUnauthorized(): NextResponse {
   );
 }
 
-/** Returns an error response when not signed in, or null when allowed. */
+export function adminForbidden(): NextResponse {
+  return NextResponse.json(
+    { ok: false, error: "Only the owner can do that." },
+    { status: 403 }
+  );
+}
+
+/** Returns an error response when not signed in, or null when allowed (any role). */
 export async function requireAdmin(): Promise<NextResponse | null> {
   return (await isAdminAuthenticated()) ? null : adminUnauthorized();
+}
+
+/** Returns 401/403 unless the owner is signed in; null when allowed. */
+export async function requireOwner(): Promise<NextResponse | null> {
+  const role = await getAdminRole();
+  if (!role) return adminUnauthorized();
+  return role === "owner" ? null : adminForbidden();
 }

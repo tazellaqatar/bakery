@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireOwner } from "@/lib/admin-auth";
 import { readPaymentSettings, writePaymentSettings } from "@/lib/payment-settings";
 
 export async function GET() {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const settings = await readPaymentSettings();
   return NextResponse.json(
@@ -19,7 +19,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const body = (await request.json().catch(() => ({}))) as Partial<{
     myfatoorahApiKey: string;

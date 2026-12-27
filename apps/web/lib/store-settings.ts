@@ -26,6 +26,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   slotPrintTimes: {},
   kitchenWhatsapp: "",
   kitchenPasscode: "2468",
+  staffPasscode: "",
   shopName: "Gotta Love Dough",
   shopAddress: "Doha, Qatar",
   shopPhone: "+974 5555 0184",
@@ -38,6 +39,7 @@ export function defaultStoreSettings(): StoreSettings {
   return {
     ...DEFAULT_STORE_SETTINGS,
     kitchenPasscode: process.env.KITCHEN_PASSCODE || DEFAULT_STORE_SETTINGS.kitchenPasscode,
+    staffPasscode: (process.env.KITCHEN_STAFF_PASSCODE || "").trim(),
   };
 }
 
@@ -59,10 +61,10 @@ function isMissingDeliveryRadiusColumn(error: {
 }
 
 const STORE_SETTINGS_SELECT =
-  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
 // Same select without delivery_radius_km, used until the DB migration is run.
 const LEGACY_STORE_SETTINGS_SELECT =
-  "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+  "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
 
 /** Reads the single store settings row, falling back to Doha defaults. */
 export async function readStoreSettings(
@@ -111,6 +113,7 @@ export async function readStoreSettings(
     slotPrintTimes: normalizeSlotPrintTimes(data.slot_print_times),
     kitchenWhatsapp: normalizeQatarPhone(data.kitchen_whatsapp || "") ?? "",
     kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
+    staffPasscode: (data.staff_passcode || fallback.staffPasscode || "").trim(),
     shopName: data.shop_name || fallback.shopName,
     shopAddress: data.shop_address || fallback.shopAddress,
     shopPhone: data.shop_phone || fallback.shopPhone,
@@ -122,7 +125,12 @@ export async function readStoreSettings(
 
 export type PublicStoreSettings = Omit<
   StoreSettings,
-  "kitchenPasscode" | "drivers" | "autoAssignDriver" | "slotPrintTimes" | "kitchenWhatsapp"
+  | "kitchenPasscode"
+  | "staffPasscode"
+  | "drivers"
+  | "autoAssignDriver"
+  | "slotPrintTimes"
+  | "kitchenWhatsapp"
 >;
 
 export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSettings {
@@ -187,6 +195,11 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       patch.kitchenPasscode !== undefined
         ? String(patch.kitchenPasscode).trim() || current.kitchenPasscode
         : current.kitchenPasscode,
+    // An empty staff passcode turns staff access off.
+    staffPasscode:
+      patch.staffPasscode !== undefined
+        ? String(patch.staffPasscode).trim()
+        : current.staffPasscode ?? "",
     shopName:
       patch.shopName !== undefined
         ? String(patch.shopName).trim() || current.shopName
@@ -221,6 +234,7 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       slot_print_times: next.slotPrintTimes as unknown as Json,
       kitchen_whatsapp: next.kitchenWhatsapp,
       kitchen_passcode: next.kitchenPasscode,
+      staff_passcode: next.staffPasscode ?? "",
       shop_name: next.shopName,
       shop_address: next.shopAddress,
       shop_phone: next.shopPhone,
