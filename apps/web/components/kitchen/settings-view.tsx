@@ -653,6 +653,9 @@ export function SettingsView({
   const [passcode, setPasscode] = useState("");
   const [showPasscode, setShowPasscode] = useState(false);
   const [savingPasscode, setSavingPasscode] = useState(false);
+  const [staffPasscode, setStaffPasscode] = useState("");
+  const [showStaffPasscode, setShowStaffPasscode] = useState(false);
+  const [savingStaffPasscode, setSavingStaffPasscode] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const changePasscode = async () => {
@@ -679,6 +682,37 @@ export function SettingsView({
       notify(errorMessage(caught), "error");
     } finally {
       setSavingPasscode(false);
+    }
+  };
+
+  const saveStaffPasscode = async (nextValue?: string) => {
+    const next = (nextValue ?? staffPasscode).trim();
+    if (next.length > 0 && (next.length < 4 || next.length > 32)) {
+      notify("Staff passcode must be 4 to 32 characters.", "error");
+      return;
+    }
+    setSavingStaffPasscode(true);
+    try {
+      const response = await kitchenFetch<SettingsResponse>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ staffPasscode: next }),
+      });
+      onSettingsUpdated(response.settings);
+      onPaymentsUpdated(response.payments);
+      setStaffPasscode("");
+      notify(
+        next
+          ? "Staff passcode saved. Staff devices signed in with the old one are signed out."
+          : "Staff access turned off. Staff devices can no longer sign in."
+      );
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      notify(errorMessage(caught), "error");
+    } finally {
+      setSavingStaffPasscode(false);
     }
   };
 
@@ -1224,17 +1258,17 @@ export function SettingsView({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="micro text-raspberry-ink">Kitchen access</p>
-              <h2 className="display mt-1.5 text-2xl text-ink">Passcode &amp; sign out</h2>
+              <h2 className="display mt-1.5 text-2xl text-ink">Passcodes &amp; sign out</h2>
               <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
-                This is the passcode you type to open the kitchen board. Change it whenever you
-                like — changing it signs out any other device.
+                The owner passcode opens every section of the kitchen board. Change it whenever
+                you like — changing it signs out any other device.
               </p>
             </div>
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <label className="block">
-              <span className="micro text-ink/45">New passcode</span>
+              <span className="micro text-ink/45">New owner passcode</span>
               <div className="mt-1.5">
                 <KeyInput
                   id="new-passcode"
@@ -1256,7 +1290,70 @@ export function SettingsView({
             </button>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3.5">
+          {/* Staff passcode */}
+          <div className="mt-6 border-t border-ink/10 pt-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-extrabold text-ink">Staff passcode</p>
+                <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-soft">
+                  Lets kitchen staff sign in to Orders and Menu &amp; stock only. They can mark
+                  flavours out of stock, but can&apos;t see customers, accounting, notifications or
+                  settings, and can&apos;t change prices. Leave blank and save to turn staff access
+                  off.
+                </p>
+              </div>
+              <StatusPill
+                ok={Boolean(settings.staffPasscode)}
+                okLabel="Staff access on"
+                offLabel="Staff access off"
+              />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <label className="block">
+                <span className="micro text-ink/45">
+                  {settings.staffPasscode ? "New staff passcode" : "Staff passcode"}
+                </span>
+                <div className="mt-1.5">
+                  <KeyInput
+                    id="staff-passcode"
+                    value={staffPasscode}
+                    onChange={setStaffPasscode}
+                    show={showStaffPasscode}
+                    onToggleShow={() => setShowStaffPasscode((value) => !value)}
+                    placeholder={
+                      settings.staffPasscode
+                        ? "Enter a new staff passcode"
+                        : "4 to 32 characters"
+                    }
+                  />
+                </div>
+              </label>
+              <button
+                type="button"
+                onClick={() => void saveStaffPasscode()}
+                disabled={savingStaffPasscode || !staffPasscode.trim()}
+                className="btn btn-dark btn-sm sm:mb-0.5"
+              >
+                {savingStaffPasscode
+                  ? "Saving..."
+                  : settings.staffPasscode
+                    ? "Change staff passcode"
+                    : "Set staff passcode"}
+              </button>
+            </div>
+            {settings.staffPasscode ? (
+              <button
+                type="button"
+                onClick={() => void saveStaffPasscode("")}
+                disabled={savingStaffPasscode}
+                className="mt-2.5 text-xs font-bold text-raspberry-ink underline underline-offset-2 disabled:opacity-50"
+              >
+                Turn off staff access
+              </button>
+            ) : null}
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3.5">
             <div>
               <p className="text-sm font-extrabold text-ink">Finished for today?</p>
               <p className="mt-0.5 text-xs text-ink-soft">

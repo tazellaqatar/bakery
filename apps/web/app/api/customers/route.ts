@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeQatarPhone, type Customer, type DeliveryAddress } from "@bakery/shared";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getAdminRole } from "@/lib/admin-auth";
 import { getCustomerIdFromRequest } from "@/lib/customer-auth";
 import {
   toCustomer,
@@ -79,7 +79,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   }
-  if (!(await isAdminAuthenticated())) {
+  if ((await getAdminRole()) !== "owner") {
     return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
   }
   const email = new URL(request.url).searchParams.get("email")?.trim().toLowerCase();

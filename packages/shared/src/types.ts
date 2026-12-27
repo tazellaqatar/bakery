@@ -108,6 +108,9 @@ export interface StaffMember {
   role: "owner" | "staff";
 }
 
+/** Kitchen board access level: the owner sees everything, staff only Orders and Menu. */
+export type AdminRole = "owner" | "staff";
+
 export interface FulfillmentSlot {
   /** ISO timestamp, also used as the slot id. */
   id: string;
@@ -289,8 +292,10 @@ export interface StoreSettings {
   slotPrintTimes: Record<string, string>;
   /** WhatsApp number that receives new order summaries (empty = shop phone). */
   kitchenWhatsapp: string;
-  /** Only returned to signed-in kitchen sessions. */
+  /** Only returned to signed-in owner sessions. */
   kitchenPasscode?: string;
+  /** Staff passcode: only opens Orders and Menu & stock. Owner-only; empty = staff access off. */
+  staffPasscode?: string;
   shopName: string;
   shopAddress: string;
   shopPhone: string;

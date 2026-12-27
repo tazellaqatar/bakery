@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   clearAdminCookie,
   clearLoginFailures,
-  isAdminAuthenticated,
+  getAdminRole,
   loginRateLimit,
   recordLoginFailure,
   requestClientIp,
@@ -11,7 +11,8 @@ import {
 } from "@/lib/admin-auth";
 
 export async function GET() {
-  return NextResponse.json({ ok: true, authenticated: await isAdminAuthenticated() });
+  const role = await getAdminRole();
+  return NextResponse.json({ ok: true, authenticated: role !== null, role });
 }
 
 export async function POST(request: Request) {
@@ -28,19 +29,19 @@ export async function POST(request: Request) {
   if (!passcode) {
     return NextResponse.json({ ok: false, error: "Enter the kitchen passcode." }, { status: 400 });
   }
-  const valid = await verifyPasscode(passcode);
-  if (!valid) {
+  const role = await verifyPasscode(passcode);
+  if (!role) {
     recordLoginFailure(ip);
     // Slow down guessing a little without blocking real use.
     await new Promise((resolve) => setTimeout(resolve, 350));
     return NextResponse.json({ ok: false, error: "That passcode isn't right." }, { status: 401 });
   }
   clearLoginFailures(ip);
-  await setAdminCookie(passcode);
-  return NextResponse.json({ ok: true, authenticated: true });
+  await setAdminCookie(passcode, role);
+  return NextResponse.json({ ok: true, authenticated: true, role });
 }
 
 export async function DELETE() {
   await clearAdminCookie();
-  return NextResponse.json({ ok: true, authenticated: false });
+  return NextResponse.json({ ok: true, authenticated: false, role: null });
 }

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireOwner } from "@/lib/admin-auth";
 import { myfatoorahBaseUrl, readPaymentSettings } from "@/lib/payment-settings";
 import { testShipdayConnection } from "@/lib/shipday";
 
 /** Connection tests for MyFatoorah and Shipday from Settings. */
 export async function POST(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const body = (await request.json().catch(() => null)) as { service?: string } | null;
   const service = body?.service;

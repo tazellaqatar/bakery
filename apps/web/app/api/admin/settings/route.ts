@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { normalizeQatarPhone, parseLastOrderTime, type StoreSettings } from "@bakery/shared";
-import { requireAdmin, setAdminCookie } from "@/lib/admin-auth";
+import {
+  adminUnauthorized,
+  getAdminRole,
+  requireOwner,
+  setAdminCookie,
+} from "@/lib/admin-auth";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings, writeStoreSettings } from "@/lib/store-settings";
 
@@ -15,9 +20,14 @@ async function paymentsSummary() {
 }
 
 export async function GET() {
-  const denied = await requireAdmin();
-  if (denied) return denied;
+  const role = await getAdminRole();
+  if (!role) return adminUnauthorized();
   const [settings, payments] = await Promise.all([readStoreSettings(), paymentsSummary()]);
+  if (role !== "owner") {
+    // Staff need the shop/board fields to work Orders, but never the passcodes.
+    delete settings.kitchenPasscode;
+    delete settings.staffPasscode;
+  }
   return NextResponse.json(
     { ok: true, settings, payments },
     { headers: { "Cache-Control": "no-store" } }
@@ -25,7 +35,7 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireOwner();
   if (denied) return denied;
   const body = (await request.json().catch(() => null)) as Partial<StoreSettings> | null;
   if (!body || typeof body !== "object") {
@@ -37,6 +47,15 @@ export async function PUT(request: Request) {
     if (passcode.length < 4 || passcode.length > 32) {
       return NextResponse.json(
         { ok: false, error: "Passcode must be 4 to 32 characters." },
+        { status: 400 }
+      );
+    }
+  }
+  if (body.staffPasscode !== undefined) {
+    const staffPasscode = String(body.staffPasscode).trim();
+    if (staffPasscode && (staffPasscode.length < 4 || staffPasscode.length > 32)) {
+      return NextResponse.json(
+        { ok: false, error: "Staff passcode must be 4 to 32 characters." },
         { status: 400 }
       );
     }
@@ -129,6 +148,23 @@ export async function PUT(request: Request) {
 
   try {
     const current = await readStoreSettings();
+    const nextOwnerPasscode =
+      body.kitchenPasscode !== undefined
+        ? String(body.kitchenPasscode).trim()
+        : current.kitchenPasscode;
+    const nextStaffPasscode =
+      body.staffPasscode !== undefined
+        ? String(body.staffPasscode).trim()
+        : (current.staffPasscode ?? "").trim();
+    if (nextStaffPasscode && nextStaffPasscode === nextOwnerPasscode) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Choose a staff passcode that is different from the owner passcode.",
+        },
+        { status: 400 }
+      );
+    }
     const next = await writeStoreSettings({
       takingOrders: body.takingOrders,
       deliveryFeeCents: body.deliveryFeeCents,
@@ -139,6 +175,7 @@ export async function PUT(request: Request) {
       slotPrintTimes: body.slotPrintTimes,
       kitchenWhatsapp: body.kitchenWhatsapp,
       kitchenPasscode: body.kitchenPasscode,
+      staffPasscode: body.staffPasscode,
       shopName: body.shopName,
       shopAddress: body.shopAddress,
       shopPhone: body.shopPhone,
@@ -146,9 +183,9 @@ export async function PUT(request: Request) {
       shopLng: body.shopLng,
       shipdayAutoPush: body.shipdayAutoPush,
     });
-    // Keep this browser signed in when the passcode changes.
+    // Keep this browser signed in when the owner passcode changes.
     if (next.kitchenPasscode && next.kitchenPasscode !== current.kitchenPasscode) {
-      await setAdminCookie(next.kitchenPasscode);
+      await setAdminCookie(next.kitchenPasscode, "owner");
     }
     return NextResponse.json({ ok: true, settings: next, payments: await paymentsSummary() });
   } catch (error) {

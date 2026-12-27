@@ -478,7 +478,7 @@ export function MenuEditor({
             Flavours
           </h2>
           <span className="text-xs text-ink-soft">
-            Switch a flavour off to hide it from the shop.
+            Switch a flavour off to mark it out of stock and hide it from the shop.
           </span>
         </div>
 
@@ -510,7 +510,9 @@ export function MenuEditor({
                       {flavor.name.trim() || "Unnamed flavour"}
                     </p>
                     <p className="text-xs text-ink-soft">
-                      {flavor.available ? "Visible in the shop" : "Hidden from the shop"}
+                      {flavor.available
+                        ? "In stock - shown in the shop"
+                        : "Out of stock - hidden from the shop"}
                     </p>
                   </div>
                 </div>
@@ -519,7 +521,7 @@ export function MenuEditor({
                   type="button"
                   role="switch"
                   aria-checked={flavor.available}
-                  aria-label={`${flavor.name || flavor.id} available in shop`}
+                  aria-label={`${flavor.name || flavor.id} in stock`}
                   onClick={() => updateFlavor(flavor.id, { available: !flavor.available })}
                   className="flex shrink-0 items-center gap-2 rounded-full bg-cream px-2 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:bg-cream/70"
                 >

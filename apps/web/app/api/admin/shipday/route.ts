@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeQatarPhone } from "@bakery/shared";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAdmin, requireOwner } from "@/lib/admin-auth";
 import { getOrderById, type AdminSupabase } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { createShipdayCarrier } from "@/lib/shipday";
@@ -26,6 +26,8 @@ export async function POST(request: Request) {
     | null;
 
   if (body?.action === "create-driver") {
+    const ownerOnly = await requireOwner();
+    if (ownerOnly) return ownerOnly;
     const name = (body.name || "").trim();
     const email = (body.email || "").trim().toLowerCase();
     const phone = normalizeQatarPhone(body.phone || "");
