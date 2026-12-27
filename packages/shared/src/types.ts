@@ -277,6 +277,8 @@ export interface StoreSettings {
   takingOrders: boolean;
   /** Flat delivery price in cents, set by the kitchen. */
   deliveryFeeCents: number;
+  /** Maximum delivery distance in km from the shop; 0 means no limit. */
+  deliveryRadiusKm: number;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) customers may order for. */
   activeOrderDays: number[];
   /** "HH:mm" in Doha: no more orders for today after this time. */

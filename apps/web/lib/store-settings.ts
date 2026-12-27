@@ -4,6 +4,7 @@ import {
   DEFAULT_LAST_ORDER_TIME,
   normalizeActiveOrderDays,
   normalizeDeliveryFeeCents,
+  normalizeDeliveryRadiusKm,
   normalizeDrivers,
   normalizeLastOrderTime,
   normalizeQatarPhone,
@@ -17,6 +18,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   takingOrders: true,
   deliveryFeeCents: 0,
+  deliveryRadiusKm: 0,
   activeOrderDays: [...DEFAULT_ACTIVE_ORDER_DAYS],
   lastOrderTime: DEFAULT_LAST_ORDER_TIME,
   drivers: [],
@@ -44,6 +46,24 @@ export interface ReadStoreSettingsOptions {
   strict?: boolean;
 }
 
+/** True when Supabase says the delivery_radius_km column is not in the table yet. */
+function isMissingDeliveryRadiusColumn(error: {
+  code?: string | null;
+  message?: string | null;
+}): boolean {
+  const message = error.message ?? "";
+  return (
+    message.includes("delivery_radius_km") &&
+    (error.code === "42703" || error.code === "PGRST204")
+  );
+}
+
+const STORE_SETTINGS_SELECT =
+  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+// Same select without delivery_radius_km, used until the DB migration is run.
+const LEGACY_STORE_SETTINGS_SELECT =
+  "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+
 /** Reads the single store settings row, falling back to Doha defaults. */
 export async function readStoreSettings(
   options: ReadStoreSettingsOptions = {}
@@ -54,13 +74,24 @@ export async function readStoreSettings(
     if (options.strict) throw new Error("Store settings are unavailable: Supabase is not configured.");
     return fallback;
   }
-  const { data, error } = await supabase
+  const full = await supabase
     .from("store_settings")
-    .select(
-      "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push"
-    )
+    .select(STORE_SETTINGS_SELECT)
     .eq("id", 1)
     .maybeSingle();
+  let data = full.data;
+  let error = full.error;
+  if (error && isMissingDeliveryRadiusColumn(error)) {
+    // The delivery border column is added by a SQL migration. Until it exists,
+    // keep reading the other settings instead of falling back to defaults.
+    const legacy = await supabase
+      .from("store_settings")
+      .select(LEGACY_STORE_SETTINGS_SELECT)
+      .eq("id", 1)
+      .maybeSingle();
+    data = legacy.data as unknown as typeof data;
+    error = legacy.error;
+  }
   if (error || !data) {
     if (options.strict) {
       throw new Error(error?.message || "Store settings row is missing.");
@@ -70,6 +101,7 @@ export async function readStoreSettings(
   return {
     takingOrders: data.taking_orders !== false,
     deliveryFeeCents: normalizeDeliveryFeeCents(data.delivery_fee_cents),
+    deliveryRadiusKm: normalizeDeliveryRadiusKm(data.delivery_radius_km),
     activeOrderDays: Array.isArray(data.active_order_days)
       ? normalizeActiveOrderDays(data.active_order_days)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],
@@ -97,6 +129,7 @@ export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSetti
   return {
     takingOrders: settings.takingOrders,
     deliveryFeeCents: settings.deliveryFeeCents,
+    deliveryRadiusKm: settings.deliveryRadiusKm,
     activeOrderDays: settings.activeOrderDays,
     lastOrderTime: settings.lastOrderTime,
     shopName: settings.shopName,
@@ -123,6 +156,10 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       patch.deliveryFeeCents !== undefined
         ? normalizeDeliveryFeeCents(patch.deliveryFeeCents)
         : current.deliveryFeeCents,
+    deliveryRadiusKm:
+      patch.deliveryRadiusKm !== undefined
+        ? normalizeDeliveryRadiusKm(patch.deliveryRadiusKm)
+        : current.deliveryRadiusKm,
     activeOrderDays: Array.isArray(patch.activeOrderDays)
       ? normalizeActiveOrderDays(patch.activeOrderDays)
       : [...current.activeOrderDays],
@@ -172,10 +209,11 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
 
   const supabase = getSupabaseAdmin();
   if (supabase) {
-    const { error } = await supabase.from("store_settings").upsert({
+    const payload = {
       id: 1,
       taking_orders: next.takingOrders,
       delivery_fee_cents: next.deliveryFeeCents,
+      delivery_radius_km: next.deliveryRadiusKm,
       active_order_days: next.activeOrderDays,
       last_order_time: next.lastOrderTime,
       drivers: next.drivers as unknown as Json,
@@ -190,8 +228,22 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       shop_lng: next.shopLng,
       shipday_auto_push: next.shipdayAutoPush,
       updated_at: new Date().toISOString(),
-    });
-    if (error) throw new Error(error.message);
+    };
+    const { error } = await supabase.from("store_settings").upsert(payload);
+    if (error && isMissingDeliveryRadiusColumn(error)) {
+      if (next.deliveryRadiusKm !== current.deliveryRadiusKm) {
+        throw new Error(
+          "Delivery distance needs the delivery_radius_km column in Supabase. Run supabase/migrations/20261227000000_add_delivery_radius_km.sql first."
+        );
+      }
+      // Save the other settings without the column until the migration is run.
+      const legacyPayload = { ...payload };
+      delete (legacyPayload as Partial<typeof payload>).delivery_radius_km;
+      const retry = await supabase.from("store_settings").upsert(legacyPayload);
+      if (retry.error) throw new Error(retry.error.message);
+    } else if (error) {
+      throw new Error(error.message);
+    }
     // takingOrders is part of the cached menu, so drop that cache too.
     revalidateTag(MENU_CACHE_TAG, { expire: 0 });
   }

@@ -23,6 +23,7 @@ import {
   availableTimeSlots,
   boxPriceFrom,
   daysBetweenKeys,
+  deliveryRadiusError,
   formatLabelFrom,
   formatQarCents,
   normalizeDeliveryFeeCents,
@@ -368,6 +369,19 @@ export default function BoxCheckoutScreen() {
     if (fulfillment === "delivery" && !orderPin) {
       setError("Please pin your delivery location on the map.");
       return;
+    }
+    if (fulfillment === "delivery" && orderPin) {
+      const radiusError = deliveryRadiusError(
+        orderPin.lat,
+        orderPin.lng,
+        menu.shopLat,
+        menu.shopLng,
+        menu.deliveryRadiusKm
+      );
+      if (radiusError) {
+        setError(radiusError);
+        return;
+      }
     }
     if (useReward && !canRedeemReward) {
       setError(`You need ${REWARD_THRESHOLD} Cult Card points to redeem a free extra treat.`);

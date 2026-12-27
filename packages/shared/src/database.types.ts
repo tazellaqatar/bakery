@@ -488,6 +488,7 @@ export type Database = {
           active_order_days: number[]
           auto_assign_driver: boolean
           delivery_fee_cents: number
+          delivery_radius_km: number
           drivers: Json
           id: number
           kitchen_passcode: string
@@ -508,6 +509,7 @@ export type Database = {
           active_order_days?: number[]
           auto_assign_driver?: boolean
           delivery_fee_cents?: number
+          delivery_radius_km?: number
           drivers?: Json
           id?: number
           kitchen_passcode?: string
@@ -527,6 +529,7 @@ export type Database = {
           active_order_days?: number[]
           auto_assign_driver?: boolean
           delivery_fee_cents?: number
+          delivery_radius_km?: number
           drivers?: Json
           id?: number
           kitchen_passcode?: string

@@ -52,6 +52,13 @@ import { AccountingView } from "@/components/kitchen/accounting-view";
 import { CustomersView } from "@/components/kitchen/customers-view";
 import { MenuEditor } from "@/components/kitchen/menu-editor";
 import { NotificationsView } from "@/components/kitchen/notifications-view";
+import {
+  playOrderChime,
+  readOrderSound,
+  subscribeOrderSound,
+  unlockOrderAudio,
+  writeOrderSound,
+} from "@/components/kitchen/order-sound";
 import { SettingsView } from "@/components/kitchen/settings-view";
 import { VerificationView } from "@/components/kitchen/verification-view";
 import {
@@ -1289,6 +1296,7 @@ function OrdersView({
   search,
   autoPrint,
   printTimesCount,
+  orderSound,
   onDayFilter,
   onStatusFilter,
   onSearch,
@@ -1297,6 +1305,7 @@ function OrdersView({
   onSimulate,
   onRefresh,
   onToggleAutoPrint,
+  onToggleOrderSound,
 }: {
   orders: BoxOrder[];
   menu: MenuData;
@@ -1308,6 +1317,7 @@ function OrdersView({
   search: string;
   autoPrint: boolean;
   printTimesCount: number;
+  orderSound: boolean;
   onDayFilter: (value: DayFilter) => void;
   onStatusFilter: (value: StatusFilter) => void;
   onSearch: (value: string) => void;
@@ -1316,6 +1326,7 @@ function OrdersView({
   onSimulate: () => void;
   onRefresh: () => void;
   onToggleAutoPrint: () => void;
+  onToggleOrderSound: () => void;
 }) {
   const todayKey = qatarTodayKey(clock);
   const tomorrowKey = addDaysKey(todayKey, 1);
@@ -1446,6 +1457,26 @@ function OrdersView({
               )}
             />
             Auto-print {autoPrint ? (printTimesCount ? "on" : ": set times") : "off"}
+          </button>
+          <button
+            type="button"
+            aria-pressed={orderSound}
+            onClick={onToggleOrderSound}
+            title="Plays a chime when a new order comes in while this tab is open. Keep the tab open and the volume on."
+            className={cx(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors",
+              orderSound
+                ? "bg-ink text-cream"
+                : "bg-paper text-ink/60 ring-1 ring-ink/10 hover:text-ink"
+            )}
+          >
+            <span
+              className={cx(
+                "h-1.5 w-1.5 rounded-full",
+                orderSound ? "bg-pink" : "bg-ink/30"
+              )}
+            />
+            Sound {orderSound ? "on" : "off"}
           </button>
           <button type="button" onClick={onRefresh} className="btn btn-outline btn-sm">
             Refresh
@@ -1982,6 +2013,8 @@ export function KitchenBoard() {
   const [pollError, setPollError] = useState(false);
   /** Last server time we synced to; the next poll asks only for newer changes. */
   const ordersCursor = useRef<string | null>(null);
+  /** Order ids already on the board, so a poll can spot brand-new orders. */
+  const knownOrderIds = useRef<Set<string>>(new Set());
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
@@ -1997,6 +2030,14 @@ export function KitchenBoard() {
   const autoPrint = useSyncExternalStore(subscribeAutoPrint, readAutoPrint, () => false);
   const autoPrintSeen = useRef<Set<string> | null>(null);
   const toggleAutoPrint = useCallback(() => writeAutoPrint(!autoPrint), [autoPrint]);
+  /** Opt-in new-order chime, remembered in this browser. */
+  const orderSound = useSyncExternalStore(subscribeOrderSound, readOrderSound, () => false);
+  const toggleOrderSound = useCallback(() => {
+    const next = !orderSound;
+    // Turning it on is a click, which lets the browser play sound later.
+    if (next) playOrderChime();
+    writeOrderSound(next);
+  }, [orderSound]);
 
   /* ------------------------------ Callbacks ------------------------------ */
 
@@ -2012,6 +2053,7 @@ export function KitchenBoard() {
   const handleSignedOut = useCallback(() => {
     setAuth("signed-out");
     setOrders([]);
+    knownOrderIds.current = new Set();
     setMenu(null);
     setSettings(null);
     setPayments(null);
@@ -2072,6 +2114,15 @@ export function KitchenBoard() {
     []
   );
 
+  // Browsers keep sound locked until a click. Unlock it on the first click
+  // when the chime was left on from an earlier visit.
+  useEffect(() => {
+    if (!orderSound) return;
+    const unlock = () => unlockOrderAudio();
+    document.addEventListener("pointerdown", unlock, { passive: true });
+    return () => document.removeEventListener("pointerdown", unlock);
+  }, [orderSound]);
+
   useEffect(() => {
     let cancelled = false;
     kitchenFetch<{ ok: true; authenticated: boolean }>("/api/admin/auth")
@@ -2100,6 +2151,7 @@ export function KitchenBoard() {
         setPayments(settingsRes.payments);
         setMenu(menuRes.menu);
         setOrders(ordersRes.orders);
+        knownOrderIds.current = new Set(ordersRes.orders.map((order) => order.id));
         ordersCursor.current = ordersRes.syncedAt ?? null;
         setDataError(null);
         setPollError(false);
@@ -2145,8 +2197,17 @@ export function KitchenBoard() {
       kitchenFetch<OrdersResponse>(url)
         .then((response) => {
           if (cancelled) return;
-          if (cursor) mergeOrders(response.orders);
-          else setOrders(response.orders);
+          if (cursor) {
+            const hasNewOrder = response.orders.some(
+              (order) => order.status === "new" && !knownOrderIds.current.has(order.id)
+            );
+            for (const order of response.orders) knownOrderIds.current.add(order.id);
+            mergeOrders(response.orders);
+            if (hasNewOrder && readOrderSound()) playOrderChime();
+          } else {
+            setOrders(response.orders);
+            knownOrderIds.current = new Set(response.orders.map((order) => order.id));
+          }
           ordersCursor.current = response.syncedAt ?? cursor;
           setPollError(false);
         })
@@ -2230,6 +2291,7 @@ export function KitchenBoard() {
     try {
       const response = await kitchenFetch<OrdersResponse>("/api/admin/orders");
       setOrders(response.orders);
+      knownOrderIds.current = new Set(response.orders.map((order) => order.id));
       ordersCursor.current = response.syncedAt ?? null;
       setPollError(false);
     } catch (error) {
@@ -2698,6 +2760,7 @@ export function KitchenBoard() {
               search={search}
               autoPrint={autoPrint}
               printTimesCount={Object.keys(settings.slotPrintTimes).length}
+              orderSound={orderSound}
               onDayFilter={setDayFilter}
               onStatusFilter={setStatusFilter}
               onSearch={setSearch}
@@ -2706,6 +2769,7 @@ export function KitchenBoard() {
               onSimulate={() => void simulateOrder()}
               onRefresh={() => void refreshOrders()}
               onToggleAutoPrint={toggleAutoPrint}
+              onToggleOrderSound={toggleOrderSound}
             />
           ) : null}
 

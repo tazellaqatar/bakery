@@ -10,6 +10,7 @@ import {
   availableTimeSlots,
   boxPriceFrom,
   daysBetweenKeys,
+  deliveryRadiusError,
   formatBoxPrice,
   formatLabelFrom,
   formatQarCents,
@@ -192,6 +193,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const rewardFlavors = availableFlavors(flavors);
   const rewardItem: BoxItem | null =
     useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
+  const deliveryRadiusMessage =
+    fulfillment === "delivery" && pin
+      ? deliveryRadiusError(pin.lat, pin.lng, menu.shopLat, menu.shopLng, menu.deliveryRadiusKm)
+      : null;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -207,6 +212,10 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
       }
       if (fulfillment === "delivery" && !pin) {
         setError("Please pin your delivery location on the map.");
+        return;
+      }
+      if (deliveryRadiusMessage) {
+        setError(deliveryRadiusMessage);
         return;
       }
       setError(null);
@@ -642,7 +651,27 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                           autoComplete="address-level3"
                         />
                       </div>
-                      <MapPinPicker value={pin} onChange={setPin} required />
+                      <MapPinPicker
+                        value={pin}
+                        onChange={setPin}
+                        required
+                        shopLat={menu.shopLat}
+                        shopLng={menu.shopLng}
+                        deliveryRadiusKm={menu.deliveryRadiusKm}
+                      />
+                      {deliveryRadiusMessage ? (
+                        <p
+                          role="alert"
+                          className="rounded-2xl bg-raspberry/10 px-4 py-3 text-xs font-semibold leading-relaxed text-raspberry-ink"
+                        >
+                          {deliveryRadiusMessage}
+                        </p>
+                      ) : menu.deliveryRadiusKm > 0 ? (
+                        <p className="text-xs leading-relaxed text-ink-soft">
+                          We deliver within {menu.deliveryRadiusKm} km of the shop. The pink
+                          circle on the map shows this area.
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

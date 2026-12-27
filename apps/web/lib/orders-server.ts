@@ -2,6 +2,7 @@ import {
   ORDER_TIME_SLOTS,
   REWARD_THRESHOLD,
   boxPriceFrom,
+  deliveryRadiusError,
   isActiveOrderDay,
   isFlavorId,
   isProductFormat,
@@ -275,6 +276,16 @@ export async function createOrderRecord(
   }
 
   const menu = await readMenuData();
+  if (fulfillment === "delivery" && options.origin === "customer") {
+    const radiusError = deliveryRadiusError(
+      lat,
+      lng,
+      menu.shopLat,
+      menu.shopLng,
+      menu.deliveryRadiusKm
+    );
+    if (radiusError) return { ok: false, status: 400, error: radiusError };
+  }
   for (const item of slots) {
     const flavor = menu.flavors.find((entry) => entry.id === item.flavor);
     if (!flavor || flavor.available === false) {

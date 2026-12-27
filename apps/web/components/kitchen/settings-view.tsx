@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   MAX_ACTIVE_ORDER_DAY_OFFSET,
+  MAX_DELIVERY_RADIUS_KM,
   ORDER_TIME_SLOTS,
   normalizeQatarPhone,
   qatarOffsetLabel,
@@ -10,6 +11,16 @@ import {
   type StoreSettings,
 } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
+import {
+  playOrderChime,
+  readOrderSound,
+  readOrderSoundVolume,
+  subscribeOrderSound,
+  subscribeOrderSoundVolume,
+  writeOrderSound,
+  writeOrderSoundVolume,
+  type OrderSoundVolume,
+} from "@/components/kitchen/order-sound";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type {
   PaymentsResponse,
@@ -143,6 +154,19 @@ export function SettingsView({
   onSignedOut: () => void;
 }) {
   const { notify, unauthorized } = useKitchenSession();
+
+  /* ---------------------------- New-order sound -------------------------- */
+  const orderSound = useSyncExternalStore(subscribeOrderSound, readOrderSound, () => false);
+  const orderSoundVolume = useSyncExternalStore(
+    subscribeOrderSoundVolume,
+    readOrderSoundVolume,
+    () => "high" as OrderSoundVolume
+  );
+  const orderSoundLevels: Array<{ id: OrderSoundVolume; label: string }> = [
+    { id: "low", label: "Low" },
+    { id: "medium", label: "Medium" },
+    { id: "high", label: "High" },
+  ];
 
   /* ------------------------------ MyFatoorah ----------------------------- */
   const [mfKey, setMfKey] = useState("");
@@ -315,6 +339,9 @@ export function SettingsView({
   const [deliveryFeeQar, setDeliveryFeeQar] = useState(() =>
     String(settings.deliveryFeeCents / 100)
   );
+  const [deliveryRadiusKm, setDeliveryRadiusKm] = useState(() =>
+    settings.deliveryRadiusKm > 0 ? String(settings.deliveryRadiusKm) : ""
+  );
   const [activeOrderDays, setActiveOrderDays] = useState<number[]>(() => [
     ...settings.activeOrderDays,
   ]);
@@ -394,6 +421,15 @@ export function SettingsView({
       notify("Delivery fee must be 0 or a positive amount in QAR.", "error");
       return;
     }
+    const radiusText = deliveryRadiusKm.trim();
+    const radiusKm = radiusText === "" ? 0 : Number(radiusText);
+    if (!Number.isFinite(radiusKm) || radiusKm < 0 || radiusKm > MAX_DELIVERY_RADIUS_KM) {
+      notify(
+        `Maximum delivery distance must be 0 (no limit) or a number of km up to ${MAX_DELIVERY_RADIUS_KM}.`,
+        "error"
+      );
+      return;
+    }
     if (!activeOrderDays.length) {
       notify("Pick at least one day customers can order for.", "error");
       return;
@@ -413,6 +449,7 @@ export function SettingsView({
           shopLat: lat,
           shopLng: lng,
           deliveryFeeCents: Math.round(fee * 100),
+          deliveryRadiusKm: radiusKm,
           activeOrderDays,
           lastOrderTime,
         }),
@@ -425,6 +462,9 @@ export function SettingsView({
       setShopLat(String(response.settings.shopLat));
       setShopLng(String(response.settings.shopLng));
       setDeliveryFeeQar(String(response.settings.deliveryFeeCents / 100));
+      setDeliveryRadiusKm(
+        response.settings.deliveryRadiusKm > 0 ? String(response.settings.deliveryRadiusKm) : ""
+      );
       setActiveOrderDays([...response.settings.activeOrderDays]);
       setLastOrderTime(response.settings.lastOrderTime);
       notify("Shop, delivery and ordering hours saved.");
@@ -970,6 +1010,20 @@ export function SettingsView({
               </span>
             </label>
             <label className="block sm:col-span-2">
+              <span className="micro text-ink/45">Maximum delivery distance (km)</span>
+              <input
+                className="field mt-1.5 tabular-nums"
+                value={deliveryRadiusKm}
+                onChange={(event) => setDeliveryRadiusKm(event.target.value)}
+                inputMode="decimal"
+                placeholder="No limit"
+              />
+              <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+                Delivery orders with a pin farther than this from the pickup point do not go
+                through. Leave empty or enter 0 for no limit. Pickup orders are always allowed.
+              </span>
+            </label>
+            <label className="block sm:col-span-2">
               <span className="micro text-ink/45">Last order time (Doha)</span>
               <input
                 type="time"
@@ -1215,6 +1269,76 @@ export function SettingsView({
               className="btn btn-dark btn-sm"
             >
               {savingPrintTimes ? "Saving..." : "Save print times"}
+            </button>
+          </div>
+        </section>
+
+        {/* New-order sound alert */}
+        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+          <p className="micro text-raspberry-ink">Orders</p>
+          <h2 className="display mt-1.5 text-2xl text-ink">New-order sound alert</h2>
+          <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+            The kitchen board plays a loud chime for about three seconds when a new order comes
+            in. This setting is saved in this browser only. Keep the board tab open and the volume
+            on.
+          </p>
+
+          <div className="mt-5">
+            <SwitchRow
+              title="Play a sound for new orders"
+              description={
+                orderSound
+                  ? "The board chimes when a new order arrives."
+                  : "The board stays silent when a new order arrives."
+              }
+              checked={orderSound}
+              onToggle={() => {
+                const next = !orderSound;
+                // Turning it on is a click, which lets the browser play sound later.
+                if (next) playOrderChime(orderSoundVolume);
+                writeOrderSound(next);
+              }}
+            />
+          </div>
+
+          <div className="mt-4">
+            <span className="micro text-ink/45">Volume</span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {orderSoundLevels.map((level) => {
+                const active = orderSoundVolume === level.id;
+                return (
+                  <button
+                    key={level.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      writeOrderSoundVolume(level.id);
+                      if (orderSound) playOrderChime(level.id);
+                    }}
+                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                      active
+                        ? "bg-ink text-cream"
+                        : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
+                    }`}
+                  >
+                    {level.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+              High is the default so the chime can be heard over kitchen noise. The Orders page
+              also has a quick Sound on/off button.
+            </span>
+          </div>
+
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => playOrderChime(orderSoundVolume)}
+              className="btn btn-outline btn-sm"
+            >
+              Test sound
             </button>
           </div>
         </section>

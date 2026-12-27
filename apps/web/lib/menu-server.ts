@@ -125,6 +125,9 @@ async function loadMenuData(): Promise<MenuData> {
     boxes,
     takingOrders: store ? store.takingOrders : true,
     deliveryFeeCents: store ? store.deliveryFeeCents : 0,
+    deliveryRadiusKm: store ? store.deliveryRadiusKm : 0,
+    shopLat: store ? store.shopLat : undefined,
+    shopLng: store ? store.shopLng : undefined,
     activeOrderDays: store ? store.activeOrderDays : undefined,
     lastOrderTime: store ? store.lastOrderTime : undefined,
   });

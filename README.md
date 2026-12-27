@@ -59,6 +59,10 @@ pnpm dev:mobile   # Expo dev server (press w for web, a for Android, i for iOS)
 - **Customer** (web `/account`, mobile Account tab): `maya@example.com` (or tap the demo button) — Maya Chen, 120 points
 - **Staff** (web `/admin`): `staff@crumb.co` with any password (or tap into the demo gate)
 
+## Database changes
+
+Supabase SQL changes and migration files are listed in [docs/DATABASE.md](docs/DATABASE.md).
+
 ## Notes for production
 
 - Replace the mock stores with a real API/database (the shared types in `packages/shared` are the contract).

@@ -16,6 +16,11 @@ export interface MenuData {
   takingOrders: boolean;
   /** Flat delivery price in cents, set in the kitchen settings. */
   deliveryFeeCents: number;
+  /** Maximum delivery distance in km from the shop; 0 means no limit. */
+  deliveryRadiusKm: number;
+  /** Shop pickup location, used to check the delivery distance limit. */
+  shopLat: number;
+  shopLng: number;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) open for ordering. */
   activeOrderDays: number[];
   /** "HH:mm" in Doha: today closes for new orders after this time. */
@@ -43,6 +48,53 @@ export function normalizeActiveOrderDays(value: unknown): number[] {
 export function normalizeDeliveryFeeCents(value: unknown): number {
   const amount = Number(value);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
+/** Largest delivery distance the kitchen can set, in km. */
+export const MAX_DELIVERY_RADIUS_KM = 500;
+/** Shop pickup location used when settings do not have one yet. */
+export const DEFAULT_SHOP_LAT = 25.2854;
+export const DEFAULT_SHOP_LNG = 51.531;
+
+/** Delivery distance in km; 0 (or invalid) means no limit. */
+export function normalizeDeliveryRadiusKm(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.min(MAX_DELIVERY_RADIUS_KM, Math.round(amount * 10) / 10);
+}
+
+/** Great-circle distance in km between two latitude/longitude points. */
+export function distanceKmBetween(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Returns an error message when a delivery pin is outside the shop's delivery
+ * border, or null when it is allowed (or no border is set).
+ */
+export function deliveryRadiusError(
+  deliveryLat: number,
+  deliveryLng: number,
+  shopLat: number,
+  shopLng: number,
+  radiusKm: number
+): string | null {
+  const limit = normalizeDeliveryRadiusKm(radiusKm);
+  if (!limit) return null;
+  const distance = distanceKmBetween(shopLat, shopLng, deliveryLat, deliveryLng);
+  if (distance <= limit) return null;
+  return `We only deliver within ${limit} km of the shop. That pin is about ${Math.ceil(distance)} km away - choose pickup or move the pin closer.`;
 }
 
 /** YYYY-MM-DD dates (Doha) customers may currently order for. */
@@ -258,6 +310,9 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
     boxes,
     takingOrders: input?.takingOrders !== false,
     deliveryFeeCents: normalizeDeliveryFeeCents(input?.deliveryFeeCents),
+    deliveryRadiusKm: normalizeDeliveryRadiusKm(input?.deliveryRadiusKm),
+    shopLat: Number.isFinite(Number(input?.shopLat)) ? Number(input?.shopLat) : DEFAULT_SHOP_LAT,
+    shopLng: Number.isFinite(Number(input?.shopLng)) ? Number(input?.shopLng) : DEFAULT_SHOP_LNG,
     activeOrderDays: Array.isArray(input?.activeOrderDays)
       ? normalizeActiveOrderDays(input.activeOrderDays)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],

@@ -28,12 +28,28 @@ function buildHtml(center: Coords) {
     const map=L.map('map',{zoomControl:true}).setView(start,15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
     let marker=L.marker(start,{draggable:true}).addTo(map);
+    let circle=null;
+    let userPinned=false;
     function send(latlng){ parent.postMessage({type:'pin',lat:latlng.lat,lng:latlng.lng}, '*'); }
-    map.on('click',function(e){ marker.setLatLng(e.latlng); send(e.latlng); });
-    marker.on('dragend',function(){ send(marker.getLatLng()); });
+    map.on('click',function(e){ marker.setLatLng(e.latlng); userPinned=true; send(e.latlng); });
+    marker.on('dragend',function(){ userPinned=true; send(marker.getLatLng()); });
+    function setDeliveryArea(shopLat,shopLng,radiusKm){
+      if (circle) { map.removeLayer(circle); circle=null; }
+      if (!(radiusKm > 0) || typeof shopLat !== 'number' || typeof shopLng !== 'number') return false;
+      if (!Number.isFinite(shopLat) || !Number.isFinite(shopLng)) return false;
+      circle=L.circle([shopLat,shopLng],{radius:radiusKm*1000,color:'#b4294f',weight:2,dashArray:'6 6',fillColor:'#e87a94',fillOpacity:0.12}).addTo(map);
+      return true;
+    }
     window.addEventListener('message', function(e){
       if (e.source !== parent) return;
-      try { const msg = e.data; if (msg && msg.type === 'setPin' && typeof msg.lat === 'number' && typeof msg.lng === 'number') { const ll=L.latLng(msg.lat,msg.lng); marker.setLatLng(ll); map.setView(ll,16); send(ll); } } catch {}
+      try {
+        const msg = e.data;
+        if (msg && msg.type === 'setPin' && typeof msg.lat === 'number' && typeof msg.lng === 'number') { const ll=L.latLng(msg.lat,msg.lng); marker.setLatLng(ll); map.setView(ll,16); userPinned=true; send(ll); }
+        else if (msg && msg.type === 'deliveryArea') {
+          const added = setDeliveryArea(msg.lat, msg.lng, msg.radiusKm);
+          if (added && !userPinned && circle) { map.fitBounds(circle.getBounds().pad(0.2)); }
+        }
+      } catch {}
     });
   </script>
 </body>
@@ -44,10 +60,18 @@ export function MapPinPicker({
   value,
   onChange,
   required,
+  shopLat,
+  shopLng,
+  deliveryRadiusKm = 0,
 }: {
   value: Coords | null;
   onChange: (coords: Coords) => void;
   required?: boolean;
+  /** Shop pickup point; with deliveryRadiusKm it draws the delivery border. */
+  shopLat?: number;
+  shopLng?: number;
+  /** Delivery border in km; 0 means no border. */
+  deliveryRadiusKm?: number;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -73,6 +97,17 @@ export function MapPinPicker({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [onChange]);
+
+  // Draw (or clear) the delivery border once the map is loaded.
+  useEffect(() => {
+    if (!ready) return;
+    if (typeof shopLat !== "number" || typeof shopLng !== "number") return;
+    if (!Number.isFinite(shopLat) || !Number.isFinite(shopLng)) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "deliveryArea", lat: shopLat, lng: shopLng, radiusKm: deliveryRadiusKm },
+      "*"
+    );
+  }, [ready, shopLat, shopLng, deliveryRadiusKm]);
 
   const useMyLocation = () => {
     if (!navigator.geolocation) return;

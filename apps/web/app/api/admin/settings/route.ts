@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { normalizeQatarPhone, parseLastOrderTime, type StoreSettings } from "@bakery/shared";
+import {
+  MAX_DELIVERY_RADIUS_KM,
+  normalizeQatarPhone,
+  parseLastOrderTime,
+  type StoreSettings,
+} from "@bakery/shared";
 import { requireAdmin, setAdminCookie } from "@/lib/admin-auth";
 import { readPaymentSettings } from "@/lib/payment-settings";
 import { readStoreSettings, writeStoreSettings } from "@/lib/store-settings";
@@ -62,6 +67,18 @@ export async function PUT(request: Request) {
     if (!Number.isFinite(fee) || fee < 0 || fee > 1_000_000) {
       return NextResponse.json(
         { ok: false, error: "Delivery fee must be a positive amount in QAR (or 0 for free)." },
+        { status: 400 }
+      );
+    }
+  }
+  if (body.deliveryRadiusKm !== undefined) {
+    const km = Number(body.deliveryRadiusKm);
+    if (!Number.isFinite(km) || km < 0 || km > MAX_DELIVERY_RADIUS_KM) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `Delivery distance must be 0 (no limit) or a number of km up to ${MAX_DELIVERY_RADIUS_KM}.`,
+        },
         { status: 400 }
       );
     }
@@ -132,6 +149,7 @@ export async function PUT(request: Request) {
     const next = await writeStoreSettings({
       takingOrders: body.takingOrders,
       deliveryFeeCents: body.deliveryFeeCents,
+      deliveryRadiusKm: body.deliveryRadiusKm,
       activeOrderDays: body.activeOrderDays,
       lastOrderTime: body.lastOrderTime,
       drivers: body.drivers,
