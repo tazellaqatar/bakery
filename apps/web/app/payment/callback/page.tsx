@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { PickupLocationCard } from "@/components/pickup-location";
+import { useMenu } from "@/lib/menu";
 import { useKitchenStore } from "@/lib/store";
 
 type Result = "checking" | "paid" | "failed" | "pending";
@@ -12,11 +14,13 @@ function CallbackInner() {
   const orderId = params.get("order") || "";
   const resultParam = (params.get("result") || "").toLowerCase();
   const updateOrder = useKitchenStore((s) => s.updateOrder);
+  const menu = useMenu();
   const [result, setResult] = useState<Result>(() =>
     !orderId ? "failed" : resultParam === "failed" ? "failed" : "checking"
   );
   const [orderCode, setOrderCode] = useState("");
   const [paymentRef, setPaymentRef] = useState("");
+  const [pickup, setPickup] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     orderId ? null : "Missing order reference."
   );
@@ -35,7 +39,7 @@ function CallbackInner() {
           status?: string;
           code?: string;
           error?: string;
-          order?: { paymentId?: string };
+          order?: { paymentId?: string; fulfillment?: string };
         } | null;
         if (cancelled) return;
         if (data?.code) setOrderCode(data.code);
@@ -47,6 +51,7 @@ function CallbackInner() {
         }
         if (data.status === "paid") {
           setResult("paid");
+          setPickup(data.order?.fulfillment === "pickup");
           updateOrder(orderId, { paymentStatus: "paid", paymentId: data.order?.paymentId });
         } else if (data.status === "failed") {
           setResult("failed");
@@ -104,6 +109,17 @@ function CallbackInner() {
           <p className="mt-4 rounded-2xl bg-blush px-4 py-3 text-xs text-ink-soft">
             Payment reference: <span className="font-semibold text-ink">{paymentRef}</span>
           </p>
+        ) : null}
+        {success && pickup ? (
+          <div className="mt-4">
+            <PickupLocationCard
+              name={menu.pickupName}
+              address={menu.pickupAddress}
+              phone={menu.pickupPhone}
+              lat={menu.pickupLat}
+              lng={menu.pickupLng}
+            />
+          </div>
         ) : null}
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href="/account" className="btn btn-dark">

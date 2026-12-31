@@ -65,7 +65,7 @@ import {
   unlockOrderAudio,
   writeOrderSound,
 } from "@/components/kitchen/order-sound";
-import { SettingsView } from "@/components/kitchen/settings-view";
+import { PartnerSettingsView, SettingsView } from "@/components/kitchen/settings-view";
 import { AvailabilityEditor } from "@/components/kitchen/availability-editor";
 import { PartnerAccountingView } from "@/components/kitchen/partner-accounting-view";
 import { VerificationView } from "@/components/kitchen/verification-view";
@@ -2662,7 +2662,7 @@ export function KitchenBoard() {
   // Availability and Customers. No session can land on a view its role lacks.
   const isOwner = role === "owner";
   const isPartner = role === "partner";
-  const partnerViews: View[] = ["orders", "bake", "accounting", "availability", "customers"];
+  const partnerViews: View[] = ["orders", "bake", "accounting", "availability", "customers", "settings"];
   const activeView: View = isPartner
     ? partnerViews.includes(view)
       ? view
@@ -2678,6 +2678,7 @@ export function KitchenBoard() {
         { id: "accounting", label: "Accounting" },
         { id: "availability", label: "Availability" },
         { id: "customers", label: "Customers" },
+        { id: "settings", label: "Settings" },
       ]
     : [
         { id: "orders", label: "Orders", badge: openCount },
@@ -2913,15 +2914,19 @@ export function KitchenBoard() {
           {activeView === "notifications" ? <NotificationsView /> : null}
 
           {activeView === "settings" ? (
-            <SettingsView
-              key={role ?? "unknown"}
-              settings={settings}
-              payments={payments}
-              isOwner={isOwner}
-              onSettingsUpdated={setSettings}
-              onPaymentsUpdated={setPayments}
-              onSignedOut={handleSignedOut}
-            />
+            isPartner ? (
+              <PartnerSettingsView />
+            ) : (
+              <SettingsView
+                key={role ?? "unknown"}
+                settings={settings}
+                payments={payments}
+                isOwner={isOwner}
+                onSettingsUpdated={setSettings}
+                onPaymentsUpdated={setPayments}
+                onSignedOut={handleSignedOut}
+              />
+            )
           ) : null}
         </section>
 

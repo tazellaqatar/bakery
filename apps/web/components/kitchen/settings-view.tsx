@@ -152,25 +152,9 @@ function KeyInput({
   );
 }
 
-export function SettingsView({
-  settings,
-  payments,
-  isOwner,
-  onSettingsUpdated,
-  onPaymentsUpdated,
-  onSignedOut,
-}: {
-  settings: StoreSettings;
-  payments: PaymentsSummary;
-  /** Passcodes and staff access are owner-only; staff see the rest of Settings. */
-  isOwner: boolean;
-  onSettingsUpdated: (settings: StoreSettings) => void;
-  onPaymentsUpdated: (payments: PaymentsSummary) => void;
-  onSignedOut: () => void;
-}) {
-  const { notify, unauthorized } = useKitchenSession();
-
-  /* ---------------------------- New-order sound -------------------------- */
+/** New-order alarm controls. Saved in this browser only; shared by all roles. */
+function NewOrderAlarmSettings() {
+  const { notify } = useKitchenSession();
   const orderSound = useSyncExternalStore(subscribeOrderSound, readOrderSound, () => false);
   const orderSoundVolume = useSyncExternalStore(
     subscribeOrderSoundVolume,
@@ -227,6 +211,174 @@ export function SettingsView({
       setSavingNotify(false);
     }
   };
+
+  return (
+    <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
+      <p className="micro text-raspberry-ink">Orders</p>
+      <h2 className="display mt-1.5 text-2xl text-ink">New-order sound alert</h2>
+      <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
+        When a new order comes in, the kitchen board plays a loud alarm. You can choose if it
+        keeps ringing until a staff member presses Stop alarm, or stops by itself after 30
+        seconds. On a phone, turn off silent mode and keep the
+        volume up. You can also turn on phone
+        notifications to get an alert while the board tab is in the background. These settings
+        are saved in this browser only.
+      </p>
+
+      <div className="mt-5">
+        <SwitchRow
+          title="Play a sound for new orders"
+          description={
+            orderSound
+              ? "The board rings when a new order arrives."
+              : "The board stays silent when a new order arrives."
+          }
+          checked={orderSound}
+          onToggle={() => {
+            const next = !orderSound;
+            // Turning it on is a click, which lets the browser play sound later.
+            if (next) playOrderChime(orderSoundVolume);
+            writeOrderSound(next);
+          }}
+        />
+      </div>
+
+      <div className="mt-3">
+        <SwitchRow
+          title="Show phone notifications"
+          description={
+            orderNotify
+              ? "A new order shows a phone notification while the board tab is in the background."
+              : "Get a phone notification when a new order arrives while the board tab is in the background."
+          }
+          checked={orderNotify}
+          disabled={savingNotify}
+          onToggle={() => void toggleOrderNotify()}
+        />
+        {notifyPermission === "denied" ? (
+          <p className="mt-2 text-[11px] leading-relaxed text-raspberry-ink">
+            Notifications are blocked in your browser. Allow them for this site to turn them on.
+          </p>
+        ) : notifyPermission === "unsupported" ? (
+          <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+            This browser cannot show notifications. On iPhone, add the board to your Home Screen
+            first, then turn this on inside the Home Screen app.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="mt-4">
+        <span className="micro text-ink/45">Volume</span>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {orderSoundLevels.map((level) => {
+            const active = orderSoundVolume === level.id;
+            return (
+              <button
+                key={level.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  writeOrderSoundVolume(level.id);
+                  if (orderSound) playOrderChime(level.id);
+                }}
+                className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                  active
+                    ? "bg-ink text-cream"
+                    : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
+                }`}
+              >
+                {level.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+          High is the default so the chime can be heard over kitchen noise. The Orders page
+          also has a quick Sound on/off button.
+        </span>
+      </div>
+
+      <div className="mt-4">
+        <span className="micro text-ink/45">Alarm length</span>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {orderAlarmModes.map((mode) => {
+            const active = orderAlarmMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                aria-pressed={active}
+                title={mode.hint}
+                onClick={() => writeOrderAlarmMode(mode.id)}
+                className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                  active
+                    ? "bg-ink text-cream"
+                    : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
+                }`}
+              >
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+          {orderAlarmModes.find((mode) => mode.id === orderAlarmMode)?.hint} The chosen length
+          applies to the next new-order alarm.
+        </span>
+      </div>
+
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => playOrderChime(orderSoundVolume)}
+          className="btn btn-outline btn-sm"
+        >
+          Test sound
+        </button>
+        <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+          On a phone: turn off silent mode and raise the volume. For alerts while the tab is in
+          the background, turn on phone notifications above. Phone browsers can slow down
+          background tabs, so keep the board open for the fastest alert.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Partner Settings: only the new-order alarm controls. */
+export function PartnerSettingsView() {
+  return (
+    <div className="max-w-4xl">
+      <p className="micro text-raspberry-ink">Settings</p>
+      <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">Alarm settings.</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
+        Set the new-order alarm sound, volume and length, and test it. These settings are saved in
+        this browser only. You can also turn the sound on or off from the Orders page.
+      </p>
+      <div className="mt-7">
+        <NewOrderAlarmSettings />
+      </div>
+    </div>
+  );
+}
+
+export function SettingsView({
+  settings,
+  payments,
+  isOwner,
+  onSettingsUpdated,
+  onPaymentsUpdated,
+  onSignedOut,
+}: {
+  settings: StoreSettings;
+  payments: PaymentsSummary;
+  /** Passcodes and staff access are owner-only; staff see the rest of Settings. */
+  isOwner: boolean;
+  onSettingsUpdated: (settings: StoreSettings) => void;
+  onPaymentsUpdated: (payments: PaymentsSummary) => void;
+  onSignedOut: () => void;
+}) {
+  const { notify, unauthorized } = useKitchenSession();
 
   /* ------------------------------ MyFatoorah ----------------------------- */
   const [mfKey, setMfKey] = useState("");
@@ -1369,135 +1521,7 @@ export function SettingsView({
         </section>
 
         {/* New-order sound alert */}
-        <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
-          <p className="micro text-raspberry-ink">Orders</p>
-          <h2 className="display mt-1.5 text-2xl text-ink">New-order sound alert</h2>
-          <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
-            When a new order comes in, the kitchen board plays a loud alarm. You can choose if it
-            keeps ringing until a staff member presses Stop alarm, or stops by itself after 30
-            seconds. On a phone, turn off silent mode and keep the
-            volume up. You can also turn on phone
-            notifications to get an alert while the board tab is in the background. These settings
-            are saved in this browser only.
-          </p>
-
-          <div className="mt-5">
-            <SwitchRow
-              title="Play a sound for new orders"
-              description={
-                orderSound
-                  ? "The board rings when a new order arrives."
-                  : "The board stays silent when a new order arrives."
-              }
-              checked={orderSound}
-              onToggle={() => {
-                const next = !orderSound;
-                // Turning it on is a click, which lets the browser play sound later.
-                if (next) playOrderChime(orderSoundVolume);
-                writeOrderSound(next);
-              }}
-            />
-          </div>
-
-          <div className="mt-3">
-            <SwitchRow
-              title="Show phone notifications"
-              description={
-                orderNotify
-                  ? "A new order shows a phone notification while the board tab is in the background."
-                  : "Get a phone notification when a new order arrives while the board tab is in the background."
-              }
-              checked={orderNotify}
-              disabled={savingNotify}
-              onToggle={() => void toggleOrderNotify()}
-            />
-            {notifyPermission === "denied" ? (
-              <p className="mt-2 text-[11px] leading-relaxed text-raspberry-ink">
-                Notifications are blocked in your browser. Allow them for this site to turn them on.
-              </p>
-            ) : notifyPermission === "unsupported" ? (
-              <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
-                This browser cannot show notifications. On iPhone, add the board to your Home Screen
-                first, then turn this on inside the Home Screen app.
-              </p>
-            ) : null}
-          </div>
-
-          <div className="mt-4">
-            <span className="micro text-ink/45">Volume</span>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {orderSoundLevels.map((level) => {
-                const active = orderSoundVolume === level.id;
-                return (
-                  <button
-                    key={level.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      writeOrderSoundVolume(level.id);
-                      if (orderSound) playOrderChime(level.id);
-                    }}
-                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
-                      active
-                        ? "bg-ink text-cream"
-                        : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
-                    }`}
-                  >
-                    {level.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
-              High is the default so the chime can be heard over kitchen noise. The Orders page
-              also has a quick Sound on/off button.
-            </span>
-          </div>
-
-          <div className="mt-4">
-            <span className="micro text-ink/45">Alarm length</span>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {orderAlarmModes.map((mode) => {
-                const active = orderAlarmMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    aria-pressed={active}
-                    title={mode.hint}
-                    onClick={() => writeOrderAlarmMode(mode.id)}
-                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
-                      active
-                        ? "bg-ink text-cream"
-                        : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
-                    }`}
-                  >
-                    {mode.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
-              {orderAlarmModes.find((mode) => mode.id === orderAlarmMode)?.hint} The chosen length
-              applies to the next new-order alarm.
-            </span>
-          </div>
-
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => playOrderChime(orderSoundVolume)}
-              className="btn btn-outline btn-sm"
-            >
-              Test sound
-            </button>
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
-              On a phone: turn off silent mode and raise the volume. For alerts while the tab is in
-              the background, turn on phone notifications above. Phone browsers can slow down
-              background tabs, so keep the board open for the fastest alert.
-            </p>
-          </div>
-        </section>
+        <NewOrderAlarmSettings />
 
         {/* Passcodes (owner only) and sign out */}
         <section className="rounded-[26px] bg-paper p-5 ring-1 ring-ink/5 sm:p-6">
