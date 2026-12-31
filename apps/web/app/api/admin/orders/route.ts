@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { simulateBoxOrder, type BoardStatus, type TablesUpdate } from "@bakery/shared";
-import { requireAdmin } from "@/lib/admin-auth";
+import {
+  normalizeBoxSlots,
+  simulateBoxOrder,
+  type BoardStatus,
+  type BoxOrder,
+  type TablesUpdate,
+} from "@bakery/shared";
+import { adminForbidden, getAdminRole, requireAdmin } from "@/lib/admin-auth";
 import {
   applyOrderPoints,
   createOrderRecord,
@@ -9,6 +15,7 @@ import {
   isPaymentStatus,
   listOrders,
   listOrdersSince,
+  pickupCashCents,
   type AdminSupabase,
 } from "@/lib/orders-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -49,6 +56,9 @@ export async function GET(request: Request) {
 export async function POST() {
   const denied = await requireAdmin();
   if (denied) return denied;
+  if ((await getAdminRole()) === "partner") {
+    return adminForbidden("The production partner cannot add simulated orders.");
+  }
   const simulated = simulateBoxOrder(new Date());
   const result = await createOrderRecord(simulated, { origin: "simulated" });
   if (!result.ok) {
@@ -114,6 +124,36 @@ export async function PATCH(request: Request) {
       typeof body.driver === "string" && body.driver.trim()
         ? body.driver.trim().slice(0, 80)
         : null;
+  }
+
+  // The first time an order is handed over it counts for partner pay: the
+  // pieces baked and the earnings at today's rates are frozen on the order.
+  if (
+    patch.status === "handed_over" &&
+    current.status !== "handed_over" &&
+    !current.productionCountedAt
+  ) {
+    const partnerSettings = await readStoreSettings();
+    const items = normalizeBoxSlots(current.slots);
+    const earnings = items.reduce(
+      (sum, item) => sum + (partnerSettings.partnerRates[item.format] ?? 0),
+      0
+    );
+    patch.production_counted_at = new Date().toISOString();
+    patch.production_pieces = items.length;
+    patch.production_earnings_cents = earnings;
+  }
+
+  // Cash kept at pickup follows the current payment state, so it stays right
+  // when an order is paid after handover, marked unpaid again, or cancelled.
+  if (current.productionCountedAt || patch.production_counted_at) {
+    patch.production_cash_cents = pickupCashCents({
+      ...current,
+      paymentStatus:
+        patch.payment_status !== undefined
+          ? (patch.payment_status as BoxOrder["paymentStatus"])
+          : current.paymentStatus,
+    });
   }
 
   // The paid transition is claimed with a conditional update, so two requests

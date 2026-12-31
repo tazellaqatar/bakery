@@ -281,6 +281,10 @@ export type Database = {
           payment_status: string
           payment_url: string | null
           price: number
+          production_cash_cents: number
+          production_counted_at: string | null
+          production_earnings_cents: number
+          production_pieces: number
           reward: boolean
           shipday_error: string | null
           shipday_order_id: string | null
@@ -314,6 +318,10 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price: number
+          production_cash_cents?: number
+          production_counted_at?: string | null
+          production_earnings_cents?: number
+          production_pieces?: number
           reward?: boolean
           shipday_error?: string | null
           shipday_order_id?: string | null
@@ -346,6 +354,10 @@ export type Database = {
           payment_status?: string
           payment_url?: string | null
           price?: number
+          production_cash_cents?: number
+          production_counted_at?: string | null
+          production_earnings_cents?: number
+          production_pieces?: number
           reward?: boolean
           shipday_error?: string | null
           shipday_order_id?: string | null
@@ -372,6 +384,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      partner_payouts: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          id: string
+          note: string | null
+          paid_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          id?: string
+          note?: string | null
+          paid_at: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          id?: string
+          note?: string | null
+          paid_at?: string
+        }
+        Relationships: []
       }
       payment_settings: {
         Row: {
@@ -497,6 +534,13 @@ export type Database = {
           kitchen_passcode: string
           kitchen_whatsapp: string
           last_order_time: string
+          partner_passcode: string
+          partner_rate_cinnamon_roll_cents: number
+          partner_rate_cookie_cents: number
+          partner_rate_pudding_cents: number
+          partner_shop_address: string
+          partner_shop_name: string
+          partner_shop_phone: string
           shipday_auto_push: boolean
           shop_address: string
           shop_lat: number
@@ -519,6 +563,13 @@ export type Database = {
           kitchen_passcode?: string
           kitchen_whatsapp?: string
           last_order_time?: string
+          partner_passcode?: string
+          partner_rate_cinnamon_roll_cents?: number
+          partner_rate_cookie_cents?: number
+          partner_rate_pudding_cents?: number
+          partner_shop_address?: string
+          partner_shop_name?: string
+          partner_shop_phone?: string
           shipday_auto_push?: boolean
           shop_address?: string
           shop_lat?: number
@@ -540,6 +591,13 @@ export type Database = {
           kitchen_passcode?: string
           kitchen_whatsapp?: string
           last_order_time?: string
+          partner_passcode?: string
+          partner_rate_cinnamon_roll_cents?: number
+          partner_rate_cookie_cents?: number
+          partner_rate_pudding_cents?: number
+          partner_shop_address?: string
+          partner_shop_name?: string
+          partner_shop_phone?: string
           shipday_auto_push?: boolean
           shop_address?: string
           shop_lat?: number

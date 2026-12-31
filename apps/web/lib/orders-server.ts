@@ -82,6 +82,10 @@ export function toBoxOrder(row: OrderWithItems): BoxOrder {
     paymentUrl: row.payment_url ?? undefined,
     driver: row.driver ?? undefined,
     fulfillmentDate: row.fulfillment_date ?? undefined,
+    productionCountedAt: row.production_counted_at ?? undefined,
+    productionPieces: row.production_pieces ?? undefined,
+    productionEarningsCents: row.production_earnings_cents ?? undefined,
+    productionCashCents: row.production_cash_cents ?? undefined,
     shipdayOrderId: row.shipday_order_id ?? undefined,
     shipdayStatus: row.shipday_status ?? undefined,
     shipdayPushedAt: row.shipday_pushed_at ?? undefined,
@@ -101,6 +105,21 @@ export function itemRowsFor(order: Pick<BoxOrder, "id" | "slots">): TablesInsert
     });
   });
   return rows;
+}
+
+/**
+ * Cash the production partner keeps for an order: only pickup orders paid in
+ * cash. Delivery cash is collected by our driver, so it is never deducted.
+ * Online payments never count either. This follows the current payment state,
+ * so marking an order paid or unpaid later changes the deduction.
+ */
+export function pickupCashCents(
+  order: Pick<BoxOrder, "fulfillment" | "paymentMethod" | "paymentStatus" | "price" | "deliveryFee">
+): number {
+  if (order.fulfillment !== "pickup") return 0;
+  if (order.paymentMethod !== "cash") return 0;
+  if (order.paymentStatus !== "paid") return 0;
+  return Math.max(0, Math.round(order.price)) + Math.max(0, Math.round(order.deliveryFee ?? 0));
 }
 
 export function requireOrdersSupabase(): AdminSupabase | null {

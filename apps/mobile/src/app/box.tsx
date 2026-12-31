@@ -689,6 +689,12 @@ export default function BoxCheckoutScreen() {
               <Text style={styles.choiceSub}>Doha & around</Text>
             </Pressable>
           </View>
+          {fulfillment === "pickup" && menu.pickupAddress ? (
+            <Text style={styles.pickupNote}>
+              Pick up at {menu.pickupName || "the shop"}: {menu.pickupAddress}
+              {menu.pickupPhone ? ` - ${menu.pickupPhone}` : ""}
+            </Text>
+          ) : null}
 
           <Text style={styles.fieldLabel}>Which day?</Text>
           {dayOptions.length ? (
@@ -921,6 +927,7 @@ export default function BoxCheckoutScreen() {
 }
 
 const styles = StyleSheet.create({
+  pickupNote: { fontFamily: Fonts.sansMedium, fontSize: 11.5, lineHeight: 17, color: Colors.inkSoft, marginTop: 8 },
   blank: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 4 },
 

@@ -536,7 +536,13 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                   <div className="grid grid-cols-2 gap-2.5">
                     {(
                       [
-                        { id: "pickup", title: "Pick up", sub: "At the shop · free" },
+                        {
+                          id: "pickup",
+                          title: "Pick up",
+                          sub: menu.pickupAddress
+                            ? `${menu.pickupName || "At the shop"} · ${menu.pickupAddress}`
+                            : "At the shop · free",
+                        },
                         { id: "delivery", title: "Delivery", sub: "Doha & around" },
                       ] as const
                     ).map((option) => {

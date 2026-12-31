@@ -21,6 +21,10 @@ export interface MenuData {
   /** Shop pickup location, used to check the delivery distance limit. */
   shopLat: number;
   shopLng: number;
+  /** Where customers collect pickup orders: the partner shop when set. */
+  pickupName: string;
+  pickupAddress: string;
+  pickupPhone: string;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) open for ordering. */
   activeOrderDays: number[];
   /** "HH:mm" in Doha: today closes for new orders after this time. */
@@ -315,6 +319,9 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
     deliveryRadiusKm: normalizeDeliveryRadiusKm(input?.deliveryRadiusKm),
     shopLat: Number.isFinite(Number(input?.shopLat)) ? Number(input?.shopLat) : DEFAULT_SHOP_LAT,
     shopLng: Number.isFinite(Number(input?.shopLng)) ? Number(input?.shopLng) : DEFAULT_SHOP_LNG,
+    pickupName: typeof input?.pickupName === "string" ? input.pickupName : "",
+    pickupAddress: typeof input?.pickupAddress === "string" ? input.pickupAddress : "",
+    pickupPhone: typeof input?.pickupPhone === "string" ? input.pickupPhone : "",
     activeOrderDays: Array.isArray(input?.activeOrderDays)
       ? normalizeActiveOrderDays(input.activeOrderDays)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],

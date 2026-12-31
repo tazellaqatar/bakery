@@ -68,7 +68,24 @@ website and app, and checkout rejects it. The kitchen controls it in
   SELECT id, available FROM public.formats ORDER BY sort_order;
   ```
 
-## 3. New-order sound alert
+## 3. Production partner accounting
+
+**File:** [`supabase/migrations/20261231000001_add_partner_accounting.sql`](../supabase/migrations/20261231000001_add_partner_accounting.sql)
+
+**Why:** adds the partner passcode, pay rates per category, the partner shop
+details, production figures on each order, and the `partner_payouts` table.
+
+**Before you run it:**
+
+- The partner passcode cannot be set and partner accounting fails with an
+  error that names this migration file.
+
+**After you run it:**
+
+- Set the rates, partner shop and partner passcode under
+  **Accounting -> Production partner**.
+
+## 4. New-order sound alert
 
 No database change is needed. The sound on/off switch and volume level are
 stored in the browser (`localStorage`), not in Supabase.

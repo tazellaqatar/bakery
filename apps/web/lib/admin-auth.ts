@@ -94,11 +94,32 @@ async function currentStaffPasscode(): Promise<string | null> {
 }
 
 /**
+ * The production partner passcode. Empty means partner access is turned off.
+ * Env wins over the settings row, same as the other passcodes.
+ */
+async function currentPartnerPasscode(): Promise<string | null> {
+  const envPasscode = (process.env.KITCHEN_PARTNER_PASSCODE || "").trim();
+  if (envPasscode) return envPasscode;
+  try {
+    const settings = await readStoreSettings({ strict: process.env.NODE_ENV === "production" });
+    const stored = (settings.partnerPasscode || "").trim();
+    return stored || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * HMAC of the current passcode; changing the passcode invalidates old cookies.
  * Owner tokens keep the original format so signed-in owners stay signed in.
  */
 export function passcodeToken(passcode: string, role: AdminRole = "owner"): string {
-  const subject = role === "staff" ? `gld-kitchen:staff:${passcode}` : `gld-kitchen:${passcode}`;
+  const subject =
+    role === "staff"
+      ? `gld-kitchen:staff:${passcode}`
+      : role === "partner"
+        ? `gld-kitchen:partner:${passcode}`
+        : `gld-kitchen:${passcode}`;
   return createHmac("sha256", signingSecret()).update(subject).digest("hex");
 }
 
@@ -119,9 +140,10 @@ async function readAdminSession(): Promise<AdminSession | null> {
   const store = await cookies();
   const token = store.get(KITCHEN_COOKIE)?.value;
   if (!token) return null;
-  const [ownerPasscode, staffPasscode] = await Promise.all([
+  const [ownerPasscode, staffPasscode, partnerPasscode] = await Promise.all([
     currentPasscode(),
     currentStaffPasscode(),
+    currentPartnerPasscode(),
   ]);
   try {
     if (ownerPasscode && safeEqual(token, passcodeToken(ownerPasscode, "owner"))) {
@@ -134,6 +156,15 @@ async function readAdminSession(): Promise<AdminSession | null> {
       safeEqual(token, passcodeToken(staffPasscode, "staff"))
     ) {
       return { role: "staff", passcode: staffPasscode };
+    }
+    // A partner passcode that matches another passcode is treated as unset.
+    if (
+      partnerPasscode &&
+      partnerPasscode !== ownerPasscode &&
+      partnerPasscode !== staffPasscode &&
+      safeEqual(token, passcodeToken(partnerPasscode, "partner"))
+    ) {
+      return { role: "partner", passcode: partnerPasscode };
     }
   } catch {
     return null;
@@ -155,13 +186,22 @@ export async function isAdminAuthenticated(): Promise<boolean> {
 export async function verifyPasscode(passcode: string): Promise<AdminRole | null> {
   const given = passcode.trim();
   if (!given) return null;
-  const [ownerPasscode, staffPasscode] = await Promise.all([
+  const [ownerPasscode, staffPasscode, partnerPasscode] = await Promise.all([
     currentPasscode(),
     currentStaffPasscode(),
+    currentPartnerPasscode(),
   ]);
   if (ownerPasscode && safeEqual(given, ownerPasscode)) return "owner";
   if (staffPasscode && staffPasscode !== ownerPasscode && safeEqual(given, staffPasscode)) {
     return "staff";
+  }
+  if (
+    partnerPasscode &&
+    partnerPasscode !== ownerPasscode &&
+    partnerPasscode !== staffPasscode &&
+    safeEqual(given, partnerPasscode)
+  ) {
+    return "partner";
   }
   return null;
 }

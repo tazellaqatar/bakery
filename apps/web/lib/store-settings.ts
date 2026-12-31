@@ -27,6 +27,11 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   kitchenWhatsapp: "",
   kitchenPasscode: "2468",
   staffPasscode: "",
+  partnerPasscode: "",
+  partnerRates: { pudding: 0, cookie: 0, "cinnamon-roll": 0 },
+  partnerShopName: "",
+  partnerShopAddress: "",
+  partnerShopPhone: "",
   shopName: "Gotta Love Dough",
   shopAddress: "Doha, Qatar",
   shopPhone: "+974 5555 0184",
@@ -40,6 +45,7 @@ export function defaultStoreSettings(): StoreSettings {
     ...DEFAULT_STORE_SETTINGS,
     kitchenPasscode: process.env.KITCHEN_PASSCODE || DEFAULT_STORE_SETTINGS.kitchenPasscode,
     staffPasscode: (process.env.KITCHEN_STAFF_PASSCODE || "").trim(),
+    partnerPasscode: (process.env.KITCHEN_PARTNER_PASSCODE || "").trim(),
   };
 }
 
@@ -60,11 +66,28 @@ function isMissingDeliveryRadiusColumn(error: {
   );
 }
 
+/** True when Supabase says one of the partner columns is not in the table yet. */
+function isMissingPartnerColumn(error: { code?: string | null; message?: string | null }): boolean {
+  const message = error.message ?? "";
+  return (
+    message.includes("partner_") && (error.code === "42703" || error.code === "PGRST204")
+  );
+}
+
+/** Non-negative whole cents for one pay rate. */
+function rateOr(value: unknown, fallback: number): number {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : fallback;
+}
+
 const STORE_SETTINGS_SELECT =
-  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, partner_passcode, partner_rate_pudding_cents, partner_rate_cookie_cents, partner_rate_cinnamon_roll_cents, partner_shop_name, partner_shop_address, partner_shop_phone, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
 // Same select without delivery_radius_km, used until the DB migration is run.
 const LEGACY_STORE_SETTINGS_SELECT =
   "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+// Same select without the partner columns, used until that DB migration is run.
+const PRE_PARTNER_STORE_SETTINGS_SELECT =
+  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
 
 /** Reads the single store settings row, falling back to Doha defaults. */
 export async function readStoreSettings(
@@ -83,6 +106,16 @@ export async function readStoreSettings(
     .maybeSingle();
   let data = full.data;
   let error = full.error;
+  if (error && isMissingPartnerColumn(error)) {
+    // Partner columns are added by a later SQL migration. Read the rest.
+    const legacy = await supabase
+      .from("store_settings")
+      .select(PRE_PARTNER_STORE_SETTINGS_SELECT)
+      .eq("id", 1)
+      .maybeSingle();
+    data = legacy.data as unknown as typeof data;
+    error = legacy.error;
+  }
   if (error && isMissingDeliveryRadiusColumn(error)) {
     // The delivery border column is added by a SQL migration. Until it exists,
     // keep reading the other settings instead of falling back to defaults.
@@ -114,6 +147,18 @@ export async function readStoreSettings(
     kitchenWhatsapp: normalizeQatarPhone(data.kitchen_whatsapp || "") ?? "",
     kitchenPasscode: (data.kitchen_passcode || fallback.kitchenPasscode || "2468").trim() || "2468",
     staffPasscode: (data.staff_passcode || fallback.staffPasscode || "").trim(),
+    partnerPasscode: (data.partner_passcode || fallback.partnerPasscode || "").trim(),
+    partnerRates: {
+      pudding: rateOr(data.partner_rate_pudding_cents, fallback.partnerRates.pudding),
+      cookie: rateOr(data.partner_rate_cookie_cents, fallback.partnerRates.cookie),
+      "cinnamon-roll": rateOr(
+        data.partner_rate_cinnamon_roll_cents,
+        fallback.partnerRates["cinnamon-roll"]
+      ),
+    },
+    partnerShopName: (data.partner_shop_name || "").trim(),
+    partnerShopAddress: (data.partner_shop_address || "").trim(),
+    partnerShopPhone: (data.partner_shop_phone || "").trim(),
     shopName: data.shop_name || fallback.shopName,
     shopAddress: data.shop_address || fallback.shopAddress,
     shopPhone: data.shop_phone || fallback.shopPhone,
@@ -127,6 +172,8 @@ export type PublicStoreSettings = Omit<
   StoreSettings,
   | "kitchenPasscode"
   | "staffPasscode"
+  | "partnerPasscode"
+  | "partnerRates"
   | "drivers"
   | "autoAssignDriver"
   | "slotPrintTimes"
@@ -140,6 +187,9 @@ export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSetti
     deliveryRadiusKm: settings.deliveryRadiusKm,
     activeOrderDays: settings.activeOrderDays,
     lastOrderTime: settings.lastOrderTime,
+    partnerShopName: settings.partnerShopName,
+    partnerShopAddress: settings.partnerShopAddress,
+    partnerShopPhone: settings.partnerShopPhone,
     shopName: settings.shopName,
     shopAddress: settings.shopAddress,
     shopPhone: settings.shopPhone,
@@ -200,6 +250,33 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       patch.staffPasscode !== undefined
         ? String(patch.staffPasscode).trim()
         : current.staffPasscode ?? "",
+    // An empty partner passcode turns partner access off.
+    partnerPasscode:
+      patch.partnerPasscode !== undefined
+        ? String(patch.partnerPasscode).trim()
+        : current.partnerPasscode ?? "",
+    partnerRates: patch.partnerRates
+      ? {
+          pudding: rateOr(patch.partnerRates.pudding, current.partnerRates.pudding),
+          cookie: rateOr(patch.partnerRates.cookie, current.partnerRates.cookie),
+          "cinnamon-roll": rateOr(
+            patch.partnerRates["cinnamon-roll"],
+            current.partnerRates["cinnamon-roll"]
+          ),
+        }
+      : { ...current.partnerRates },
+    partnerShopName:
+      patch.partnerShopName !== undefined
+        ? String(patch.partnerShopName).trim()
+        : current.partnerShopName,
+    partnerShopAddress:
+      patch.partnerShopAddress !== undefined
+        ? String(patch.partnerShopAddress).trim()
+        : current.partnerShopAddress,
+    partnerShopPhone:
+      patch.partnerShopPhone !== undefined
+        ? String(patch.partnerShopPhone).trim()
+        : current.partnerShopPhone,
     shopName:
       patch.shopName !== undefined
         ? String(patch.shopName).trim() || current.shopName
@@ -235,6 +312,13 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       kitchen_whatsapp: next.kitchenWhatsapp,
       kitchen_passcode: next.kitchenPasscode,
       staff_passcode: next.staffPasscode ?? "",
+      partner_passcode: next.partnerPasscode ?? "",
+      partner_rate_pudding_cents: next.partnerRates.pudding,
+      partner_rate_cookie_cents: next.partnerRates.cookie,
+      partner_rate_cinnamon_roll_cents: next.partnerRates["cinnamon-roll"],
+      partner_shop_name: next.partnerShopName,
+      partner_shop_address: next.partnerShopAddress,
+      partner_shop_phone: next.partnerShopPhone,
       shop_name: next.shopName,
       shop_address: next.shopAddress,
       shop_phone: next.shopPhone,
@@ -244,7 +328,30 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       updated_at: new Date().toISOString(),
     };
     const { error } = await supabase.from("store_settings").upsert(payload);
-    if (error && isMissingDeliveryRadiusColumn(error)) {
+    if (error && isMissingPartnerColumn(error)) {
+      const partnerChanged =
+        next.partnerPasscode !== current.partnerPasscode ||
+        next.partnerRates.pudding !== current.partnerRates.pudding ||
+        next.partnerRates.cookie !== current.partnerRates.cookie ||
+        next.partnerRates["cinnamon-roll"] !== current.partnerRates["cinnamon-roll"] ||
+        next.partnerShopName !== current.partnerShopName ||
+        next.partnerShopAddress !== current.partnerShopAddress ||
+        next.partnerShopPhone !== current.partnerShopPhone;
+      if (partnerChanged) {
+        throw new Error(
+          "Partner settings need the production partner columns in Supabase. Run supabase/migrations/20261231000001_add_partner_accounting.sql first."
+        );
+      }
+      // Save the other settings without the partner columns until the migration is run.
+      const noPartner = { ...payload } as Record<string, unknown>;
+      for (const key of Object.keys(noPartner)) {
+        if (key.startsWith("partner_")) delete noPartner[key];
+      }
+      const retry = await supabase
+        .from("store_settings")
+        .upsert(noPartner as unknown as typeof payload);
+      if (retry.error) throw new Error(retry.error.message);
+    } else if (error && isMissingDeliveryRadiusColumn(error)) {
       if (next.deliveryRadiusKm !== current.deliveryRadiusKm) {
         throw new Error(
           "Delivery distance needs the delivery_radius_km column in Supabase. Run supabase/migrations/20261227000000_add_delivery_radius_km.sql first."

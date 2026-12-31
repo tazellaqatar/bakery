@@ -61,6 +61,8 @@ import {
   writeOrderSound,
 } from "@/components/kitchen/order-sound";
 import { SettingsView } from "@/components/kitchen/settings-view";
+import { AvailabilityEditor } from "@/components/kitchen/availability-editor";
+import { PartnerAccountingView } from "@/components/kitchen/partner-accounting-view";
 import { VerificationView } from "@/components/kitchen/verification-view";
 import {
   KitchenSessionContext,
@@ -83,6 +85,7 @@ type View =
   | "menu"
   | "customers"
   | "accounting"
+  | "availability"
   | "verifications"
   | "notifications"
   | "settings";
@@ -1927,8 +1930,8 @@ function LoginScreen({
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           This keeps the kitchen board just for the Gotta Love Dough team. The owner passcode
-          opens every section; the staff passcode opens everything except Accounting and WhatsApp
-          codes.
+          opens every section, the staff passcode opens everything except Accounting and WhatsApp
+          codes, and the partner passcode opens the production partner board.
         </p>
 
         {notice ? (
@@ -2620,26 +2623,42 @@ export function KitchenBoard() {
     ? orders.find((order) => order.id === selectedId) ?? null
     : null;
 
-  // Staff get every section except Accounting and WhatsApp codes. A staff
-  // session can never land on those views (or an unknown role on any view).
+  // Staff get every section except Accounting and WhatsApp codes. The
+  // production partner gets Orders, Bake list, Production accounting,
+  // Availability and Customers. No session can land on a view its role lacks.
   const isOwner = role === "owner";
-  const activeView: View =
-    isOwner || (view !== "accounting" && view !== "verifications") ? view : "orders";
+  const isPartner = role === "partner";
+  const partnerViews: View[] = ["orders", "bake", "accounting", "availability", "customers"];
+  const activeView: View = isPartner
+    ? partnerViews.includes(view)
+      ? view
+      : "orders"
+    : isOwner || (view !== "accounting" && view !== "verifications")
+      ? view
+      : "orders";
 
-  const navItems: Array<{ id: View; label: string; badge?: number }> = [
-    { id: "orders", label: "Orders", badge: openCount },
-    { id: "bake", label: "Bake list", badge: bakeTotal },
-    { id: "menu", label: "Menu & prices" },
-    { id: "customers", label: "Customers" },
-    ...(isOwner
-      ? ([
-          { id: "accounting", label: "Accounting" },
-          { id: "verifications", label: "WhatsApp codes" },
-        ] as Array<{ id: View; label: string; badge?: number }>)
-      : []),
-    { id: "notifications", label: "Notifications" },
-    { id: "settings", label: "Settings" },
-  ];
+  const navItems: Array<{ id: View; label: string; badge?: number }> = isPartner
+    ? [
+        { id: "orders", label: "Orders", badge: openCount },
+        { id: "bake", label: "Bake list", badge: bakeTotal },
+        { id: "accounting", label: "Accounting" },
+        { id: "availability", label: "Availability" },
+        { id: "customers", label: "Customers" },
+      ]
+    : [
+        { id: "orders", label: "Orders", badge: openCount },
+        { id: "bake", label: "Bake list", badge: bakeTotal },
+        { id: "menu", label: "Menu & prices" },
+        { id: "customers", label: "Customers" },
+        ...(isOwner
+          ? ([
+              { id: "accounting", label: "Accounting" },
+              { id: "verifications", label: "WhatsApp codes" },
+            ] as Array<{ id: View; label: string; badge?: number }>)
+          : []),
+        { id: "notifications", label: "Notifications" },
+        { id: "settings", label: "Settings" },
+      ];
 
   return (
     <KitchenSessionContext.Provider value={sessionValue}>
@@ -2677,7 +2696,7 @@ export function KitchenBoard() {
           </div>
 
           <p className="hidden text-[11px] font-bold uppercase tracking-[0.22em] text-cream/35 lg:block">
-            {isOwner ? "Kitchen" : "Kitchen · Staff"}
+            {isOwner ? "Kitchen" : isPartner ? "Kitchen · Partner" : "Kitchen · Staff"}
           </p>
 
           <nav
@@ -2716,6 +2735,8 @@ export function KitchenBoard() {
           </nav>
 
           <div className="flex flex-col gap-2.5 lg:mt-auto lg:gap-3.5">
+            {!isPartner ? (
+              <>
             <button
               type="button"
               role="switch"
@@ -2757,6 +2778,8 @@ export function KitchenBoard() {
             >
               + Simulate an order
             </button>
+              </>
+            ) : null}
 
             <div className="flex items-center justify-between gap-2 px-1">
               <Link
@@ -2807,17 +2830,32 @@ export function KitchenBoard() {
 
           {activeView === "bake" ? <BakeListView orders={orders} menu={menu} /> : null}
 
-          {activeView === "menu" ? <MenuEditor menu={menu} onMenuUpdated={setMenu} /> : null}
+          {activeView === "menu" && !isPartner ? (
+            <MenuEditor menu={menu} onMenuUpdated={setMenu} />
+          ) : null}
+
+          {activeView === "availability" ? (
+            <AvailabilityEditor menu={menu} onMenuUpdated={setMenu} />
+          ) : null}
 
           {activeView === "customers" ? <CustomersView /> : null}
 
-          {isOwner && activeView === "accounting" ? (
-            <AccountingView
-              orders={orders}
-              drivers={settings.drivers.map((driver) => driver.name)}
-              clock={clock}
-              onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
-            />
+          {activeView === "accounting" && isOwner ? (
+            <>
+              <AccountingView
+                orders={orders}
+                drivers={settings.drivers.map((driver) => driver.name)}
+                clock={clock}
+                onSetDriver={(orderId, driver) => setDriver(orderId, driver)}
+              />
+              <div className="mt-12 border-t border-ink/10 pt-8">
+                <PartnerAccountingView role="owner" clock={clock} />
+              </div>
+            </>
+          ) : null}
+
+          {activeView === "accounting" && isPartner ? (
+            <PartnerAccountingView role="partner" clock={clock} />
           ) : null}
 
           {isOwner && activeView === "verifications" ? <VerificationView clock={clock} /> : null}

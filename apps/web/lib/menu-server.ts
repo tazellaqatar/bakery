@@ -156,6 +156,20 @@ async function loadMenuData(): Promise<MenuData> {
     deliveryRadiusKm: store ? store.deliveryRadiusKm : 0,
     shopLat: store ? store.shopLat : undefined,
     shopLng: store ? store.shopLng : undefined,
+    // Pickup happens at the partner shop once its address is set.
+    pickupName: store
+      ? store.partnerShopAddress.trim()
+        ? store.partnerShopName || store.shopName
+        : store.shopName
+      : undefined,
+    pickupAddress: store
+      ? store.partnerShopAddress.trim() || store.shopAddress
+      : undefined,
+    pickupPhone: store
+      ? store.partnerShopAddress.trim()
+        ? store.partnerShopPhone || store.shopPhone
+        : store.shopPhone
+      : undefined,
     activeOrderDays: store ? store.activeOrderDays : undefined,
     lastOrderTime: store ? store.lastOrderTime : undefined,
   });

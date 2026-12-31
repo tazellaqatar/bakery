@@ -108,8 +108,55 @@ export interface StaffMember {
   role: "owner" | "staff";
 }
 
-/** Kitchen board access: the owner sees everything; staff see everything except Accounting and WhatsApp codes. */
-export type AdminRole = "owner" | "staff";
+/**
+ * Kitchen board access: the owner sees everything; staff see everything except
+ * Accounting and WhatsApp codes; the production partner sees Orders, Bake list,
+ * Availability, Customers and their own Production accounting.
+ */
+export type AdminRole = "owner" | "staff" | "partner";
+
+/** Pay per baked piece, in cents, for each product category. */
+export type PartnerRates = Record<ProductFormat, number>;
+
+export interface PartnerPayout {
+  id: string;
+  amountCents: number;
+  /** Day the money was paid, YYYY-MM-DD. */
+  paidAt: string;
+  note?: string;
+  createdAt: string;
+}
+
+/** One handed-over order that counts toward what we pay the partner. */
+export interface PartnerProductionLine {
+  id: string;
+  code: string;
+  name: string;
+  countedAt: string;
+  status: BoardStatus;
+  pieces: number;
+  earningsCents: number;
+  cashCents: number;
+  formats: Record<ProductFormat, number>;
+}
+
+/** What we owe the production partner: pieces baked, minus cash they kept, minus payouts. */
+export interface PartnerStatement {
+  rates: PartnerRates;
+  partnerShop: { name: string; address: string; phone: string };
+  totals: {
+    pieces: number;
+    earningsCents: number;
+    cashCents: number;
+    payoutsCents: number;
+    balanceCents: number;
+  };
+  piecesByFormat: Record<ProductFormat, number>;
+  lines: PartnerProductionLine[];
+  payouts: PartnerPayout[];
+  /** Only sent to the owner. */
+  partnerPasscodeSet?: boolean;
+}
 
 export interface FulfillmentSlot {
   /** ISO timestamp, also used as the slot id. */
@@ -258,6 +305,14 @@ export interface BoxOrder {
   driver?: string;
   /** Local day the order is for, YYYY-MM-DD in Asia/Qatar. */
   fulfillmentDate?: string;
+  /** When the order was handed over and counted for partner pay (null = not counted). */
+  productionCountedAt?: string;
+  /** Pieces baked (all treats in the box) counted for partner pay. */
+  productionPieces?: number;
+  /** Partner earnings in cents, frozen at the rates active at handover. */
+  productionEarningsCents?: number;
+  /** Cash the partner collected at pickup on this order, in cents. */
+  productionCashCents?: number;
   /** Shipday delivery id once pushed to Shipday. */
   shipdayOrderId?: string;
   shipdayStatus?: string;
@@ -298,6 +353,14 @@ export interface StoreSettings {
   kitchenPasscode?: string;
   /** Staff passcode: opens everything except Accounting and WhatsApp codes. Owner-only; empty = staff access off. */
   staffPasscode?: string;
+  /** Production partner passcode. Owner-only; empty = partner access off. */
+  partnerPasscode?: string;
+  /** Pay per baked piece for the production partner, in cents, per category. */
+  partnerRates: PartnerRates;
+  /** Partner shop where customers pick up orders (separate from the brand shop). */
+  partnerShopName: string;
+  partnerShopAddress: string;
+  partnerShopPhone: string;
   shopName: string;
   shopAddress: string;
   shopPhone: string;

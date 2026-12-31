@@ -21,6 +21,7 @@ function forRole(settings: StoreSettings, role: AdminRole): StoreSettings {
   const redacted = { ...settings };
   delete redacted.kitchenPasscode;
   delete redacted.staffPasscode;
+  delete redacted.partnerPasscode;
   return redacted;
 }
 
@@ -51,9 +52,14 @@ export async function PUT(request: Request) {
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, error: "Invalid settings payload." }, { status: 400 });
   }
+  if (role === "partner") {
+    return adminForbidden("The production partner cannot change settings.");
+  }
   if (
     role !== "owner" &&
-    (body.kitchenPasscode !== undefined || body.staffPasscode !== undefined)
+    (body.kitchenPasscode !== undefined ||
+      body.staffPasscode !== undefined ||
+      body.partnerPasscode !== undefined)
   ) {
     return adminForbidden("Only the owner can change passcodes or staff access.");
   }
@@ -72,6 +78,15 @@ export async function PUT(request: Request) {
     if (staffPasscode && (staffPasscode.length < 4 || staffPasscode.length > 32)) {
       return NextResponse.json(
         { ok: false, error: "Staff passcode must be 4 to 32 characters." },
+        { status: 400 }
+      );
+    }
+  }
+  if (body.partnerPasscode !== undefined) {
+    const partnerPasscode = String(body.partnerPasscode).trim();
+    if (partnerPasscode && (partnerPasscode.length < 4 || partnerPasscode.length > 32)) {
+      return NextResponse.json(
+        { ok: false, error: "Partner passcode must be 4 to 32 characters." },
         { status: 400 }
       );
     }
@@ -193,6 +208,22 @@ export async function PUT(request: Request) {
         { status: 400 }
       );
     }
+    const nextPartnerPasscode =
+      body.partnerPasscode !== undefined
+        ? String(body.partnerPasscode).trim()
+        : (current.partnerPasscode ?? "").trim();
+    if (
+      nextPartnerPasscode &&
+      (nextPartnerPasscode === nextOwnerPasscode || nextPartnerPasscode === nextStaffPasscode)
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Choose a partner passcode that is different from the other passcodes.",
+        },
+        { status: 400 }
+      );
+    }
     const next = await writeStoreSettings({
       takingOrders: body.takingOrders,
       deliveryFeeCents: body.deliveryFeeCents,
@@ -205,6 +236,7 @@ export async function PUT(request: Request) {
       kitchenWhatsapp: body.kitchenWhatsapp,
       kitchenPasscode: body.kitchenPasscode,
       staffPasscode: body.staffPasscode,
+      partnerPasscode: body.partnerPasscode,
       shopName: body.shopName,
       shopAddress: body.shopAddress,
       shopPhone: body.shopPhone,
