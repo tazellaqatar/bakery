@@ -53,9 +53,14 @@ import { AccountingView } from "@/components/kitchen/accounting-view";
 import { CustomersView } from "@/components/kitchen/customers-view";
 import { MenuEditor } from "@/components/kitchen/menu-editor";
 import { NotificationsView } from "@/components/kitchen/notifications-view";
+import { showOrderNotification } from "@/components/kitchen/order-notify";
 import {
+  isOrderAlarmPlaying,
   playOrderChime,
   readOrderSound,
+  startOrderAlarm,
+  stopOrderAlarm,
+  subscribeOrderAlarm,
   subscribeOrderSound,
   unlockOrderAudio,
   writeOrderSound,
@@ -172,7 +177,7 @@ const STATUS_TILES: Array<{ id: BoardStatus; label: string; dot: string }> = [
   { id: "cancelled", label: "Cancelled", dot: "bg-ink/20" },
 ];
 
-/** Poll interval while the kitchen tab is visible. */
+/** How often the kitchen board checks for new orders, even in the background. */
 const ORDERS_POLL_MS = 60_000;
 
 const DAY_CHIPS: Array<{ id: DayFilter; label: string }> = [
@@ -1432,7 +1437,7 @@ function OrdersView({
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold",
               pollError ? "bg-butter text-ink" : "bg-leaf-soft text-leaf"
             )}
-            title="The board refreshes by itself every minute while this tab is open."
+            title="The board checks for new orders every minute. Phone browsers may pause a background tab."
           >
             <span
               className={cx(
@@ -1466,7 +1471,7 @@ function OrdersView({
             type="button"
             aria-pressed={orderSound}
             onClick={onToggleOrderSound}
-            title="Plays a chime when a new order comes in while this tab is open. Keep the tab open and the volume on."
+            title="Rings when a new order comes in and keeps ringing until you press Stop alarm. Keep the volume on. Turn on notifications in Settings to get alerts in the background."
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors",
               orderSound
@@ -2046,12 +2051,32 @@ export function KitchenBoard() {
   const toggleAutoPrint = useCallback(() => writeAutoPrint(!autoPrint), [autoPrint]);
   /** Opt-in new-order chime, remembered in this browser. */
   const orderSound = useSyncExternalStore(subscribeOrderSound, readOrderSound, () => false);
+  /** New order codes the alarm is ringing for, until staff press Stop alarm. */
+  const [alarmCodes, setAlarmCodes] = useState<string[]>([]);
+  const alarmRinging = useSyncExternalStore(
+    subscribeOrderAlarm,
+    isOrderAlarmPlaying,
+    () => false
+  );
+  const stopAlarm = useCallback(() => {
+    stopOrderAlarm();
+    setAlarmCodes([]);
+  }, []);
+  // Hide the banner when the alarm stops on its own (timed mode) or is
+  // replaced by a test chime from Settings.
+  useEffect(() => {
+    if (!alarmRinging) setAlarmCodes([]);
+  }, [alarmRinging]);
   const toggleOrderSound = useCallback(() => {
     const next = !orderSound;
     // Turning it on is a click, which lets the browser play sound later.
     if (next) playOrderChime();
+    else stopAlarm();
     writeOrderSound(next);
-  }, [orderSound]);
+  }, [orderSound, stopAlarm]);
+
+  // Never leave the alarm ringing after the board closes.
+  useEffect(() => () => stopOrderAlarm(), []);
 
   /* ------------------------------ Callbacks ------------------------------ */
 
@@ -2068,6 +2093,8 @@ export function KitchenBoard() {
     setAuth("signed-out");
     setRole(null);
     setOrders([]);
+    stopOrderAlarm();
+    setAlarmCodes([]);
     knownOrderIds.current = new Set();
     setMenu(null);
     setSettings(null);
@@ -2209,10 +2236,10 @@ export function KitchenBoard() {
       }
     };
 
-    // Ask only for orders changed since the last sync, and only while visible.
+    // Ask only for orders changed since the last sync. Keep checking while
+    // hidden so a new order can still raise an alarm or a phone notification.
     const poll = () => {
       if (cancelled || inFlight) return;
-      if (document.visibilityState === "hidden") return;
       inFlight = true;
       const cursor = ordersCursor.current;
       const url = cursor
@@ -2222,12 +2249,23 @@ export function KitchenBoard() {
         .then((response) => {
           if (cancelled) return;
           if (cursor) {
-            const hasNewOrder = response.orders.some(
+            const newOrders = response.orders.filter(
               (order) => order.status === "new" && !knownOrderIds.current.has(order.id)
             );
             for (const order of response.orders) knownOrderIds.current.add(order.id);
             mergeOrders(response.orders);
-            if (hasNewOrder && readOrderSound()) playOrderChime();
+            if (newOrders.length) {
+              if (readOrderSound()) {
+                startOrderAlarm();
+                setAlarmCodes((prev) => [
+                  ...prev,
+                  ...newOrders.map((order) => order.code).filter((code) => !prev.includes(code)),
+                ]);
+              }
+              if (document.visibilityState === "hidden") {
+                for (const order of newOrders) showOrderNotification(order);
+              }
+            }
           } else {
             setOrders(response.orders);
             knownOrderIds.current = new Set(response.orders.map((order) => order.id));
@@ -2247,7 +2285,7 @@ export function KitchenBoard() {
 
     const schedule = () => {
       stopTimer();
-      if (cancelled || document.visibilityState === "hidden") return;
+      if (cancelled) return;
       timer = window.setTimeout(() => {
         poll();
         schedule();
@@ -2255,12 +2293,8 @@ export function KitchenBoard() {
     };
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        stopTimer();
-        return;
-      }
-      poll();
-      schedule();
+      // Catch up right away when the board comes back into view.
+      if (document.visibilityState === "visible") poll();
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -2803,6 +2837,22 @@ export function KitchenBoard() {
 
         {/* Main */}
         <section className="min-w-0 flex-1 px-4 py-5 sm:px-7 sm:py-7 xl:px-10 xl:py-8">
+          {alarmRinging && alarmCodes.length ? (
+            <div
+              role="alert"
+              className="sticky top-2 z-40 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-ink px-4 py-3 text-cream shadow-[0_12px_30px_rgba(61,35,29,0.25)]"
+            >
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-pink">
+                  New order{alarmCodes.length > 1 ? "s" : ""} ringing
+                </p>
+                <p className="display text-2xl">{alarmCodes.join(", ")}</p>
+              </div>
+              <button type="button" onClick={stopAlarm} className="btn btn-sm bg-cream text-ink hover:bg-pink">
+                Stop alarm
+              </button>
+            </div>
+          ) : null}
           {activeView === "orders" ? (
             <OrdersView
               orders={orders}

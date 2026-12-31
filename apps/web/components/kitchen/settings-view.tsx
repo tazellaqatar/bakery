@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   MAX_ACTIVE_ORDER_DAY_OFFSET,
   MAX_DELIVERY_RADIUS_KM,
@@ -12,13 +12,25 @@ import {
 } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
 import {
+  readOrderNotify,
+  readOrderNotifyPermission,
+  requestOrderNotifyPermission,
+  subscribeOrderNotify,
+  writeOrderNotify,
+  type OrderNotifyPermission,
+} from "@/components/kitchen/order-notify";
+import {
   playOrderChime,
+  readOrderAlarmMode,
   readOrderSound,
   readOrderSoundVolume,
+  subscribeOrderAlarmMode,
   subscribeOrderSound,
   subscribeOrderSoundVolume,
+  writeOrderAlarmMode,
   writeOrderSound,
   writeOrderSoundVolume,
+  type OrderAlarmMode,
   type OrderSoundVolume,
 } from "@/components/kitchen/order-sound";
 import { useKitchenSession } from "@/components/kitchen/session";
@@ -165,11 +177,56 @@ export function SettingsView({
     readOrderSoundVolume,
     () => "high" as OrderSoundVolume
   );
+  const orderAlarmMode = useSyncExternalStore(
+    subscribeOrderAlarmMode,
+    readOrderAlarmMode,
+    () => "loop" as OrderAlarmMode
+  );
+  const orderAlarmModes: Array<{ id: OrderAlarmMode; label: string; hint: string }> = [
+    { id: "loop", label: "Keep ringing", hint: "Stops only when someone presses Stop alarm." },
+    { id: "timed", label: "30 seconds", hint: "Stops by itself after 30 seconds." },
+  ];
   const orderSoundLevels: Array<{ id: OrderSoundVolume; label: string }> = [
     { id: "low", label: "Low" },
     { id: "medium", label: "Medium" },
     { id: "high", label: "High" },
   ];
+  const orderNotify = useSyncExternalStore(subscribeOrderNotify, readOrderNotify, () => false);
+  const [notifyPermission, setNotifyPermission] = useState<OrderNotifyPermission | null>(null);
+  const [savingNotify, setSavingNotify] = useState(false);
+
+  useEffect(() => {
+    setNotifyPermission(readOrderNotifyPermission());
+  }, []);
+
+  const toggleOrderNotify = async () => {
+    if (orderNotify) {
+      writeOrderNotify(false);
+      return;
+    }
+    setSavingNotify(true);
+    try {
+      let permission = readOrderNotifyPermission();
+      // The permission prompt needs this click, so ask now.
+      if (permission === "default") permission = await requestOrderNotifyPermission();
+      setNotifyPermission(permission);
+      if (permission === "granted") {
+        writeOrderNotify(true);
+        notify("Phone notifications are on.");
+      } else if (permission === "unsupported") {
+        notify(
+          "This browser cannot show notifications. On iPhone, add the board to your Home Screen and try again.",
+          "error"
+        );
+      } else if (permission === "denied") {
+        notify("Notifications are blocked. Allow them for this site in your browser settings.", "error");
+      } else {
+        notify("Notifications were not allowed. Try again and choose Allow.", "error");
+      }
+    } finally {
+      setSavingNotify(false);
+    }
+  };
 
   /* ------------------------------ MyFatoorah ----------------------------- */
   const [mfKey, setMfKey] = useState("");
@@ -1316,9 +1373,12 @@ export function SettingsView({
           <p className="micro text-raspberry-ink">Orders</p>
           <h2 className="display mt-1.5 text-2xl text-ink">New-order sound alert</h2>
           <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">
-            The kitchen board plays a loud chime for about three seconds when a new order comes
-            in. This setting is saved in this browser only. Keep the board tab open and the volume
-            on.
+            When a new order comes in, the kitchen board plays a loud alarm. You can choose if it
+            keeps ringing until a staff member presses Stop alarm, or stops by itself after 30
+            seconds. On a phone, turn off silent mode and keep the
+            volume up. You can also turn on phone
+            notifications to get an alert while the board tab is in the background. These settings
+            are saved in this browser only.
           </p>
 
           <div className="mt-5">
@@ -1326,7 +1386,7 @@ export function SettingsView({
               title="Play a sound for new orders"
               description={
                 orderSound
-                  ? "The board chimes when a new order arrives."
+                  ? "The board rings when a new order arrives."
                   : "The board stays silent when a new order arrives."
               }
               checked={orderSound}
@@ -1337,6 +1397,30 @@ export function SettingsView({
                 writeOrderSound(next);
               }}
             />
+          </div>
+
+          <div className="mt-3">
+            <SwitchRow
+              title="Show phone notifications"
+              description={
+                orderNotify
+                  ? "A new order shows a phone notification while the board tab is in the background."
+                  : "Get a phone notification when a new order arrives while the board tab is in the background."
+              }
+              checked={orderNotify}
+              disabled={savingNotify}
+              onToggle={() => void toggleOrderNotify()}
+            />
+            {notifyPermission === "denied" ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-raspberry-ink">
+                Notifications are blocked in your browser. Allow them for this site to turn them on.
+              </p>
+            ) : notifyPermission === "unsupported" ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+                This browser cannot show notifications. On iPhone, add the board to your Home Screen
+                first, then turn this on inside the Home Screen app.
+              </p>
+            ) : null}
           </div>
 
           <div className="mt-4">
@@ -1371,6 +1455,35 @@ export function SettingsView({
           </div>
 
           <div className="mt-4">
+            <span className="micro text-ink/45">Alarm length</span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {orderAlarmModes.map((mode) => {
+                const active = orderAlarmMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={active}
+                    title={mode.hint}
+                    onClick={() => writeOrderAlarmMode(mode.id)}
+                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                      active
+                        ? "bg-ink text-cream"
+                        : "border border-ink/12 bg-cream text-ink/70 hover:border-ink/30"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="mt-1.5 block text-[11px] leading-relaxed text-ink-soft">
+              {orderAlarmModes.find((mode) => mode.id === orderAlarmMode)?.hint} The chosen length
+              applies to the next new-order alarm.
+            </span>
+          </div>
+
+          <div className="mt-4">
             <button
               type="button"
               onClick={() => playOrderChime(orderSoundVolume)}
@@ -1378,6 +1491,11 @@ export function SettingsView({
             >
               Test sound
             </button>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+              On a phone: turn off silent mode and raise the volume. For alerts while the tab is in
+              the background, turn on phone notifications above. Phone browsers can slow down
+              background tabs, so keep the board open for the fastest alert.
+            </p>
           </div>
         </section>
 
