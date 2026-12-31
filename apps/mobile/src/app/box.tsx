@@ -56,6 +56,7 @@ import { BackIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { Screen } from "@/components/screen";
 import { MapPicker } from "@/components/map-picker";
+import { PickupLocationCard } from "@/components/pickup-location";
 import { productImage } from "@/lib/product-images";
 import { WEB_API_BASE } from "@/lib/config";
 import { createOrder } from "@/lib/sync";
@@ -283,6 +284,16 @@ export default function BoxCheckoutScreen() {
               </Text>
             ) : null}
           </View>
+
+          {sent.fulfillment === "pickup" ? (
+            <PickupLocationCard
+              name={menu.pickupName}
+              address={menu.pickupAddress}
+              phone={menu.pickupPhone}
+              lat={menu.pickupLat}
+              lng={menu.pickupLng}
+            />
+          ) : null}
 
           <View style={{ gap: 10, marginTop: 16 }}>
             <PillButton label="See my boxes" onPress={() => router.replace("/orders")} />
@@ -883,6 +894,16 @@ export default function BoxCheckoutScreen() {
               </Text>
             ) : null}
           </View>
+
+          {fulfillment === "pickup" ? (
+            <PickupLocationCard
+              name={menu.pickupName}
+              address={menu.pickupAddress}
+              phone={menu.pickupPhone}
+              lat={menu.pickupLat}
+              lng={menu.pickupLng}
+            />
+          ) : null}
 
           {!menu.takingOrders ? (
             <View style={styles.pausedNote}>
