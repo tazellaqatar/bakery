@@ -185,6 +185,7 @@ export type Database = {
       }
       formats: {
         Row: {
+          available: boolean
           id: string
           label: string
           plural: string
@@ -193,6 +194,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          available?: boolean
           id: string
           label: string
           plural: string
@@ -200,6 +202,7 @@ export type Database = {
           sort_order?: number
         }
         Update: {
+          available?: boolean
           id?: string
           label?: string
           plural?: string

@@ -7,6 +7,7 @@ import {
   REWARD_THRESHOLD,
   ORDER_TIME_SLOTS,
   availableFlavors,
+  availableFormats,
   availableTimeSlots,
   boxPriceFrom,
   daysBetweenKeys,
@@ -70,7 +71,8 @@ export function CheckoutModal({ open, onClose }: CheckoutModalProps) {
 
 function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const menu = useMenu();
-  const { flavors, formats, boxes, takingOrders } = menu;
+  const { flavors, boxes, takingOrders } = menu;
+  const formats = availableFormats(menu.formats);
   const size = useBoxStore((state) => state.size);
   const slots = useBoxStore((state) => state.slots);
   const clearBox = useBoxStore((state) => state.clear);
@@ -116,7 +118,9 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const [paying, setPaying] = useState(false);
   const [useReward, setUseReward] = useState(false);
   const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
-  const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
+  const [rewardFormat, setRewardFormat] = useState<ProductFormat>(
+    () => formats[0]?.id ?? "pudding"
+  );
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
 
@@ -189,10 +193,12 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
   const total = orderTotalCents(price, deliveryFee);
   const day = qatarDayLabel(fulfillmentDate, dayReference);
   const points = customer?.points ?? 0;
-  const canRedeem = points >= REWARD_THRESHOLD;
+  const canRedeem = points >= REWARD_THRESHOLD && formats.length > 0;
   const rewardFlavors = availableFlavors(flavors);
   const rewardItem: BoxItem | null =
-    useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
+    useReward && rewardFlavor && formats.some((entry) => entry.id === rewardFormat)
+      ? { flavor: rewardFlavor, format: rewardFormat }
+      : null;
   const deliveryRadiusMessage =
     fulfillment === "delivery" && pin
       ? deliveryRadiusError(pin.lat, pin.lng, menu.shopLat, menu.shopLng, menu.deliveryRadiusKm)

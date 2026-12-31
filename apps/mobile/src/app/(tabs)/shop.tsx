@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { Image } from "expo-image";
 import {
   availableFlavors,
+  availableFormats,
   formatBoxPrice,
   formatLabelFrom,
   puddingByIdFrom,
@@ -21,6 +22,12 @@ import { PlusIcon } from "@/components/icons";
 import { Reveal } from "@/components/reveal";
 import { Screen } from "@/components/screen";
 import { productImage } from "@/lib/product-images";
+
+const FORMAT_TINTS: Record<ProductFormat, string> = {
+  pudding: Colors.pink,
+  cookie: Colors.butter,
+  "cinnamon-roll": Colors.pinkSoft,
+};
 
 function TreatColumn({
   format,
@@ -97,6 +104,7 @@ export default function ShopScreen() {
   const router = useRouter();
   const { size: sizeParam, q: qParam } = useLocalSearchParams<{ size?: string; q?: string }>();
   const { menu } = useMenu();
+  const formats = availableFormats(menu.formats);
   const { ready, size, slots, count, price, full, setSize, removeAt, clear, showToast } = useBox();
   const query = (qParam || "").trim();
   const needle = query.toLowerCase();
@@ -133,8 +141,8 @@ export default function ShopScreen() {
           <Eyebrow>Build your box</Eyebrow>
           <Text style={styles.title}>Build your box.</Text>
           <Text style={styles.sub}>
-            {availableCount} flavour{availableCount === 1 ? "" : "s"} right now. Three treats -
-            puddings, cookies and cinnamon rolls. Pick a size, then tap them in.
+            {availableCount} flavour{availableCount === 1 ? "" : "s"} right now. Pick a size, then
+            tap your treats in.
           </Text>
         </Reveal>
 
@@ -240,7 +248,7 @@ export default function ShopScreen() {
             <Text style={styles.sectionNote}>
               {query
                 ? `${matchingFlavors.length} match${matchingFlavors.length === 1 ? "" : "es"} for “${query}”`
-                : "Every flavour, 3 formats"}
+                : `Every flavour, ${formats.length} format${formats.length === 1 ? "" : "s"}`}
             </Text>
           </View>
           {query ? (
@@ -260,7 +268,14 @@ export default function ShopScreen() {
           ) : null}
         </Reveal>
 
-        {query && matchingFlavors.length === 0 ? (
+        {formats.length === 0 ? (
+          <Reveal delay={120}>
+            <View style={styles.noMatches}>
+              <Text style={styles.noMatchesTitle}>No treats are up right now.</Text>
+              <Text style={styles.noMatchesBody}>Check back soon.</Text>
+            </View>
+          </Reveal>
+        ) : query && matchingFlavors.length === 0 ? (
           <Reveal delay={120}>
             <View style={styles.noMatches}>
               <Text style={styles.noMatchesTitle}>No flavours match “{query}”.</Text>
@@ -288,13 +303,19 @@ export default function ShopScreen() {
                 setActiveTreat(Math.round(event.nativeEvent.contentOffset.x / (columnWidth + 10)))
               }
             >
-              <TreatColumn format="pudding" tint={Colors.pink} width={columnWidth} flavors={matchingFlavors} />
-              <TreatColumn format="cookie" tint={Colors.butter} width={columnWidth} flavors={matchingFlavors} />
-              <TreatColumn format="cinnamon-roll" tint={Colors.pinkSoft} width={columnWidth} flavors={matchingFlavors} />
+              {formats.map((format) => (
+                <TreatColumn
+                  key={format.id}
+                  format={format.id}
+                  tint={FORMAT_TINTS[format.id]}
+                  width={columnWidth}
+                  flavors={matchingFlavors}
+                />
+              ))}
             </ScrollView>
             <View style={styles.dots}>
-              {[0, 1, 2].map((index) => (
-                <View key={index} style={[styles.dot, index === activeTreat && styles.dotActive]} />
+              {formats.map((format, index) => (
+                <View key={format.id} style={[styles.dot, index === activeTreat && styles.dotActive]} />
               ))}
             </View>
           </Reveal>

@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { FORMATS, type Flavor, type ProductFormat } from "@bakery/shared";
+import { availableFormats, formatLabelFrom, type Flavor, type ProductFormat } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow, ShadowStrong } from "@/constants/theme";
 import { useBox } from "@/context/box";
+import { useMenu } from "@/context/menu";
 import { PlusIcon } from "@/components/icons";
 import { productImage } from "@/lib/product-images";
 
@@ -14,8 +15,10 @@ import { productImage } from "@/lib/product-images";
  */
 export function ProductCard({ product }: { product: Flavor }) {
   const router = useRouter();
+  const { menu } = useMenu();
+  const formats = availableFormats(menu.formats);
   const { addItem, countOf, showToast } = useBox();
-  const [format, setFormat] = useState<ProductFormat>("pudding");
+  const [format, setFormat] = useState<ProductFormat>(formats[0]?.id ?? "pudding");
   const count = countOf(product.id);
   const image = productImage(
     product.id,
@@ -27,10 +30,12 @@ export function ProductCard({ product }: { product: Flavor }) {
     router.push({ pathname: "/product/[id]", params: { id: product.id } });
 
   const add = () => {
+    if (!formats.some((entry) => entry.id === format)) return;
     const slot = addItem(product.id, format);
     if (slot > 0) {
-      const fmt = FORMATS.find((f) => f.id === format)?.label.toLowerCase() ?? "treat";
-      showToast(`${product.name} ${fmt} flew into slot ${slot}.`);
+      showToast(
+        `${product.name} ${formatLabelFrom(formats, format).toLowerCase()} flew into slot ${slot}.`
+      );
     }
   };
 
@@ -68,28 +73,30 @@ export function ProductCard({ product }: { product: Flavor }) {
           </Text>
         </Pressable>
 
-        <View style={styles.formats}>
-          {FORMATS.map((entry) => {
-            const active = format === entry.id;
-            return (
-              <Pressable
-                key={entry.id}
-                onPress={() => setFormat(entry.id)}
-                style={[styles.formatChip, active && styles.formatChipActive]}
-                accessibilityRole="button"
-                accessibilityLabel={`Choose ${entry.label}`}
-                accessibilityState={{ selected: active }}
-              >
-                <Text
-                  style={[styles.formatText, active && styles.formatTextActive]}
-                  numberOfLines={1}
+        {formats.length > 0 ? (
+          <View style={styles.formats}>
+            {formats.map((entry) => {
+              const active = format === entry.id;
+              return (
+                <Pressable
+                  key={entry.id}
+                  onPress={() => setFormat(entry.id)}
+                  style={[styles.formatChip, active && styles.formatChipActive]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Choose ${entry.label}`}
+                  accessibilityState={{ selected: active }}
                 >
-                  {entry.short}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Text
+                    style={[styles.formatText, active && styles.formatTextActive]}
+                    numberOfLines={1}
+                  >
+                    {entry.short}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
     </View>
   );

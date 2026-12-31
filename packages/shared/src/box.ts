@@ -19,6 +19,8 @@ export interface FormatInfo {
   label: string;
   short: string;
   plural: string;
+  /** False when the kitchen hid this category from the shop. Missing means shown. */
+  available?: boolean;
 }
 
 export const FORMATS: FormatInfo[] = [

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { formatLabelFrom, type FlavorId, type ProductFormat } from "@bakery/shared";
+import { availableFormats, formatLabelFrom, type FlavorId, type ProductFormat } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { useBoxStore } from "@/lib/store";
@@ -17,7 +17,7 @@ const TINTS: Record<ProductFormat, string> = {
 /** Expo-style treats carousel: one full-width column per format. */
 export function TreatCarousel({ query = "" }: { query?: string }) {
   const menu = useMenu();
-  const formats = menu.formats;
+  const formats = availableFormats(menu.formats);
   const inStock = menu.flavors.filter((flavour) => flavour.available !== false);
   const slots = useBoxStore((state) => state.slots);
   const fillNext = useBoxStore((state) => state.fillNext);
@@ -45,6 +45,14 @@ export function TreatCarousel({ query = "" }: { query?: string }) {
     );
     window.setTimeout(() => setToast(null), 2200);
   };
+
+  if (!formats.length) {
+    return (
+      <p className="rounded-[22px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
+        No treats are up right now - check back soon.
+      </p>
+    );
+  }
 
   return (
     <div>

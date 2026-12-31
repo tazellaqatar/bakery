@@ -2654,7 +2654,7 @@ export function KitchenBoard() {
                 alt=""
                 width={40}
                 height={40}
-                className="h-10 w-10 rounded-full"
+                className="h-10 w-10 shrink-0 rounded-full bg-cream object-contain p-0.5"
               />
               <span className="wordmark text-lg lowercase text-pink">gotta love dough</span>
             </Link>

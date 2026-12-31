@@ -39,7 +39,36 @@ order is sent.
   SELECT delivery_radius_km FROM public.store_settings WHERE id = 1;
   ```
 
-## 2. New-order sound alert
+## 2. `available` column on `formats`
+
+**File:** [`supabase/migrations/20261231000000_add_format_available.sql`](../supabase/migrations/20261231000000_add_format_available.sql)
+
+```sql
+ALTER TABLE public.formats
+  ADD COLUMN IF NOT EXISTS available boolean NOT NULL DEFAULT true;
+```
+
+**Why:** this column stores whether each product category is shown.
+`false` hides that category (puddings, cookies or cinnamon rolls) from the
+website and app, and checkout rejects it. The kitchen controls it in
+**Menu & prices -> Product categories**.
+
+**Before you run it:**
+
+- The shop treats every category as shown.
+- Hiding a category from the admin fails with an error that names this
+  migration file.
+
+**After you run it:**
+
+- Flip a category switch in the admin and save.
+- Check the values with:
+
+  ```sql
+  SELECT id, available FROM public.formats ORDER BY sort_order;
+  ```
+
+## 3. New-order sound alert
 
 No database change is needed. The sound on/off switch and volume level are
 stored in the browser (`localStorage`), not in Supabase.

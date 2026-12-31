@@ -291,7 +291,8 @@ export async function createOrderRecord(
     if (!flavor || flavor.available === false) {
       return { ok: false, status: 400, error: "One of those flavours is no longer available." };
     }
-    if (!menu.formats.some((format) => format.id === item.format)) {
+    const format = menu.formats.find((entry) => entry.id === item.format);
+    if (!format || format.available === false) {
       return { ok: false, status: 400, error: "One of those formats is no longer available." };
     }
   }

@@ -54,6 +54,7 @@ interface BoxDraft {
 interface MenuDraft {
   flavors: FlavorDraft[];
   boxes: BoxDraft[];
+  formats: Array<{ id: ProductFormat; available: boolean }>;
 }
 
 function priceToRiyals(cents: number): string {
@@ -102,6 +103,10 @@ function toDraft(menu: MenuData): MenuDraft {
       blurb: box.blurb,
       price: priceToRiyals(box.price),
     })),
+    formats: menu.formats.map((format) => ({
+      id: format.id,
+      available: format.available !== false,
+    })),
   };
 }
 
@@ -121,6 +126,7 @@ function serializeDraft(draft: MenuDraft): string {
       blurb: box.blurb.trim(),
       price: box.price.trim(),
     })),
+    formats: draft.formats.map((format) => ({ id: format.id, available: format.available })),
   });
 }
 
@@ -135,6 +141,7 @@ export function MenuEditor({
   const { notify, unauthorized } = useKitchenSession();
   const [draft, setDraft] = useState<MenuDraft>(() => toDraft(menu));
   const [saving, setSaving] = useState(false);
+  const [togglingAll, setTogglingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -169,6 +176,15 @@ export function MenuEditor({
     setDraft((prev) => ({
       ...prev,
       boxes: prev.boxes.map((box) => (box.size === size ? { ...box, ...patch } : box)),
+    }));
+  };
+
+  const updateFormat = (id: ProductFormat, patch: Partial<{ available: boolean }>) => {
+    setDraft((prev) => ({
+      ...prev,
+      formats: prev.formats.map((format) =>
+        format.id === id ? { ...format, ...patch } : format
+      ),
     }));
   };
 
@@ -298,6 +314,10 @@ export function MenuEditor({
             blurb: box.blurb.trim(),
             price: Math.round(Number(box.price) * 100),
           })),
+          formats: draft.formats.map((format) => ({
+            id: format.id,
+            available: format.available,
+          })),
         }),
       });
       discardPending(savedPictureUrls(response.menu));
@@ -317,6 +337,44 @@ export function MenuEditor({
       setSaving(false);
     }
   };
+
+  /** Shows or hides every flavour at once, live on the website and app. */
+  const toggleAllFlavours = async (available: boolean) => {
+    setError(null);
+    setTogglingAll(true);
+    try {
+      const response = await kitchenFetch<MenuResponse>("/api/admin/menu", {
+        method: "PUT",
+        body: JSON.stringify({
+          flavors: draft.flavors.map((flavor) => ({ id: flavor.id, available })),
+        }),
+      });
+      // Keep any unsaved text edits in the draft; only the stock switches change.
+      setDraft((prev) => ({
+        ...prev,
+        flavors: prev.flavors.map((flavor) => ({ ...flavor, available })),
+      }));
+      onMenuUpdated(response.menu);
+      notify(
+        available
+          ? "All flavours are shown on the website and app again."
+          : "All flavours are hidden from the website and app."
+      );
+      router.refresh();
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      const message = errorMessage(caught);
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setTogglingAll(false);
+    }
+  };
+
+  const allHidden = draft.flavors.length > 0 && draft.flavors.every((flavor) => !flavor.available);
 
   const topActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -471,15 +529,90 @@ export function MenuEditor({
         </div>
       </section>
 
+      {/* Product categories */}
+      <section className="mt-10" aria-labelledby="menu-categories-heading">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="menu-categories-heading" className="display text-2xl text-ink">
+              Product categories
+            </h2>
+            <span className="text-xs text-ink-soft">
+              Switch a category off to hide every item in it from the website and app. The other
+              categories stay visible.
+            </span>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {draft.formats.map((format) => {
+            const info =
+              menu.formats.find((entry) => entry.id === format.id) ??
+              FORMATS.find((entry) => entry.id === format.id);
+            const label = info?.plural ?? format.id;
+            return (
+              <article
+                key={format.id}
+                className={`rounded-[24px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5 ${
+                  format.available ? "" : "opacity-80"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="display truncate text-xl text-ink">{label}</p>
+                    <p className="text-xs text-ink-soft">
+                      {format.available ? "Shown in the shop" : "Hidden from the shop"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={format.available}
+                    aria-label={`${label} shown in the shop`}
+                    onClick={() => updateFormat(format.id, { available: !format.available })}
+                    className="flex shrink-0 items-center gap-2 rounded-full bg-cream px-2 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:bg-cream/70"
+                  >
+                    <span
+                      className={`relative h-6 w-11 rounded-full transition-colors ${
+                        format.available ? "bg-leaf" : "bg-ink/20"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper shadow transition-transform ${
+                          format.available ? "translate-x-[22px]" : "translate-x-0.5"
+                        }`}
+                      />
+                    </span>
+                    <span className="hidden sm:inline">{format.available ? "On" : "Off"}</span>
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Flavours */}
       <section className="mt-10" aria-labelledby="menu-flavours-heading">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="menu-flavours-heading" className="display text-2xl text-ink">
-            Flavours
-          </h2>
-          <span className="text-xs text-ink-soft">
-            Switch a flavour off to mark it out of stock and hide it from the shop.
-          </span>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="menu-flavours-heading" className="display text-2xl text-ink">
+              Flavours
+            </h2>
+            <span className="text-xs text-ink-soft">
+              Switch a flavour off to mark it out of stock and hide it from the shop.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void toggleAllFlavours(!allHidden)}
+            disabled={togglingAll || saving}
+            className="btn btn-outline btn-sm"
+          >
+            {togglingAll
+              ? "Updating..."
+              : allHidden
+                ? "Show all flavours"
+                : "Hide all flavours"}
+          </button>
         </div>
 
         <div className="mt-4 grid gap-4 xl:grid-cols-2">

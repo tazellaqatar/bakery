@@ -294,9 +294,11 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
       }))
     : PUDDINGS.map((flavor) => ({ ...flavor, available: flavor.available !== false }));
 
-  const formats = input?.formats?.length
-    ? input.formats.filter((entry) => isProductFormat(entry.id))
-    : FORMATS;
+  const formats: FormatInfo[] = input?.formats?.length
+    ? input.formats
+        .filter((entry) => isProductFormat(entry.id))
+        .map((entry) => ({ ...entry, available: entry.available !== false }))
+    : FORMATS.map((entry) => ({ ...entry, available: entry.available !== false }));
 
   const boxes = BOX_SIZE_ORDER.map(
     (size) =>
@@ -331,6 +333,17 @@ export function isFlavorAvailable(flavors: Pudding[], id: FlavorId): boolean {
 
 export function availableFlavors(flavors: Pudding[]): Pudding[] {
   return flavors.filter((flavor) => flavor.available !== false);
+}
+
+/** Categories the kitchen has left on: shown in the shop and accepted at checkout. */
+export function availableFormats(formats: FormatInfo[]): FormatInfo[] {
+  return formats.filter((entry) => entry.available !== false);
+}
+
+/** True when the category exists in the menu and is turned on. */
+export function isFormatAvailable(formats: FormatInfo[], format: ProductFormat): boolean {
+  const entry = formats.find((item) => item.id === format);
+  return entry ? entry.available !== false : false;
 }
 
 export function formatInfoFrom(formats: FormatInfo[], format: ProductFormat): FormatInfo {

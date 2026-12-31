@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { formatLabelFrom, type Flavor, type ProductFormat } from "@bakery/shared";
+import { availableFormats, formatLabelFrom, type Flavor, type ProductFormat } from "@bakery/shared";
 import { useMenu } from "@/lib/menu";
 import { isBundledPuddingImage } from "@/lib/pudding-image";
 import { useBoxStore } from "@/lib/store";
@@ -11,12 +11,13 @@ import { useBoxStore } from "@/lib/store";
 /** Full product view for one flavour, with a format picker and add-to-box. */
 export function FlavourDetail({ flavour }: { flavour: Flavor }) {
   const menu = useMenu();
-  const formats = menu.formats;
+  const formats = availableFormats(menu.formats);
   const available = flavour.available !== false;
-  const canAdd = available && menu.takingOrders;
   const slots = useBoxStore((state) => state.slots);
   const fillNext = useBoxStore((state) => state.fillNext);
-  const [format, setFormat] = useState<ProductFormat>("pudding");
+  const [format, setFormat] = useState<ProductFormat>(formats[0]?.id ?? "pudding");
+  const hasFormat = formats.some((entry) => entry.id === format);
+  const canAdd = available && menu.takingOrders && hasFormat;
   const [message, setMessage] = useState<string | null>(null);
 
   const formatDetail = flavour.formatDetails?.[format];
@@ -118,11 +119,13 @@ export function FlavourDetail({ flavour }: { flavour: Flavor }) {
               >
                 {!available
                   ? "Sold out - back soon"
-                  : !menu.takingOrders
-                    ? "Orders paused - back soon"
-                    : `Add ${formatLabelFrom(formats, format).toLowerCase()} to your box${
-                        count > 0 ? ` (${count} in)` : ""
-                      }`}
+                  : formats.length === 0
+                    ? "Not available right now"
+                    : !menu.takingOrders
+                      ? "Orders paused - back soon"
+                      : `Add ${formatLabelFrom(formats, format).toLowerCase()} to your box${
+                          count > 0 ? ` (${count} in)` : ""
+                        }`}
               </button>
               {message ? (
                 <p className="mt-3 rounded-2xl bg-pink/45 px-4 py-3 text-sm font-semibold text-ink">

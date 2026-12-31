@@ -20,6 +20,7 @@ import {
   REWARD_THRESHOLD,
   ORDER_TIME_SLOTS,
   availableFlavors,
+  availableFormats,
   availableTimeSlots,
   boxPriceFrom,
   daysBetweenKeys,
@@ -99,6 +100,7 @@ export default function BoxCheckoutScreen() {
     showToast,
   } = useBox();
   const { menu } = useMenu();
+  const formats = availableFormats(menu.formats);
   const { placeOrder } = useOrders();
   const { ready: sessionReady, customer, token, refreshCustomer } = useSession();
 
@@ -154,11 +156,14 @@ export default function BoxCheckoutScreen() {
   const [paying, setPaying] = useState(false);
   const [useReward, setUseReward] = useState(false);
   const [rewardFlavor, setRewardFlavor] = useState<FlavorId | null>(null);
-  const [rewardFormat, setRewardFormat] = useState<ProductFormat>("pudding");
+  const [rewardFormat, setRewardFormat] = useState<ProductFormat>(
+    () => formats[0]?.id ?? "pudding"
+  );
 
   const firstName = customer?.name.split(" ")[0];
   const rewardFlavors = availableFlavors(menu.flavors);
-  const canRedeemReward = (customer?.points ?? 0) >= REWARD_THRESHOLD;
+  const canRedeemReward =
+    (customer?.points ?? 0) >= REWARD_THRESHOLD && formats.length > 0;
 
   if (!ready || !sessionReady) {
     return (
@@ -394,7 +399,9 @@ export default function BoxCheckoutScreen() {
 
     const filled = slots.filter((slot): slot is BoxItem => slot !== null);
     const rewardItem: BoxItem | null =
-      useReward && rewardFlavor ? { flavor: rewardFlavor, format: rewardFormat } : null;
+      useReward && rewardFlavor && formats.some((entry) => entry.id === rewardFormat)
+        ? { flavor: rewardFlavor, format: rewardFormat }
+        : null;
     const boxPrice = boxPriceFrom(menu.boxes, size);
     const fulfillmentDate = selectedDayKey;
     const reuse = createdOrder?.paymentMethod === paymentMethod ? createdOrder : null;
@@ -617,7 +624,7 @@ export default function BoxCheckoutScreen() {
                     <>
                       <Text style={styles.rewardLabel}>Format</Text>
                       <View style={styles.rewardChips}>
-                        {menu.formats.map((format) => {
+                        {formats.map((format) => {
                           const active = rewardFormat === format.id;
                           return (
                             <Pressable
@@ -857,7 +864,7 @@ export default function BoxCheckoutScreen() {
               <View style={styles.totalRow}>
                 <Text style={styles.totalSub}>
                   Free reward treat: {puddingByIdFrom(menu.flavors, rewardFlavor).name}{" "}
-                  {formatLabelFrom(menu.formats, rewardFormat).toLowerCase()}
+                  {formatLabelFrom(formats, rewardFormat).toLowerCase()}
                 </Text>
                 <Text style={styles.rewardValue}>-100 pts</Text>
               </View>

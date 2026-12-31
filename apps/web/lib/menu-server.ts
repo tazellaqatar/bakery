@@ -61,17 +61,44 @@ function normalizeFormatDetailImages(details: FlavorFormatDetails): FlavorFormat
   return result;
 }
 
+interface FormatRow {
+  id: string;
+  label: string | null;
+  short: string | null;
+  plural: string | null;
+  available?: boolean | null;
+}
+
+/** Format rows with category visibility; falls back until the SQL migration is run. */
+async function loadFormatRows(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>
+): Promise<FormatRow[]> {
+  const full = await supabase
+    .from("formats")
+    .select("id, label, short, plural, sort_order, available")
+    .order("sort_order", { ascending: true });
+  if (!full.error) return (full.data ?? []) as unknown as FormatRow[];
+  if (full.error.message?.includes("available")) {
+    const legacy = await supabase
+      .from("formats")
+      .select("id, label, short, plural, sort_order")
+      .order("sort_order", { ascending: true });
+    return (legacy.data ?? []) as unknown as FormatRow[];
+  }
+  return [];
+}
+
 /** Reads the live menu (flavours, formats, box prices, taking orders) from Supabase. */
 async function loadMenuData(): Promise<MenuData> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return normalizeMenu(null);
 
-  const [flavorsRes, formatsRes, boxesRes, store] = await Promise.all([
+  const [flavorsRes, formatRows, boxesRes, store] = await Promise.all([
     supabase
       .from("flavors")
       .select("id, name, tagline, description, allergens, tint, image, format_details, available, sort_order")
       .order("sort_order", { ascending: true }),
-    supabase.from("formats").select("id, label, short, plural, sort_order").order("sort_order", { ascending: true }),
+    loadFormatRows(supabase),
     supabase.from("box_sizes").select("size, name, price, blurb").order("size", { ascending: true }),
     readStoreSettings().catch(() => null),
   ]);
@@ -94,7 +121,7 @@ async function loadMenuData(): Promise<MenuData> {
       };
     });
 
-  const formats: FormatInfo[] = (formatsRes.data ?? [])
+  const formats: FormatInfo[] = formatRows
     .filter((row) => isProductFormat(row.id))
     .map((row) => {
       const id = row.id as ProductFormat;
@@ -104,6 +131,7 @@ async function loadMenuData(): Promise<MenuData> {
         label: row.label || fallback.label,
         short: row.short || fallback.short,
         plural: row.plural || fallback.plural,
+        available: row.available !== false,
       };
     });
 
@@ -166,6 +194,11 @@ export interface MenuUpdatePayload {
     /** Price in cents. */
     price?: number;
   }>;
+  /** Category visibility: false hides the whole category from the website and app. */
+  formats?: Array<{
+    id: string;
+    available?: boolean;
+  }>;
 }
 
 function requireSupabase() {
@@ -202,8 +235,9 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
   const supabase = requireSupabase();
   const flavorUpdates = payload.flavors ?? [];
   const boxUpdates = payload.boxes ?? [];
+  const formatUpdates = payload.formats ?? [];
 
-  if (!flavorUpdates.length && !boxUpdates.length) {
+  if (!flavorUpdates.length && !boxUpdates.length && !formatUpdates.length) {
     throw new Error("Nothing to update.");
   }
 
@@ -215,6 +249,52 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
   for (const box of boxUpdates) {
     if (!VALID_SIZES.includes(box.size as BoxSize)) {
       throw new Error(`Unknown box size: ${String(box.size)}`);
+    }
+  }
+  for (const format of formatUpdates) {
+    if (!isProductFormat(format.id)) {
+      throw new Error(`Unknown category: ${String(format.id)}`);
+    }
+  }
+
+  // Category visibility lives in the formats table. Read the old values so a
+  // failed save can put them back.
+  const formatPatches: Array<{
+    id: ProductFormat;
+    available: boolean;
+    previous: boolean;
+  }> = [];
+  if (formatUpdates.length) {
+    const formatIds = [
+      ...new Set(
+        formatUpdates
+          .filter((format) => format.available !== undefined)
+          .map((format) => format.id as ProductFormat)
+      ),
+    ];
+    if (formatIds.length) {
+      const { data: previousFormatRows, error: previousFormatError } = await supabase
+        .from("formats")
+        .select("id, available")
+        .in("id", formatIds);
+      if (previousFormatError) {
+        throw new Error(
+          previousFormatError.message.includes("available")
+            ? "Category visibility needs the formats.available column in Supabase. Run supabase/migrations/20261231000000_add_format_available.sql first."
+            : previousFormatError.message
+        );
+      }
+      const previousAvailability = new Map(
+        (previousFormatRows ?? []).map((row) => [row.id, row.available !== false])
+      );
+      for (const format of formatUpdates) {
+        if (format.available === undefined) continue;
+        formatPatches.push({
+          id: format.id as ProductFormat,
+          available: Boolean(format.available),
+          previous: previousAvailability.get(format.id) ?? true,
+        });
+      }
     }
   }
 
@@ -333,6 +413,7 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
 
   const appliedFlavors: typeof flavorPatches = [];
   const appliedBoxes: typeof boxPatches = [];
+  const appliedFormats: typeof formatPatches = [];
   try {
     for (const entry of flavorPatches) {
       const { error } = await supabase.from("flavors").update(entry.patch).eq("id", entry.id);
@@ -344,8 +425,19 @@ export async function writeMenuData(payload: MenuUpdatePayload): Promise<MenuDat
       if (error) throw new Error(error.message);
       appliedBoxes.push(entry);
     }
+    for (const entry of formatPatches) {
+      const { error } = await supabase
+        .from("formats")
+        .update({ available: entry.available })
+        .eq("id", entry.id);
+      if (error) throw new Error(error.message);
+      appliedFormats.push(entry);
+    }
   } catch (error) {
     // Put back anything already written so a failed save leaves the menu as it was.
+    for (const entry of appliedFormats.reverse()) {
+      await supabase.from("formats").update({ available: entry.previous }).eq("id", entry.id);
+    }
     for (const entry of appliedBoxes.reverse()) {
       const restore: Record<string, unknown> = {};
       for (const key of Object.keys(entry.patch)) {

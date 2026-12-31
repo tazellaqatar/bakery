@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  availableFormats,
   boxPriceFrom,
   formatBoxPrice,
   formatLabelFrom,
@@ -55,7 +56,7 @@ function FlavourCard({
     image: HTMLImageElement | null
   ) => void;
 }) {
-  const [format, setFormat] = useState<ProductFormat>("pudding");
+  const [format, setFormat] = useState<ProductFormat>(formats[0]?.id ?? "pudding");
   const imageRef = useRef<HTMLImageElement | null>(null);
 
   return (
@@ -134,7 +135,7 @@ function FlavourCard({
 
 export function BoxBuilder() {
   const menu = useMenu();
-  const formats = menu.formats;
+  const formats = availableFormats(menu.formats);
   const boxes = menu.boxes;
   const takingOrders = menu.takingOrders;
   const flavors = menu.flavors.filter((flavor) => flavor.available !== false);
@@ -494,27 +495,33 @@ export function BoxBuilder() {
               <TreatCarousel query={query} />
             </div>
 
-            <div className="hidden grid-cols-2 gap-3 sm:gap-4 lg:grid xl:grid-cols-4">
-              {(query
-                ? flavors.filter((pudding) =>
-                    [pudding.name, pudding.tagline, pudding.description]
-                      .join(" ")
-                      .toLowerCase()
-                      .includes(query.toLowerCase())
-                  )
-                : flavors
-              ).map((pudding, index) => (
-                <FlavourCard
-                  key={pudding.id}
-                  pudding={pudding}
-                  index={index}
-                  formats={formats}
-                  onAdd={addPudding}
-                />
-              ))}
-            </div>
+            {formats.length > 0 ? (
+              <div className="hidden grid-cols-2 gap-3 sm:gap-4 lg:grid xl:grid-cols-4">
+                {(query
+                  ? flavors.filter((pudding) =>
+                      [pudding.name, pudding.tagline, pudding.description]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(query.toLowerCase())
+                    )
+                  : flavors
+                ).map((pudding, index) => (
+                  <FlavourCard
+                    key={pudding.id}
+                    pudding={pudding}
+                    index={index}
+                    formats={formats}
+                    onAdd={addPudding}
+                  />
+                ))}
+              </div>
+            ) : null}
 
-            {flavors.length === 0 ? (
+            {formats.length === 0 ? (
+              <p className="rounded-[22px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
+                No treats are up right now - check back soon.
+              </p>
+            ) : flavors.length === 0 ? (
               <p className="rounded-[22px] border-2 border-dashed border-ink/10 px-4 py-8 text-center text-sm text-ink-soft">
                 Every flavour is sold out right now - check back soon.
               </p>

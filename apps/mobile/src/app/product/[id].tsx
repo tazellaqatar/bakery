@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { availableFlavors, formatLabelFrom, type ProductFormat } from "@bakery/shared";
+import { availableFlavors, availableFormats, formatLabelFrom, type ProductFormat } from "@bakery/shared";
 import { Colors, Fonts, Radius, Shadow } from "@/constants/theme";
 import { useBox } from "@/context/box";
 import { useMenu } from "@/context/menu";
@@ -20,7 +20,8 @@ export default function ProductScreen() {
   const insets = useSafeAreaInsets();
   const { addItem, countOf, showToast } = useBox();
   const { menu } = useMenu();
-  const [format, setFormat] = useState<ProductFormat>("pudding");
+  const formats = availableFormats(menu.formats);
+  const [format, setFormat] = useState<ProductFormat>(formats[0]?.id ?? "pudding");
 
   const found = menu.flavors.find((entry) => entry.id === id);
   const soldOut = Boolean(found && found.available === false);
@@ -50,9 +51,11 @@ export default function ProductScreen() {
   const others = availableFlavors(menu.flavors).filter((entry) => entry.id !== flavor.id);
   const formatDetail = flavor.formatDetails?.[format];
 
+  const hasFormat = formats.some((entry) => entry.id === format);
   const add = () => {
+    if (!hasFormat) return;
     const slot = addItem(flavor.id, format);
-    if (slot > 0) showToast(`${flavor.name} ${formatLabelFrom(menu.formats, format).toLowerCase()} flew into slot ${slot}.`);
+    if (slot > 0) showToast(`${flavor.name} ${formatLabelFrom(formats, format).toLowerCase()} flew into slot ${slot}.`);
   };
 
   return (
@@ -96,7 +99,7 @@ export default function ProductScreen() {
 
           <Text style={styles.label}>Choose your format</Text>
           <View style={styles.formatRow}>
-            {menu.formats.map((entry) => {
+            {formats.map((entry) => {
               const active = format === entry.id;
               return (
                 <Pressable
@@ -132,7 +135,11 @@ export default function ProductScreen() {
                 {count > 0 ? `${count} x ${flavor.name} (all formats)` : "Not in the box yet"}
               </Text>
             </View>
-            <PillButton label={`Add ${formatLabelFrom(menu.formats, format).toLowerCase()}`} small onPress={add} />
+            {hasFormat ? (
+              <PillButton label={`Add ${formatLabelFrom(formats, format).toLowerCase()}`} small onPress={add} />
+            ) : (
+              <Text style={styles.taglineText}>Not available right now</Text>
+            )}
           </View>
           {count > 0 ? (
             <PillButton
