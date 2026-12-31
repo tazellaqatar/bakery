@@ -143,7 +143,7 @@ export interface PartnerProductionLine {
 /** What we owe the production partner: pieces baked, minus cash they kept, minus payouts. */
 export interface PartnerStatement {
   rates: PartnerRates;
-  partnerShop: { name: string; address: string; phone: string };
+  partnerShop: { name: string; address: string; phone: string; lat?: number; lng?: number };
   totals: {
     pieces: number;
     earningsCents: number;
@@ -361,6 +361,9 @@ export interface StoreSettings {
   partnerShopName: string;
   partnerShopAddress: string;
   partnerShopPhone: string;
+  /** Map pin for customer pickup at the partner shop; falls back to the brand shop. */
+  partnerShopLat?: number;
+  partnerShopLng?: number;
   shopName: string;
   shopAddress: string;
   shopPhone: string;

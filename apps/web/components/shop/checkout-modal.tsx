@@ -34,6 +34,7 @@ import {
 import { useMenu } from "@/lib/menu";
 import { useBoxStore, useKitchenStore, useSessionStore } from "@/lib/store";
 import { MapPinPicker } from "@/components/map-pin-picker";
+import { PickupLocationCard } from "@/components/pickup-location";
 
 /** Generated in an event handler, outside render. */
 function makeBoxId(): string {
@@ -440,6 +441,17 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
             {placedOrder.fulfillment === "delivery" ? "driver on delivery" : "team at pickup"}. We&apos;ll
             confirm your order shortly.
           </p>
+          {placedOrder.fulfillment === "pickup" ? (
+            <div className="mt-4">
+              <PickupLocationCard
+                name={menu.pickupName}
+                address={menu.pickupAddress}
+                phone={menu.pickupPhone}
+                lat={menu.pickupLat}
+                lng={menu.pickupLng}
+              />
+            </div>
+          ) : null}
           <button type="button" onClick={onClose} className="btn btn-dark mt-6 w-full">
             Done
           </button>
@@ -969,6 +981,15 @@ function CheckoutDialog({ onClose }: { onClose: () => void }) {
                         : "Pay securely with MyFatoorah - card, Apple Pay or Google Pay."}
                     </p>
                   </div>
+                  {fulfillment === "pickup" ? (
+                    <PickupLocationCard
+                      name={menu.pickupName}
+                      address={menu.pickupAddress}
+                      phone={menu.pickupPhone}
+                      lat={menu.pickupLat}
+                      lng={menu.pickupLng}
+                    />
+                  ) : null}
                   {!takingOrders ? (
                     <p className="mt-3 rounded-2xl bg-raspberry/20 px-4 py-3 text-sm font-semibold text-raspberry-ink">
                       The kitchen has paused new orders for a moment. Your box is safe  -  try

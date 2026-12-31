@@ -10,6 +10,7 @@ import {
   type ProductFormat,
 } from "@bakery/shared";
 import { errorMessage, isUnauthorized, kitchenFetch } from "@/components/kitchen/client";
+import { MapPinPicker } from "@/components/map-pin-picker";
 import { useKitchenSession } from "@/components/kitchen/session";
 
 const CATEGORY_LABELS: Record<ProductFormat, string> = {
@@ -94,6 +95,7 @@ export function PartnerAccountingView({
   const [shopName, setShopName] = useState("");
   const [shopAddress, setShopAddress] = useState("");
   const [shopPhone, setShopPhone] = useState("");
+  const [shopPin, setShopPin] = useState<{ lat: number; lng: number } | null>(null);
   const [partnerPasscode, setPartnerPasscode] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -111,6 +113,11 @@ export function PartnerAccountingView({
     setShopName(next.partnerShop.name);
     setShopAddress(next.partnerShop.address);
     setShopPhone(next.partnerShop.phone);
+    setShopPin(
+      next.partnerShop.lat !== undefined && next.partnerShop.lng !== undefined
+        ? { lat: next.partnerShop.lat, lng: next.partnerShop.lng }
+        : null
+    );
   }, []);
 
   const load = useCallback(async () => {
@@ -154,12 +161,7 @@ export function PartnerAccountingView({
     }
     setSavingSettings(true);
     try {
-      const body: Record<string, unknown> = {
-        rates,
-        partnerShopName: shopName,
-        partnerShopAddress: shopAddress,
-        partnerShopPhone: shopPhone,
-      };
+      const body: Record<string, unknown> = { rates };
       if (partnerPasscode.trim()) body.partnerPasscode = partnerPasscode.trim();
       const response = await kitchenFetch<{ ok: true; statement: PartnerStatement }>(
         "/api/admin/accounting",
@@ -168,6 +170,40 @@ export function PartnerAccountingView({
       applyStatement(response.statement);
       setPartnerPasscode("");
       notify("Partner settings saved.");
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        unauthorized();
+        return;
+      }
+      setError(errorMessage(caught));
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const saveShop = async () => {
+    setError(null);
+    if (shopAddress.trim() && !shopPin) {
+      setError("Tap the map to pin your shop's pickup location.");
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const body: Record<string, unknown> = {
+        partnerShopName: shopName,
+        partnerShopAddress: shopAddress,
+        partnerShopPhone: shopPhone,
+      };
+      if (shopPin) {
+        body.partnerShopLat = shopPin.lat;
+        body.partnerShopLng = shopPin.lng;
+      }
+      const response = await kitchenFetch<{ ok: true; statement: PartnerStatement }>(
+        "/api/admin/accounting",
+        { method: "PUT", body: JSON.stringify(body) }
+      );
+      applyStatement(response.statement);
+      notify("Pickup location saved.");
     } catch (caught) {
       if (isUnauthorized(caught)) {
         unauthorized();
@@ -354,10 +390,74 @@ export function PartnerAccountingView({
             </div>
           </section>
 
+          <section className="mt-6 rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
+            <p className="micro text-ink/45">Pickup shop &amp; location</p>
+            <h2 className="display mt-1 text-2xl text-ink">Where customers pick up.</h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              {isOwner
+                ? "The partner can also edit these details and the map pin from their own dashboard."
+                : "Set your shop name, address and map pin so customers can find you and send the pickup location on WhatsApp."}
+            </p>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              <label className="block">
+                <span className="micro text-ink/45">Partner shop name</span>
+                <input
+                  className="field mt-1.5"
+                  value={shopName}
+                  onChange={(event) => setShopName(event.target.value)}
+                  placeholder="Okashi"
+                  maxLength={200}
+                />
+              </label>
+              <label className="block md:col-span-2">
+                <span className="micro text-ink/45">Partner shop address</span>
+                <input
+                  className="field mt-1.5"
+                  value={shopAddress}
+                  onChange={(event) => setShopAddress(event.target.value)}
+                  placeholder="Street, area, Doha"
+                  maxLength={200}
+                />
+              </label>
+            </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <label className="block">
+                <span className="micro text-ink/45">Partner shop phone</span>
+                <input
+                  className="field mt-1.5"
+                  value={shopPhone}
+                  onChange={(event) => setShopPhone(event.target.value)}
+                  placeholder="+974 5555 0000"
+                  maxLength={30}
+                />
+              </label>
+            </div>
+            <div className="mt-4">
+              <MapPinPicker
+                value={shopPin}
+                onChange={setShopPin}
+                required={Boolean(shopAddress.trim())}
+                label="Pickup location pin"
+                hint="Tap the map to pin your shop's pickup location."
+                title="Pickup location map"
+              />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void saveShop()}
+                disabled={savingSettings}
+                className="btn btn-dark btn-sm"
+              >
+                {savingSettings ? "Saving..." : "Save pickup location"}
+              </button>
+            </div>
+          </section>
+
           {isOwner ? (
             <section className="mt-6 rounded-[26px] bg-paper p-4 ring-1 ring-ink/5 sm:p-5">
               <p className="micro text-ink/45">Owner settings</p>
-              <h2 className="display mt-1 text-2xl text-ink">Rates, shop &amp; access.</h2>
+              <h2 className="display mt-1 text-2xl text-ink">Rates &amp; access.</h2>
               <p className="mt-1 text-xs leading-relaxed text-ink-soft">
                 New rates apply to orders handed over from now on. Handed-over orders keep the
                 rate that was active when they were handed over.
@@ -400,39 +500,7 @@ export function PartnerAccountingView({
                   />
                 </label>
               </div>
-              <div className="mt-4 grid gap-4 md:grid-cols-3">
-                <label className="block">
-                  <span className="micro text-ink/45">Partner shop name</span>
-                  <input
-                    className="field mt-1.5"
-                    value={shopName}
-                    onChange={(event) => setShopName(event.target.value)}
-                    placeholder="Okashi"
-                    maxLength={200}
-                  />
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="micro text-ink/45">Partner shop address</span>
-                  <input
-                    className="field mt-1.5"
-                    value={shopAddress}
-                    onChange={(event) => setShopAddress(event.target.value)}
-                    placeholder="Street, area, Doha"
-                    maxLength={200}
-                  />
-                </label>
-              </div>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <label className="block">
-                  <span className="micro text-ink/45">Partner shop phone</span>
-                  <input
-                    className="field mt-1.5"
-                    value={shopPhone}
-                    onChange={(event) => setShopPhone(event.target.value)}
-                    placeholder="+974 5555 0000"
-                    maxLength={30}
-                  />
-                </label>
                 <label className="block">
                   <span className="micro text-ink/45">
                     Partner passcode {statement.partnerPasscodeSet ? "(set)" : "(not set)"}

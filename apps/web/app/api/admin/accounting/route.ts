@@ -113,6 +113,9 @@ async function buildStatement(
       name: settings.partnerShopName,
       address: settings.partnerShopAddress,
       phone: settings.partnerShopPhone,
+      ...(settings.partnerShopLat !== undefined && settings.partnerShopLng !== undefined
+        ? { lat: settings.partnerShopLat, lng: settings.partnerShopLng }
+        : {}),
     },
     totals: {
       pieces,
@@ -166,11 +169,17 @@ export async function GET() {
   }
 }
 
-/** Owner saves pay rates, partner shop details and the partner passcode. */
+/**
+ * Saves partner settings. The owner and the partner can both set the pickup
+ * shop details and map pin; only the owner can change pay rates or the
+ * partner passcode.
+ */
 export async function PUT(request: Request) {
   const role = await getAdminRole();
   if (!role) return adminUnauthorized();
-  if (role !== "owner") return adminForbidden("Only the owner can change partner settings.");
+  if (role === "staff") {
+    return adminForbidden("Only the owner and the production partner can change partner settings.");
+  }
 
   const body = (await request.json().catch(() => null)) as
     | {
@@ -178,11 +187,16 @@ export async function PUT(request: Request) {
         partnerShopName?: string;
         partnerShopAddress?: string;
         partnerShopPhone?: string;
+        partnerShopLat?: number;
+        partnerShopLng?: number;
         partnerPasscode?: string;
       }
     | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, error: "Invalid partner payload." }, { status: 400 });
+  }
+  if (role !== "owner" && (body.rates !== undefined || body.partnerPasscode !== undefined)) {
+    return adminForbidden("Only the owner can change pay rates or the partner passcode.");
   }
 
   const patch: Partial<import("@bakery/shared").StoreSettings> = {};
@@ -221,6 +235,26 @@ export async function PUT(request: Request) {
       }
       patch[key] = text;
     }
+  }
+
+  if (body.partnerShopLat !== undefined || body.partnerShopLng !== undefined) {
+    const lat = Number(body.partnerShopLat);
+    const lng = Number(body.partnerShopLng);
+    const insideQatar =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= 24.4 &&
+      lat <= 26.2 &&
+      lng >= 50.7 &&
+      lng <= 51.8;
+    if (!insideQatar) {
+      return NextResponse.json(
+        { ok: false, error: "Drop the pickup pin inside Qatar." },
+        { status: 400 }
+      );
+    }
+    patch.partnerShopLat = lat;
+    patch.partnerShopLng = lng;
   }
 
   if (body.partnerPasscode !== undefined) {

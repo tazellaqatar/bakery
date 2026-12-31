@@ -170,6 +170,16 @@ async function loadMenuData(): Promise<MenuData> {
         ? store.partnerShopPhone || store.shopPhone
         : store.shopPhone
       : undefined,
+    pickupLat: store
+      ? store.partnerShopAddress.trim() && store.partnerShopLat !== undefined
+        ? store.partnerShopLat
+        : store.shopLat
+      : undefined,
+    pickupLng: store
+      ? store.partnerShopAddress.trim() && store.partnerShopLng !== undefined
+        ? store.partnerShopLng
+        : store.shopLng
+      : undefined,
     activeOrderDays: store ? store.activeOrderDays : undefined,
     lastOrderTime: store ? store.lastOrderTime : undefined,
   });

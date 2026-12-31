@@ -25,6 +25,9 @@ export interface MenuData {
   pickupName: string;
   pickupAddress: string;
   pickupPhone: string;
+  /** Map pin customers see for pickup orders (partner shop, else brand shop). */
+  pickupLat: number;
+  pickupLng: number;
   /** Doha day offsets (0 = today, 1 = tomorrow, ...) open for ordering. */
   activeOrderDays: number[];
   /** "HH:mm" in Doha: today closes for new orders after this time. */
@@ -310,6 +313,9 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
       BOX_SIZES.find((box) => box.size === size)!
   );
 
+  const shopLat = Number.isFinite(Number(input?.shopLat)) ? Number(input?.shopLat) : DEFAULT_SHOP_LAT;
+  const shopLng = Number.isFinite(Number(input?.shopLng)) ? Number(input?.shopLng) : DEFAULT_SHOP_LNG;
+
   return {
     flavors,
     formats: formats.length ? formats : FORMATS,
@@ -317,11 +323,13 @@ export function normalizeMenu(input?: Partial<MenuData> | null): MenuData {
     takingOrders: input?.takingOrders !== false,
     deliveryFeeCents: normalizeDeliveryFeeCents(input?.deliveryFeeCents),
     deliveryRadiusKm: normalizeDeliveryRadiusKm(input?.deliveryRadiusKm),
-    shopLat: Number.isFinite(Number(input?.shopLat)) ? Number(input?.shopLat) : DEFAULT_SHOP_LAT,
-    shopLng: Number.isFinite(Number(input?.shopLng)) ? Number(input?.shopLng) : DEFAULT_SHOP_LNG,
+    shopLat,
+    shopLng,
     pickupName: typeof input?.pickupName === "string" ? input.pickupName : "",
     pickupAddress: typeof input?.pickupAddress === "string" ? input.pickupAddress : "",
     pickupPhone: typeof input?.pickupPhone === "string" ? input.pickupPhone : "",
+    pickupLat: Number.isFinite(Number(input?.pickupLat)) ? Number(input?.pickupLat) : shopLat,
+    pickupLng: Number.isFinite(Number(input?.pickupLng)) ? Number(input?.pickupLng) : shopLng,
     activeOrderDays: Array.isArray(input?.activeOrderDays)
       ? normalizeActiveOrderDays(input.activeOrderDays)
       : [...DEFAULT_ACTIVE_ORDER_DAYS],

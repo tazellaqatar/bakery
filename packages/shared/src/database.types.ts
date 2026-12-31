@@ -539,6 +539,8 @@ export type Database = {
           partner_rate_cookie_cents: number
           partner_rate_pudding_cents: number
           partner_shop_address: string
+          partner_shop_lat: number | null
+          partner_shop_lng: number | null
           partner_shop_name: string
           partner_shop_phone: string
           shipday_auto_push: boolean
@@ -568,6 +570,8 @@ export type Database = {
           partner_rate_cookie_cents?: number
           partner_rate_pudding_cents?: number
           partner_shop_address?: string
+          partner_shop_lat?: number | null
+          partner_shop_lng?: number | null
           partner_shop_name?: string
           partner_shop_phone?: string
           shipday_auto_push?: boolean
@@ -596,6 +600,8 @@ export type Database = {
           partner_rate_cookie_cents?: number
           partner_rate_pudding_cents?: number
           partner_shop_address?: string
+          partner_shop_lat?: number | null
+          partner_shop_lng?: number | null
           partner_shop_name?: string
           partner_shop_phone?: string
           shipday_auto_push?: boolean

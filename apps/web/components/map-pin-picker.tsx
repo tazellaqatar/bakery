@@ -63,6 +63,9 @@ export function MapPinPicker({
   shopLat,
   shopLng,
   deliveryRadiusKm = 0,
+  label = "Delivery pin",
+  hint = "Tap the map to pin your exact delivery location.",
+  title = "Delivery location map",
 }: {
   value: Coords | null;
   onChange: (coords: Coords) => void;
@@ -72,6 +75,10 @@ export function MapPinPicker({
   shopLng?: number;
   /** Delivery border in km; 0 means no border. */
   deliveryRadiusKm?: number;
+  /** Text shown above the map. */
+  label?: string;
+  hint?: string;
+  title?: string;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -126,9 +133,9 @@ export function MapPinPicker({
     <div>
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="micro text-ink/45">Delivery pin {required ? <span className="text-raspberry-ink">*</span> : null}</p>
+          <p className="micro text-ink/45">{label} {required ? <span className="text-raspberry-ink">*</span> : null}</p>
           <p className="mt-1 text-xs text-ink-soft">
-            {value ? `Pinned: ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : "Tap the map to pin your exact delivery location."}
+            {value ? `Pinned: ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : hint}
           </p>
         </div>
         <button type="button" onClick={useMyLocation} className="btn btn-outline !px-3 !py-2 !text-xs">
@@ -139,7 +146,7 @@ export function MapPinPicker({
         {!ready && <div className="absolute inset-0 grid place-items-center text-sm text-ink-soft">Loading map...</div>}
         <iframe
           ref={iframeRef}
-          title="Delivery location map"
+          title={title}
           srcDoc={html}
           className="h-full w-full"
           onLoad={() => setReady(true)}

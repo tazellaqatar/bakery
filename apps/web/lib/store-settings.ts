@@ -80,8 +80,15 @@ function rateOr(value: unknown, fallback: number): number {
   return Number.isFinite(num) && num >= 0 ? Math.round(num) : fallback;
 }
 
+/** Optional map coordinate; missing or invalid values become undefined. */
+function optionalCoord(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
+
 const STORE_SETTINGS_SELECT =
-  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, partner_passcode, partner_rate_pudding_cents, partner_rate_cookie_cents, partner_rate_cinnamon_roll_cents, partner_shop_name, partner_shop_address, partner_shop_phone, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
+  "taking_orders, delivery_fee_cents, delivery_radius_km, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, partner_passcode, partner_rate_pudding_cents, partner_rate_cookie_cents, partner_rate_cinnamon_roll_cents, partner_shop_name, partner_shop_address, partner_shop_phone, partner_shop_lat, partner_shop_lng, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
 // Same select without delivery_radius_km, used until the DB migration is run.
 const LEGACY_STORE_SETTINGS_SELECT =
   "taking_orders, delivery_fee_cents, active_order_days, last_order_time, drivers, auto_assign_driver, slot_print_times, kitchen_whatsapp, kitchen_passcode, staff_passcode, shop_name, shop_address, shop_phone, shop_lat, shop_lng, shipday_auto_push";
@@ -159,6 +166,8 @@ export async function readStoreSettings(
     partnerShopName: (data.partner_shop_name || "").trim(),
     partnerShopAddress: (data.partner_shop_address || "").trim(),
     partnerShopPhone: (data.partner_shop_phone || "").trim(),
+    partnerShopLat: optionalCoord(data.partner_shop_lat),
+    partnerShopLng: optionalCoord(data.partner_shop_lng),
     shopName: data.shop_name || fallback.shopName,
     shopAddress: data.shop_address || fallback.shopAddress,
     shopPhone: data.shop_phone || fallback.shopPhone,
@@ -190,6 +199,8 @@ export function toPublicStoreSettings(settings: StoreSettings): PublicStoreSetti
     partnerShopName: settings.partnerShopName,
     partnerShopAddress: settings.partnerShopAddress,
     partnerShopPhone: settings.partnerShopPhone,
+    partnerShopLat: settings.partnerShopLat,
+    partnerShopLng: settings.partnerShopLng,
     shopName: settings.shopName,
     shopAddress: settings.shopAddress,
     shopPhone: settings.shopPhone,
@@ -277,6 +288,14 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       patch.partnerShopPhone !== undefined
         ? String(patch.partnerShopPhone).trim()
         : current.partnerShopPhone,
+    partnerShopLat:
+      patch.partnerShopLat !== undefined
+        ? optionalCoord(patch.partnerShopLat)
+        : current.partnerShopLat,
+    partnerShopLng:
+      patch.partnerShopLng !== undefined
+        ? optionalCoord(patch.partnerShopLng)
+        : current.partnerShopLng,
     shopName:
       patch.shopName !== undefined
         ? String(patch.shopName).trim() || current.shopName
@@ -319,6 +338,8 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
       partner_shop_name: next.partnerShopName,
       partner_shop_address: next.partnerShopAddress,
       partner_shop_phone: next.partnerShopPhone,
+      partner_shop_lat: next.partnerShopLat ?? null,
+      partner_shop_lng: next.partnerShopLng ?? null,
       shop_name: next.shopName,
       shop_address: next.shopAddress,
       shop_phone: next.shopPhone,
@@ -336,7 +357,9 @@ export async function writeStoreSettings(patch: Partial<StoreSettings>): Promise
         next.partnerRates["cinnamon-roll"] !== current.partnerRates["cinnamon-roll"] ||
         next.partnerShopName !== current.partnerShopName ||
         next.partnerShopAddress !== current.partnerShopAddress ||
-        next.partnerShopPhone !== current.partnerShopPhone;
+        next.partnerShopPhone !== current.partnerShopPhone ||
+        next.partnerShopLat !== current.partnerShopLat ||
+        next.partnerShopLng !== current.partnerShopLng;
       if (partnerChanged) {
         throw new Error(
           "Partner settings need the production partner columns in Supabase. Run supabase/migrations/20261231000001_add_partner_accounting.sql first."
