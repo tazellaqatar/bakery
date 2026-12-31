@@ -33,6 +33,7 @@ import {
   type OrderAlarmMode,
   type OrderSoundVolume,
 } from "@/components/kitchen/order-sound";
+import { PickupShopSettings } from "@/components/kitchen/pickup-shop-settings";
 import { useKitchenSession } from "@/components/kitchen/session";
 import type {
   PaymentsResponse,
@@ -350,12 +351,12 @@ export function PartnerSettingsView() {
   return (
     <div className="max-w-4xl">
       <p className="micro text-raspberry-ink">Settings</p>
-      <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">Alarm settings.</h1>
+      <h1 className="display mt-2 text-[clamp(2rem,4vw,3rem)] text-ink">Pickup shop &amp; alarm.</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
-        Set the new-order alarm sound, volume and length, and test it. These settings are saved in
-        this browser only. You can also turn the sound on or off from the Orders page.
+        Set your pickup shop details and map pin, and choose how the new-order alarm works.
       </p>
-      <div className="mt-7">
+      <div className="mt-7 space-y-5">
+        <PickupShopSettings />
         <NewOrderAlarmSettings />
       </div>
     </div>
@@ -1519,6 +1520,9 @@ export function SettingsView({
             </button>
           </div>
         </section>
+
+        {/* Pickup shop & location (all roles) */}
+        <PickupShopSettings />
 
         {/* New-order sound alert */}
         <NewOrderAlarmSettings />
